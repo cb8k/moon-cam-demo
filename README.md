@@ -28,6 +28,7 @@ Moon · 月光放映室是一款为独立创作者做的安卓相机。拍照、
 需要 JDK 21、Android SDK（Platform 37、Build Tools 37.0.0）。Gradle 由 wrapper 提供（9.6.0）。
 
 ```bash
+bash scripts/fetch-assets.sh   # 拉取二进制资产（配方封面/参考图/音效，不入仓）
 bash scripts/fetch-models.sh   # 拉取姿态模型（Apache-2.0，不入仓）
 ./gradlew :app:assembleDebug :app:lintDebug
 ```
