@@ -19,7 +19,7 @@ jobs:
           bash scripts/fetch-assets.sh
           bash scripts/fetch-models.sh
       - name: Assemble debug APK and lint
-        run: ./gradlew :app:assembleDebug :app:lintDebug --stacktrace
+        run: bash gradlew :app:assembleDebug :app:lintDebug --stacktrace
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
