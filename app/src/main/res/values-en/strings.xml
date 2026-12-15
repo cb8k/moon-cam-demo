@@ -153,4 +153,5 @@
     <string name="moon_source_original_description">Choose a new recipe for the original and save a new version</string>
     <string name="moon_source_current_description">Edit this version with text and save a new version</string>
     <string name="moon_source_missing_description">Original unavailable. Show why</string>
+    <string name="moon_nav_about">About</string>
 </resources>

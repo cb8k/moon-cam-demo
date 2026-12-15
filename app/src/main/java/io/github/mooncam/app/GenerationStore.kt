@@ -37,7 +37,9 @@ data class PendingGeneration(
     val textEdit: Boolean = false,
     private val apiRouteJson: String? = null,
     val pauseEvidence: GenerationPauseEvidence? = null,
-    val outputLongEdge: Int? = null
+    val outputLongEdge: Int? = null,
+    val pausedAt: Long = 0L,
+    val autoRetries: Int = 0
 )
  {
     internal fun apiRoute(): MoonQueuedApiRoute =
@@ -66,7 +68,43 @@ class GenerationStore(context: Context) {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
     fun list(): List<PendingGeneration> = synchronized(LOCK) {
-        decode(preferences.getString(KEY_JOBS, null)).sortedByDescending { it.createdAt }
+        val jobs = decode(preferences.getString(KEY_JOBS, null))
+        val now = System.currentTimeMillis()
+        // Terminal error records (nothing left to retry) clear themselves after
+        // 7 days so stale failures do not hang around forever. Actionable
+        // paused jobs (unsent / local save) are kept until the user decides.
+        val kept = jobs.filterNot { job ->
+            job.status == GenerationStatus.PAUSED && job.pausedAt > 0 &&
+                now - job.pausedAt > TERMINAL_PAUSED_TTL_MS &&
+                job.pausedAction in TERMINAL_ACTIONS
+        }
+        if (kept.size != jobs.size) save(kept)
+        kept.sortedByDescending { it.createdAt }
+    }
+
+    /** User dismisses a paused error record; only terminal records qualify. */
+    fun dismissPaused(id: String): PendingGeneration? = synchronized(LOCK) {
+        val before = preferences.getString(KEY_JOBS, null)
+        val jobs = decode(before).toMutableList()
+        val i = jobs.indexOfFirst {
+            it.id == id && it.status == GenerationStatus.PAUSED && it.pausedAction in TERMINAL_ACTIONS
+        }
+        if (i < 0) return@synchronized null
+        val job = jobs.removeAt(i)
+        if (commitOrRestore(jobs, before)) job else null
+    }
+
+    /** Requeue an unsent failure for automatic retry; false when exhausted. */
+    fun requeueUnsent(id: String, error: String): Boolean = synchronized(LOCK) {
+        val before = preferences.getString(KEY_JOBS, null)
+        val jobs = decode(before).toMutableList()
+        val i = jobs.indexOfFirst { it.id == id && it.status == GenerationStatus.PROCESSING }
+        if (i < 0 || jobs[i].autoRetries >= MAX_AUTO_RETRIES) return@synchronized false
+        jobs[i] = jobs[i].copy(
+            status = GenerationStatus.QUEUED, lastError = error,
+            pauseEvidence = null, autoRetries = jobs[i].autoRetries + 1
+        )
+        commitOrRestore(jobs, before)
     }
 
     fun find(id: String): PendingGeneration? = list().firstOrNull { it.id == id }
@@ -131,7 +169,7 @@ class GenerationStore(context: Context) {
             if (i < 0) return@synchronized null
             val attempts = LocalSaveRetryPolicy.nextFailure(jobs[i].localSaveFailures, recoverable)
             val status = if (LocalSaveRetryPolicy.canTry(attempts)) GenerationStatus.READY_TO_SAVE else GenerationStatus.PAUSED
-            jobs[i] = jobs[i].copy(status = status, localSaveFailures = attempts, lastError = error,
+            jobs[i] = jobs[i].copy(status = status, localSaveFailures = attempts, lastError = error, pausedAt = if (status == GenerationStatus.PAUSED) System.currentTimeMillis() else jobs[i].pausedAt,
                 pauseEvidence = if (recoverable) null else GenerationPauseEvidence.OUTPUT_MISSING)
             save(jobs)
             status
@@ -159,7 +197,7 @@ class GenerationStore(context: Context) {
 
     fun pause(id: String, error: String, evidence: GenerationPauseEvidence = GenerationPauseEvidence.SEND_UNCERTAIN) = update(id) {
         if (it.status != GenerationStatus.PROCESSING) it
-        else it.copy(status = GenerationStatus.PAUSED, lastError = error, pauseEvidence = evidence)
+        else it.copy(status = GenerationStatus.PAUSED, lastError = error, pauseEvidence = evidence, pausedAt = System.currentTimeMillis())
     }
 
     fun recoverInterruptedJobs() = mutate { jobs ->
@@ -168,7 +206,8 @@ class GenerationStore(context: Context) {
                 job.copy(
                     status = GenerationStatus.PAUSED,
                     lastError = "冲洗曾中断，扣费状态未知。请先核查服务商账单。",
-                    pauseEvidence = GenerationPauseEvidence.SEND_UNCERTAIN
+                    pauseEvidence = GenerationPauseEvidence.SEND_UNCERTAIN,
+                    pausedAt = System.currentTimeMillis()
                 )
             } else {
                 job
@@ -225,7 +264,8 @@ class GenerationStore(context: Context) {
                     .put("pauseEvidence", job.pauseEvidence?.name)
                     .put("configRevision", job.configRevision)
                     .put("executionPrompt", job.executionPrompt)
-                    .put("outputLongEdge", MoonAiDirectOutput.normalize(job.outputLongEdge)), job.apiRoute())
+                    .put("outputLongEdge", MoonAiDirectOutput.normalize(job.outputLongEdge))
+                    .put("pausedAt", job.pausedAt).put("autoRetries", job.autoRetries), job.apiRoute())
             )
         }
         return preferences.edit().putString(KEY_JOBS, array.toString()).commit()
@@ -285,6 +325,8 @@ class GenerationStore(context: Context) {
                             executionPrompt = item.optString("executionPrompt").takeIf { it.isNotBlank() },
                             pauseEvidence = decodeGenerationPauseEvidence(item.optString("pauseEvidence")),
                             outputLongEdge = MoonAiDirectOutput.normalize(item.opt("outputLongEdge") as? Int),
+                            pausedAt = item.optLong("pausedAt", 0L),
+                            autoRetries = item.optInt("autoRetries", 0).coerceIn(0, 2),
                             lastError = item.optString("lastError")
                                 .takeIf { it.isNotBlank() && it != "null" }
                         )
@@ -305,5 +347,11 @@ class GenerationStore(context: Context) {
         val LOCK = Any()
         const val PREFERENCES = MoonUpgradeCompat.QUEUE_PREFS
         const val KEY_JOBS = "jobs"
+        const val TERMINAL_PAUSED_TTL_MS = 7L * 24 * 60 * 60 * 1000
+        const val MAX_AUTO_RETRIES = 2
+        val TERMINAL_ACTIONS = setOf(
+            GenerationPausedAction.OUTPUT_MISSING,
+            GenerationPausedAction.REVIEW_CHARGES
+        )
     }
 }

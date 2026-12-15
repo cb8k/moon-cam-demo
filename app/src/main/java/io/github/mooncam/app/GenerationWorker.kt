@@ -181,13 +181,22 @@ open class GenerationWorker(
         } catch (error: ImageEditException) {
             // A timeout can arrive after a paid request was accepted. Never resend automatically.
             val message = error.message ?: "冲洗已暂停"
+            MoonErrorLog.record(applicationContext, "develop:${job.provider.name}", message)
+            // Failures confirmed unsent retry themselves a couple of times
+            // instead of parking as an error record for the user to clear.
+            if (error.safeToRetryUnsent && generationStore.requeueUnsent(job.id, message)) {
+                runCatching { GenerationWorkScheduler.enqueue(applicationContext) }
+                return Result.success()
+            }
             val evidence = if (error.safeToRetryUnsent) GenerationPauseEvidence.NOT_SENT
                            else GenerationPauseEvidence.SEND_UNCERTAIN
             generationStore.pause(job.id, message, evidence)
             GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
             Result.success()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             val message = "冲洗中断，扣费状态未知。请先核对服务商账单。"
+            MoonErrorLog.record(applicationContext, "develop:${job.provider.name}",
+                "${error.javaClass.simpleName}: ${error.message ?: message}")
             generationStore.pause(job.id, message)
             GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
             Result.success()

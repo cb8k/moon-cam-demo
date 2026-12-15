@@ -2657,6 +2657,67 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/kinggoer2088"))) }
                 .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
         }
+        settingsUi.about.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.ABOUT) }
+        settingsUi.feedback.setOnClickListener {
+            runCatching { startActivity(MoonAbout.feedbackIntent(this)) }
+                .onFailure { showMoonNotice("未找到邮件应用，可直接写信到 ${MoonAbout.FEEDBACK_EMAIL}", Toast.LENGTH_LONG) }
+        }
+        settingsUi.issues.setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MoonAbout.ISSUES_URL))) }
+                .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
+        }
+        settingsUi.notices.setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MoonAbout.NOTICES_URL))) }
+                .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
+        }
+        settingsUi.errorReport.setOnClickListener {
+            val intent = MoonAbout.feedbackIntent(this).apply {
+                putExtra(Intent.EXTRA_SUBJECT, "Moon-Cam 错误报告 ${MoonAbout.versionName(this@MainActivity)}")
+                putExtra(Intent.EXTRA_TEXT, MoonErrorLog.reportText(this@MainActivity))
+            }
+            runCatching { startActivity(intent) }
+                .onFailure { showMoonNotice("未找到邮件应用，可直接写信到 ${MoonAbout.FEEDBACK_EMAIL}", Toast.LENGTH_LONG) }
+        }
+        settingsUi.remoteReport.setOnClickListener {
+            val next = !MoonErrorLog.remoteOptIn(this)
+            MoonErrorLog.setRemoteOptIn(this, next)
+            settingsUi.remoteReport.value(if (next) "开启" else "关闭")
+            showMoonNotice(if (next) "已开启匿名错误上报（不含照片与密钥）" else "已关闭错误上报", Toast.LENGTH_SHORT)
+        }
+        settingsUi.checkUpdate.setOnClickListener {
+            settingsUi.checkUpdate.note("正在检查…")
+            filmExecutor.execute {
+                val result = MoonAbout.checkUpdate(this)
+                runOnUiThread {
+                    when (result) {
+                        is MoonAbout.UpdateResult.Latest ->
+                            settingsUi.checkUpdate.note("已是最新版本 ${result.tag}")
+                        is MoonAbout.UpdateResult.Available -> {
+                            settingsUi.checkUpdate.note("有新版本 ${result.tag}，点按打开下载页")
+                            settingsUi.errorReport.setOnClickListener {
+            val intent = MoonAbout.feedbackIntent(this).apply {
+                putExtra(Intent.EXTRA_SUBJECT, "Moon-Cam 错误报告 ${MoonAbout.versionName(this@MainActivity)}")
+                putExtra(Intent.EXTRA_TEXT, MoonErrorLog.reportText(this@MainActivity))
+            }
+            runCatching { startActivity(intent) }
+                .onFailure { showMoonNotice("未找到邮件应用，可直接写信到 ${MoonAbout.FEEDBACK_EMAIL}", Toast.LENGTH_LONG) }
+        }
+        settingsUi.remoteReport.setOnClickListener {
+            val next = !MoonErrorLog.remoteOptIn(this)
+            MoonErrorLog.setRemoteOptIn(this, next)
+            settingsUi.remoteReport.value(if (next) "开启" else "关闭")
+            showMoonNotice(if (next) "已开启匿名错误上报（不含照片与密钥）" else "已关闭错误上报", Toast.LENGTH_SHORT)
+        }
+        settingsUi.checkUpdate.setOnClickListener {
+                                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.url))) }
+                            }
+                        }
+                        is MoonAbout.UpdateResult.Failed ->
+                            settingsUi.checkUpdate.note("检查失败：${result.reason}")
+                    }
+                }
+            }
+        }
         settingsUi.day.setOnClickListener { applyAppearance(MoonAppearance.Choice.DAY) }
         settingsUi.night.setOnClickListener { applyAppearance(MoonAppearance.Choice.NIGHT) }
         settingsUi.system.setOnClickListener { applyAppearance(MoonAppearance.Choice.SYSTEM) }
@@ -8244,7 +8305,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             GenerationPausedAction.OUTPUT_MISSING -> dialog
                 .setTitle("成片文件不可用")
-                .setMessage("${details.ifBlank { "设备上已找不到成片文件。" }}\n\n此任务不会重新上传照片。")
+                .setMessage("${details.ifBlank { "设备上已找不到成片文件。" }}\n\n此任务不会重新上传照片。记录会在 7 天后自动清除，也可现在移除。")
+                .setPositiveButton("移除记录") { _, _ ->
+                    generationStore.dismissPaused(current.id)
+                    refreshGenerationState()
+                }
             GenerationPausedAction.REVIEW_CHARGES -> {
                 val canRetry = File(current.sourcePath).isFile && samePausedRoute(current)
                 dialog.setTitle("这张冲洗未完成")
@@ -8253,6 +8318,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         "\n\n请先核对服务商记录或账单。"+
                         if (canRetry) "不会自动重发。" else "当前原配置或临时副本不可用，请从相册原片调整后重新发起。")
                 if (canRetry) dialog.setPositiveButton("重试这张…") { _, _ -> confirmRetryAfterSend(current.id) }
+                dialog.setNeutralButton("移除记录") { _, _ ->
+                    generationStore.dismissPaused(current.id)
+                    refreshGenerationState()
+                }
             }
         }
         dialog.showMoonConfirmation(this, forceModern = settingsOpen).setOnDismissListener { onDismiss() }

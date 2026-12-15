@@ -32,7 +32,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         SERVICE(R.string.moon_nav_connection, "DEVELOP"), STORAGE(R.string.moon_nav_storage, "HOME"),
         PHOTO_DESTINATION(R.string.moon_nav_destination, "STORAGE"),
         HELP(R.string.moon_nav_help), API_INTRO(R.string.moon_nav_ai_intro, "HELP"), HELP_ANSWER(R.string.moon_nav_help_topic, "HELP"), VIDEO(R.string.moon_nav_video), RETRO_BODY(R.string.moon_nav_retro),
-        AGREEMENT(R.string.moon_nav_terms, "HOME");
+        AGREEMENT(R.string.moon_nav_terms, "HOME"), ABOUT(R.string.moon_nav_about, "HOME");
     }
 
     private val optical = MoonOpticalChrome(c)
@@ -192,6 +192,13 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     private val agreement = Row(c.getString(R.string.moon_nav_terms), "lock", secondary = c.getString(R.string.moon_terms_summary))
         .apply { setOnClickListener { show(Page.AGREEMENT) } }
     val github = Row(c.getString(R.string.moon_github), "branch", "external", "@kinggoer2088")
+    val about = Row(c.getString(R.string.moon_nav_about), "moon", secondary = "Moon-Cam ${MoonAbout.versionName(c)}")
+    val checkUpdate = Row("检查更新", "share", secondary = "只查公开仓最新版本，不自动下载")
+    val feedback = Row("邮件反馈", "help", "external", MoonAbout.FEEDBACK_EMAIL)
+    val issues = Row("GitHub Issues", "branch", "external", "公开反馈与问题跟踪")
+    val notices = Row("开源许可证", "receipt", "external", "MIT 与第三方署名")
+    val errorReport = Row("发送错误报告", "help", "external", "本地错误日志，发送前可查看")
+    val remoteReport = Row("匿名错误上报", "share", secondary = "只报错误类型与机型，不含照片、提示词与密钥")
 
     val look = Row("默认影调", "tones")
     val quality = Row("原片画质", "lens")
@@ -748,8 +755,8 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 opticalRows(language)
                 if (RetroCameraBody.available) opticalRows(shoot, director, videoPage, retroBodyPage, usage, help, agreement)
                 else opticalRows(shoot, director, videoPage, usage, help, agreement)
-                heading(c.getString(R.string.moon_recommended))
-                opticalRows(github)
+                heading(c.getString(R.string.moon_nav_about))
+                opticalRows(about, github)
             }
             Page.VIDEO -> {
                 if (RetroCameraBody.available) group("录像与声音", videoMic, retroSound)
@@ -792,6 +799,16 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                     heading(section.heading)
                     add(text(section.body, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 3)
                 }
+            }
+            Page.ABOUT -> {
+                group(null, Row("Moon-Cam", "moon", null, "版本 ${MoonAbout.versionName(c)} (${MoonAbout.versionCode(c)})"))
+                add(text(MoonAbout.INTRO, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 10)
+                group("更新", checkUpdate)
+                heading("更新日志")
+                add(text(MoonAbout.CHANGELOG, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 3)
+                remoteReport.value(if (MoonErrorLog.remoteOptIn(c)) "开启" else "关闭")
+                group("反馈", feedback, issues, errorReport, remoteReport)
+                group("其他", notices, agreement)
             }
             Page.PHOTO_DESTINATION -> {
                 refreshPhotoDestination()
