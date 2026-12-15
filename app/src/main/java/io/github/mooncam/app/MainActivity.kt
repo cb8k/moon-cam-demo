@@ -2654,7 +2654,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         settingsUi.recoverOriginals.setOnClickListener { retryRecoveredOriginals() }
         settingsUi.github.setOnClickListener {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/kinggoer2088"))) }
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/cb8k"))) }
                 .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
         }
         settingsUi.about.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.ABOUT) }

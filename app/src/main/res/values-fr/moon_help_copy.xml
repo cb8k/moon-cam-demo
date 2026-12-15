@@ -56,4 +56,10 @@
     <string name="moon_help_video_specs_answer">"En Vidéo, touchez les paramètres de prise de vue en haut. Choisissez une résolution et une cadence disponibles ainsi que la stabilisation si elle existe, puis touchez Appliquer. Le son est actif par défaut et nécessite l’autorisation du microphone."</string>
     <string name="moon_help_favorites_question">"Comment mettre une recette en favori ou changer sa couverture ?"</string>
     <string name="moon_help_favorites_answer">"Ouvrez un résultat IA associé à une recette. Touchez l’étoile pour l’ajouter aux favoris, ou le nom pour utiliser cette image comme couverture. Aucune image n’est générée. Les anciens résultats sans recette identifiable affichent Recette inconnue."</string>
+    <string name="moon_help_director_question">Comment fonctionne le directeur photo ?</string>
+    <string name="moon_help_director_answer">Activez le directeur dans les réglages : le viseur affiche des lignes de composition et des photos de référence réelles pour cadrer avant de déclencher. L’aide aux poses suggère où placer les personnes, et des packs de modèles peuvent être importés. Tout reste sur l’appareil, aucune photo n’est envoyée.</string>
+    <string name="moon_help_update_question">Comment mettre à jour ou envoyer un retour ?</string>
+    <string name="moon_help_update_answer">Réglages → À propos affiche votre version. La recherche de mise à jour consulte le dépôt public et propose la page de téléchargement, sans rien télécharger automatiquement. Le retour par e-mail inclut version et modèle. Les erreurs de développement s’effacent après 7 jours.</string>
+    <string name="moon_intro_director_title">Cadrez, puis déclenchez</string>
+    <string name="moon_intro_director_body">Lignes de composition, références réelles et aide aux poses. Le toucher du film, le labo de l’IA.</string>
 </resources>

@@ -56,4 +56,10 @@
     <string name="moon_help_video_specs_answer">"動画モード上部の撮影設定で、端末が対応する解像度・フレームレートと、利用可能な場合は手ぶれ補正を選び、「適用」を押します。既定では録音するため、マイクへのアクセス許可が必要です。"</string>
     <string name="moon_help_favorites_question">"レシピのお気に入りやカバー画像を設定するには？"</string>
     <string name="moon_help_favorites_answer">"レシピが分かるAI生成結果を開き、星を押すとお気に入りに追加できます。レシピ名を押すとその画像をカバーにできます。どちらも画像生成はしません。関連が分からない古い結果では「不明なレシピ」と表示します。"</string>
+    <string name="moon_help_director_question">撮影ディレクターの使い方は？</string>
+    <string name="moon_help_director_answer">設定で「撮影インテリジェンス」を開くと、ファインダーに構図ラインと実写リファレンスが表示され、シャッターを切る前に画面を整えられます。ポーズ補助やテンプレートの取り込みも可能です。すべて端末内で動作し、写真はアップロードされません。</string>
+    <string name="moon_help_update_question">更新とフィードバックは？</string>
+    <string name="moon_help_update_answer">設定 → アプリについて でバージョンを確認できます。「更新を確認」は公開リポジトリの最新版を調べ、ダウンロードページへ案内します。自動ダウンロードはしません。メールフィードバックにはバージョンと機種が自動で入ります。現像エラーの記録は7日後に自動で消えます。</string>
+    <string name="moon_intro_director_title">整えてから、シャッターを</string>
+    <string name="moon_intro_director_body">構図ライン、実写リファレンス、ポーズ補助。フィルムの手触り、AIの暗室。</string>
 </resources>

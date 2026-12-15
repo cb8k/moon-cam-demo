@@ -5,7 +5,7 @@
 # THIRD_PARTY_NOTICES.md for attribution.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-URL="https://github.com/kinggoer2088/moon-cam-demo/releases/download/v1.1.1/moon-cam-binary-assets.zip"
+URL="https://github.com/cb8k/moon-cam-demo/releases/download/v1.1.1/moon-cam-binary-assets.zip"
 SHA="ac06394d0e1c4e2969b3f13010caf105f5ba58b7327ee989780fffdec7174a75"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT

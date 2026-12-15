@@ -11,15 +11,16 @@ import java.util.concurrent.TimeUnit
 
 /** About page data: version, update check, changelog and feedback channels. */
 internal object MoonAbout {
-    const val REPO_URL = "https://github.com/kinggoer2088/moon-cam-demo"
+    const val REPO_URL = "https://github.com/cb8k/moon-cam-demo"
     const val ISSUES_URL = "$REPO_URL/issues"
     const val NOTICES_URL = "$REPO_URL/blob/main/THIRD_PARTY_NOTICES.md"
     const val FEEDBACK_EMAIL = "kinggoer@gmail.com"
     private const val LATEST_RELEASE_API =
-        "https://api.github.com/repos/kinggoer2088/moon-cam-demo/releases/latest"
+        "https://api.github.com/repos/cb8k/moon-cam-demo/releases/latest"
 
     const val INTRO =
-        "Moon-Cam 是一款面向独立创作者的相机。先把照片拍对，再决定要不要让 AI 动手。\n\n" +
+        "胶片的手感，AI 的暗房。\n\n" +
+        "你的原片，永远是你的。Moon-Cam 不覆盖原图、不偷偷上传：离线胶片在本机完成，AI 冲洗可选且每张都经你确认后才发送。\n\n" +
         "离线胶片滤镜在本机完成，原片与处理版分开保存，永远不覆盖原图。相册里可以切换原片、滤镜版和 AI 成片，逐张比较。\n\n" +
         "AI 冲洗是可选功能：用你自己的 API 账号，手动模式下每张照片都经你确认后才发送。配方、预算和用量都在本机管理。"
 

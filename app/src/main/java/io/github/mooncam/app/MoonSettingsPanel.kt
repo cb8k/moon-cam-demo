@@ -191,7 +191,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     val help = Row(c.getString(R.string.moon_nav_help), "help")
     private val agreement = Row(c.getString(R.string.moon_nav_terms), "lock", secondary = c.getString(R.string.moon_terms_summary))
         .apply { setOnClickListener { show(Page.AGREEMENT) } }
-    val github = Row(c.getString(R.string.moon_github), "branch", "external", "@kinggoer2088")
+    val github = Row(c.getString(R.string.moon_github), "branch", "external", "@cb8k")
     val about = Row(c.getString(R.string.moon_nav_about), "moon", secondary = "Moon-Cam ${MoonAbout.versionName(c)}")
     val checkUpdate = Row("检查更新", "share", secondary = "只查公开仓最新版本，不自动下载")
     val feedback = Row("邮件反馈", "help", "external", MoonAbout.FEEDBACK_EMAIL)
@@ -499,6 +499,8 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         Topic("local_photo", R.string.moon_help_section_3, R.string.moon_help_local_photo_question, R.string.moon_help_local_photo_answer, "导入 系统照片"),
         Topic("import_prompt", R.string.moon_help_section_0, R.string.moon_help_import_prompt_question, R.string.moon_help_import_prompt_answer, "提示词 自定义 桌面 快捷 粘贴 参考图 反推 导入"),
         Topic("video_specs", R.string.moon_help_section_1, R.string.moon_help_video_specs_question, R.string.moon_help_video_specs_answer, "帧率 画质 清晰度 防抖 录像"),
+        Topic("director", R.string.moon_help_section_1, R.string.moon_help_director_question, R.string.moon_help_director_answer, "导演 构图 参考图 站姿 模板"),
+        Topic("update_feedback", R.string.moon_help_section_3, R.string.moon_help_update_question, R.string.moon_help_update_answer, "更新 版本 反馈 邮件 报错 错误报告"),
         Topic("favorites", R.string.moon_help_section_0, R.string.moon_help_favorites_question, R.string.moon_help_favorites_answer, "收藏 星标 配方名称 封面 AI 成片"),
     )
     private var helpQuery = ""
@@ -639,7 +641,6 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         val key = helpTopic.guide
         val shown = key?.let(::renderCaptureCards) ?: 0
         if (shown == 0) {
-            if (key != null) add(text(c.getString(R.string.moon_help_no_verified_images), 13f, true), 9)
             add(text(c.getString(helpTopic.answer), 16f).apply { setLineSpacing(n(5).toFloat(), 1f) }, 14)
         }
         group(c.getString(R.string.moon_help_related), *topics.filter { it.section == helpTopic.section && it != helpTopic }.take(2).map { topic ->
@@ -648,9 +649,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     }
 
     private fun renderCaptureCards(groupKey: String): Int {
-        val revision = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull()
-            ?: return 0
-        val base = "help-captures/$revision/$groupKey"
+        val base = "help-captures/$groupKey"
         val shots = runCatching { c.assets.list(base).orEmpty() }.getOrDefault(emptyArray())
             .filter { it.matches(Regex("""[0-9]{2}-[a-z0-9-]+[.]jpg""")) }.sorted()
         var count = 0

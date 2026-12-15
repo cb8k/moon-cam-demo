@@ -56,4 +56,10 @@
     <string name="moon_help_video_specs_answer">"进入录像，点顶部的录像规格。选择清晰度、帧率；镜头支持时还可调防抖。点「应用」才生效。录像默认有声，需要麦克风权限。"</string>
     <string name="moon_help_favorites_question">"怎样收藏方案和更换封面？"</string>
     <string name="moon_help_favorites_answer">"打开有方案记录的 AI 成片，在方案名称旁点星收藏。点方案名可用当前这张图做封面。收藏和换封面互不影响，都不会触发生成。历史成片没有对应方案时显示「方案未知」。"</string>
+    <string name="moon_help_director_question">摄影导演怎么用？</string>
+    <string name="moon_help_director_answer">在设置里打开「摄影智能」，取景时会出现构图线和实拍参考图，帮你在按下快门前把画面摆对。站姿辅助会给出人物站位参考，模板包可以导入别人分享的构图方案。导演只在本机工作，不上传照片；姿态识别是可选构建，没有也能用构图线和参考图。</string>
+    <string name="moon_help_update_question">怎么更新版本、反馈问题？</string>
+    <string name="moon_help_update_answer">设置 → 关于里能看到版本号，点「检查更新」会查公开仓的最新版本，有新版会给出下载页，不会自动下载。反馈走「邮件反馈」，会自动带上版本号和机型；冲洗报错记录 7 天后自动清除，也能在任务详情里手动移除；「发送错误报告」会把本地错误日志填进邮件，发送前你可以先看全文。</string>
+    <string name="moon_intro_director_title">先摆对，再按下快门</string>
+    <string name="moon_intro_director_body">摄影导演给出构图线、实拍参考和站姿辅助，画面对了再拍。胶片的手感，AI 的暗房。</string>
 </resources>

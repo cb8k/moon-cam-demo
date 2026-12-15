@@ -56,4 +56,10 @@
     <string name="moon_help_video_specs_answer">"In video mode, tap the recording specification at the top. Choose an available resolution and frame rate and, if available, stabilization. Tap Apply. Recordings use sound by default and require microphone permission."</string>
     <string name="moon_help_favorites_question">"How do I favorite a recipe or set its cover?"</string>
     <string name="moon_help_favorites_answer">"Open an AI result with a known recipe. Tap the star to favorite it. Tap the recipe name to set this image as a cover. Neither action generates an image. Older results without a usable recipe record show Unknown recipe."</string>
+    <string name="moon_help_director_question">How does the photo director work?</string>
+    <string name="moon_help_director_answer">Turn on Director in settings and the viewfinder shows composition lines and real reference photos, so you can line the shot up before pressing the shutter. Pose guidance suggests where people should stand, and template packs can be imported. The director works fully on-device and never uploads photos; pose recognition is an optional build.</string>
+    <string name="moon_help_update_question">How do I update or send feedback?</string>
+    <string name="moon_help_update_answer">Settings → About shows your version. Check for updates looks at the public repository and links the download page; nothing downloads automatically. Email feedback includes your version and device model. Develop error records clear themselves after 7 days and can be removed manually; Send error report puts the local error log into an email you can review first.</string>
+    <string name="moon_intro_director_title">Line it up, then shoot</string>
+    <string name="moon_intro_director_body">The director gives composition lines, real references and pose guidance. Film feel, AI darkroom.</string>
 </resources>
