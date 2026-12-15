@@ -190,7 +190,7 @@ class GradePresetDialogs(
             setSelection((restored?.category ?: originalCategory).coerceIn(PresetCategory.entries.indices))
         }
         val info = TextView(activity).apply {
-            text = activity.recipeCopy("保存到「我的提示词」。本机保存，不会生成、上传或切换当前方案。")
+            text = activity.recipeCopy("保存到「我的提示词」，本机保存，不会上传。保存后可直接设为默认。")
             textSize = 13f
             setPadding(0, dp(6), 0, dp(6))
         }
@@ -213,7 +213,7 @@ class GradePresetDialogs(
         }
         column.addView(paste)
         column.addView(direction)
-        if (!importEntry) column.addView(category)
+        column.addView(category)
         column.addView(info)
         val builder = AlertDialog.Builder(activity)
             .setTitle(if (existing != null) activity.recipeCopy("编辑提示词") else if (importEntry) activity.recipeCopy("导入提示词") else activity.recipeCopy("保存提示词"))
@@ -223,6 +223,7 @@ class GradePresetDialogs(
         if (existing != null) {
             builder.setNeutralButton(activity.recipeCopy("删除")) { _, _ -> confirmDelete(existing, selectedId, temporary, onUse) }
         }
+        var allowDuplicate = false
         val dialog = builder.create()
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
             WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -262,19 +263,25 @@ class GradePresetDialogs(
             val duplicate = all.filter { it.recipe.direction.trim() == prompt }
             val ownDuplicate = duplicate.filter { it.custom }.singleOrNull()
             when {
-                quick && existing == null && template == null && ownDuplicate != null -> {
+                existing == null && ownDuplicate != null && !allowDuplicate -> {
+                    // One duplicate flow for every entry point: view the saved
+                    // one, or keep this draft as a separate entry.
                     AlertDialog.Builder(activity).setTitle(activity.recipeCopy("这段提示词已保存"))
-                        .setMessage(activity.recipeCopy("可以继续编辑，也可以离开草稿，查看已有方案。"))
-                        .setNegativeButton(activity.recipeCopy("继续编辑"), null)
-                        .setPositiveButton(activity.recipeCopy("查看已有方案")) { _, _ ->
+                        .setMessage(activity.recipeCopy("「${ownDuplicate.recipe.title}」内容相同。可以查看已有方案，或把这份草稿另存为新条。"))
+                        .setNegativeButton(activity.recipeCopy("查看已有")) { _, _ ->
                             dialog.dismiss()
                             activity.window.decorView.post { locatePersonal(ownDuplicate, onUse) }
+                        }
+                        .setPositiveButton(activity.recipeCopy("另存为新条")) { _, _ ->
+                            allowDuplicate = true
+                            if (title.text.toString().trim() == ownDuplicate.recipe.title) {
+                                title.setText(ownDuplicate.recipe.title + activity.recipeCopy("（副本）"))
+                            }
+                            direction.error = activity.recipeCopy("再点保存即可另存为新条")
                         }.showMoonConfirmation(activity)
                 }
                 all.any { it.id != existing?.id && it.recipe.title.equals(name, ignoreCase = true) } ->
-                    title.error = activity.recipeCopy("此名称已存在")
-                existing == null && template == null && all.any { it.recipe.direction.trim() == prompt } ->
-                    direction.error = activity.recipeCopy("这段提示词已存在，没有重复保存")
+                    title.error = activity.recipeCopy("此名称已存在，换个名称或清空自动命名")
                 existing == null && all.count { it.custom } >= GradePresetStore.MAX_CUSTOM ->
                     toast("最多保存 ${GradePresetStore.MAX_CUSTOM} 个自定义方案")
                 else -> {
@@ -300,7 +307,16 @@ class GradePresetDialogs(
                                 managementState.first = 0
                                 managementState.offset = 0
                             }
-                            if (quick) offerSavedReview(saved, onUse) else open(selectedId, temporary, onUse)
+                            if (quick || importEntry) {
+                                AlertDialog.Builder(activity).setTitle(activity.recipeCopy("已保存「${saved.recipe.title}」"))
+                                    .setMessage(activity.recipeCopy("现在就用它，还是先存着？"))
+                                    .setNegativeButton(activity.recipeCopy("先存着")) { _, _ -> offerSavedReview(saved, onUse) }
+                                    .setPositiveButton(activity.recipeCopy("设为默认")) { _, _ ->
+                                        if (activate(saved, false, onUse)) {
+                                            activity.showMoonNotice(activity.recipeCopy("已设为默认方案"))
+                                        }
+                                    }.showMoonConfirmation(activity)
+                            } else open(selectedId, temporary, onUse)
                         } else toast(activity.recipeCopy("无法写入本机方案，请重试"))
                     }
                     if (existing?.id == store.selected().id && isAutoActive()) {
