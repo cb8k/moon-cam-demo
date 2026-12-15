@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="moon_local_ref_import">＋ Importer une photo de référence</string>
+    <string name="moon_local_ref_loading">Chargement de la photo de référence</string>
+    <string name="moon_local_ref_unavailable">Photo de référence indisponible</string>
+    <string name="moon_local_ref_original">Voir la photo d’origine</string>
+    <string name="moon_local_ref_show_lines">Afficher les lignes de composition</string>
+    <string name="moon_local_ref_use">Utiliser cette composition</string>
+    <string name="moon_local_ref_static">Référence locale. Lignes statiques, sans détection des sujets.</string>
+    <string name="moon_local_ref_empty">Aucune photo de référence importée</string>
+    <string name="moon_local_ref_description">Photo de référence locale</string>
+    <string name="moon_local_ref_not_ready">%1$s, photo de référence non disponible</string>
+    <string name="moon_local_ref_custom_tab">Personnalisé</string>
+    <string name="moon_local_ref_saved">Photo enregistrée. Retrouvez-la dans la catégorie Personnalisé.</string>
+    <string name="moon_local_ref_save_failed">Photo illisible ou bibliothèque de références pleine</string>
+    <string name="moon_local_ref_import_title">Importer une photo de référence</string>
+    <string name="moon_local_ref_local_only">Sur cet appareil uniquement</string>
+</resources>

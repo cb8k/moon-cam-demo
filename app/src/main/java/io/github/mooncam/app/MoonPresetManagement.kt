@@ -1,0 +1,490 @@
+package io.github.mooncam.app
+
+import android.app.Dialog
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.activity.ComponentDialog
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.doAfterTextChanged
+import java.util.Locale
+
+internal data class MoonPresetManagementState(
+    var tab: String = "全部", var query: String = "", var first: Int = 0,
+    var offset: Int = 0, var focusId: String? = null, var tag: String = ""
+)
+
+internal fun AppCompatActivity.showMoonPresetManagement(
+    store: GradePresetStore,
+    state: MoonPresetManagementState,
+    bindPreview: ((ImageView, GradePreset) -> Boolean)?,
+    onNew: () -> Unit,
+    onManagement: (() -> Unit)?,
+    onEdit: (GradePreset) -> Unit,
+    onMakeDefault: (GradePreset, () -> Unit) -> Unit
+): Dialog {
+    fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
+    val optical = MoonOpticalChrome(this)
+    val ink = optical.ink
+    val muted = optical.quiet
+    val dark = !optical.day
+    val accent = if (dark) 0xffd6dce6.toInt() else 0xff444b58.toInt()
+    val pageColor = optical.base
+    val raised = optical.surface
+    val line = optical.edge
+    val mine = MoonRecipeSubjects.personalTab
+    val groups = MoonRecipeSubjects.browseTabs()
+    if (state.tab == "导入") state.tab = mine // Restore legacy in-memory navigation.
+    if (state.tab !in groups) state.tab = "全部"
+    var onWindowReturn: (() -> Unit)? = null
+    val dialog = object : ComponentDialog(this, androidx.appcompat.R.style.Theme_AppCompat_NoActionBar) {
+        override fun onWindowFocusChanged(hasFocus: Boolean) {
+            super.onWindowFocusChanged(hasFocus)
+            if (hasFocus) onWindowReturn?.invoke()
+        }
+    }
+    fun fill(color: Int, corner: Int) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(corner).toFloat()
+    }
+    fun ripple(color: Int, corner: Int) = RippleDrawable(
+        ColorStateList.valueOf(line), fill(color, corner), fill(ink, corner)
+    )
+    fun label(text: String, size: Float = 14f, emphasis: Boolean = false, color: Int = ink) =
+        TextView(this).apply {
+            this.text = text; textSize = size; setTextColor(color)
+            typeface = if (emphasis) optical.heading else optical.type
+        }
+    fun action(text: String, elevated: Boolean = false, click: () -> Unit) =
+        label(text, 14f, elevated).apply {
+            minHeight = dp(48); minWidth = dp(48); gravity = Gravity.CENTER
+            setPadding(dp(10), 0, dp(10), 0); isFocusable = true
+            background = ripple(if (elevated) raised else android.graphics.Color.TRANSPARENT, 12)
+            setOnClickListener { click() }
+        }
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(pageColor)
+    }
+    val content = FrameLayout(this)
+    val opticalArt = optical.art()
+    content.addView(opticalArt, FrameLayout.LayoutParams(-1, -1))
+    optical.reveal(opticalArt, quietPage = true, animate = false)
+    root.addView(content, LinearLayout.LayoutParams(-1, -1))
+    ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+        val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+        view.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, ime.bottom))
+        insets
+    }
+    val listPage = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), 0, dp(16), 0)
+        isFocusableInTouchMode = true
+    }
+    content.addView(listPage, FrameLayout.LayoutParams(-1, -1))
+    val search = EditText(this).apply {
+        hint = recipeCopy("搜索方案或提示词")
+        setText(state.query)
+        setSingleLine(true)
+        inputType = InputType.TYPE_CLASS_TEXT
+        textSize = 14f; setTextColor(ink); setHintTextColor(muted)
+        minimumHeight = dp(48)
+        imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        setPadding(dp(14), 0, dp(14), 0)
+        background = optical.surface(raised, 24)
+        typeface = optical.type
+    }
+    val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    val tabsScroll = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(tabs)
+    }
+    val tags = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    val tagScroll = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(tags)
+    }
+    val summary = label("", 12f, color = muted).apply {
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    val list = ListView(this).apply { divider = null; clipToPadding = false; setPadding(0, 0, 0, dp(8)) }
+    val empty = label("", 14f, color = muted).apply { gravity = Gravity.CENTER }
+    val results = FrameLayout(this).apply {
+        addView(list, FrameLayout.LayoutParams(-1, -1))
+        addView(empty, FrameLayout.LayoutParams(-1, -1))
+    }
+    fun remember() {
+        state.query = search.text.toString()
+        state.first = list.firstVisiblePosition
+        state.offset = list.getChildAt(0)?.top ?: 0
+    }
+    fun hideKeyboard() {
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(search.windowToken, 0)
+        search.clearFocus()
+    }
+    search.setOnEditorActionListener { _, actionId, _ ->
+        if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+            hideKeyboard(); true
+        } else false
+    }
+    var detail: LinearLayout? = null
+    var refreshStarsOnReturn: () -> Unit = {}
+    fun goBack() {
+        detail?.let {
+            content.removeView(it)
+            detail = null
+            listPage.visibility = View.VISIBLE
+            refreshStarsOnReturn()
+            return
+        }
+        dialog.dismiss()
+    }
+    fun header(title: String, right: View? = null) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(55)
+        addView(ImageButton(context).apply {
+            background = ripple(Color.TRANSPARENT, 12)
+            contentDescription = recipeCopy("返回")
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setImageDrawable(MoonLineIcon("back", ink))
+            setOnClickListener { goBack() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        addView(label(title, 20f, true).apply { ViewCompat.setAccessibilityHeading(this, true) },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        if (right != null) addView(right)
+    }
+    listPage.addView(header(recipeCopy("方案库"), action(recipeCopy("＋ 新建"), true) {
+        remember(); dialog.dismiss(); onNew()
+    }))
+    listPage.addView(search, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+    listPage.addView(tabsScroll)
+    listPage.addView(tagScroll)
+    listPage.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
+    listPage.addView(LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(40)
+        addView(summary, LinearLayout.LayoutParams(0, -2, 1f))
+        if (onManagement != null) addView(action(recipeCopy("管理")) { hideKeyboard(); onManagement() })
+    })
+    listPage.addView(results, LinearLayout.LayoutParams(-1, 0, 1f))
+    var all = store.all()
+    val favoriteIds = store.favoriteIds().toMutableSet()
+    val archive = store.archive
+    var metadata = all.associate { it.id to archive.find(it) }
+    fun group(p: GradePreset): String = metadata[p.id]?.volume ?: when (p.recipe.category) {
+        PresetCategory.LAYOUT -> if (p.recipe.title.contains("海报") || p.recipe.title.contains("招贴")) "海报" else "平面"
+        PresetCategory.ARTIST -> "艺术"
+        PresetCategory.STYLE -> "风格"
+        PresetCategory.QUALITY -> "画质"
+        PresetCategory.COLOR -> "调色"
+    }
+    var activeId = store.selected().id
+    fun categoryLabel(p: GradePreset): String = when {
+        p.custom -> mine
+        else -> metadata[p.id]?.section ?: group(p)
+    }
+    var rows = emptyList<GradePreset>()
+    lateinit var adapter: BaseAdapter
+    fun refresh(reset: Boolean = false) {
+        val q = search.text.toString().trim()
+        rows = archive.browseRecipes(all, state.tab, state.tag, "", favoriteIds)
+            .filter { MoonRecipePresentation.search(this, archive, it, state.tab, state.tag, q) }
+        summary.text = getString(R.string.moon_recipe_group_count, recipeCopy(state.tab), rows.size)
+        empty.text = when {
+            q.isNotEmpty() -> recipeCopy("没有找到匹配的方案")
+            state.tab == "收藏" -> recipeCopy("点方案右侧的星标，收藏后会出现在这里")
+            state.tab == mine -> recipeCopy("还没有自定义提示词")
+            else -> recipeCopy("这个分类还没有方案")
+        }
+        empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+        adapter.notifyDataSetChanged()
+        if (reset) list.setSelection(0)
+    }
+    fun toggleFavorite(p: GradePreset): Boolean {
+        val next = favoriteIds.toMutableSet()
+        if (!next.remove(p.id)) next.add(p.id)
+        if (!store.setFavorites(next)) {
+            showMoonNotice(recipeCopy("无法保存收藏，请重试"))
+            return false
+        }
+        favoriteIds.clear(); favoriteIds.addAll(next)
+        if (state.tab == "收藏") refresh()
+        return p.id in favoriteIds
+    }
+    fun setStar(button: ImageButton, p: GradePreset) {
+        val favored = p.id in favoriteIds
+        button.setImageResource(if (favored) R.drawable.moon_viewer_star_on else R.drawable.moon_viewer_star_off)
+        button.imageTintList = ColorStateList.valueOf(if (favored) accent else muted)
+        button.contentDescription = (if (favored) recipeCopy("取消收藏：") else recipeCopy("收藏：")) + recipeTitle(p, archive)
+        ViewCompat.setStateDescription(button, if (favored) recipeCopy("已收藏") else recipeCopy("未收藏"))
+    }
+    fun showDetail(p: GradePreset) {
+        remember()
+        hideKeyboard()
+        listPage.visibility = View.GONE
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), 0, dp(16), 0)
+        }
+        detail = page
+        content.addView(page, FrameLayout.LayoutParams(-1, -1))
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            page.alpha = .84f
+            page.translationX = dp(5).toFloat()
+            page.animate().alpha(1f).translationX(0f).setDuration(170L).start()
+        }
+        val star = ImageButton(this).apply {
+            background = ripple(android.graphics.Color.TRANSPARENT, 12)
+            minimumWidth = dp(48); minimumHeight = dp(48)
+            scaleType = ImageView.ScaleType.CENTER
+            setStar(this, p)
+            setOnClickListener { toggleFavorite(p); setStar(this, p) }
+        }
+        page.addView(header(recipeCopy("方案详情"), star))
+        val detailBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val art = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = fill(raised, 12)
+                clipToOutline = true
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            if (bindPreview?.invoke(art, p) == true) {
+                addView(art, LinearLayout.LayoutParams(-1, dp(180)))
+            }
+            addView(label(recipeTitle(p, archive), 25f, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+            addView(label(recipeCopy(categoryLabel(p)), 13f, color = muted))
+            MoonRecipePresentation.summary(this@showMoonPresetManagement, p)?.let { summary ->
+                addView(label(summary, 15f).apply { setLineSpacing(dp(4).toFloat(), 1f) },
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            }
+            addView(label(recipeCopy("提示词"), 16f, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) })
+            if (!p.custom && !MoonRecipePresentation.isChinese(this@showMoonPresetManagement))
+                addView(label(getString(R.string.moon_recipe_prompt_warning), 12f, color = muted))
+            addView(label(p.recipe.direction, 15f).apply {
+                setTextIsSelectable(true)
+                setLineSpacing(dp(5).toFloat(), 1f)
+                setPadding(0, dp(8), 0, dp(12))
+            })
+        }
+        page.addView(ScrollView(this).apply { addView(detailBody) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        page.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val edited = action(if (p.custom) recipeCopy("编辑／删除") else recipeCopy("复制为自定义")) {
+                dialog.dismiss(); onEdit(p)
+            }
+            addView(edited, LinearLayout.LayoutParams(0, -2, 1f))
+            val makeDefault = action(if (activeId == p.id) recipeCopy("当前默认") else recipeCopy("设为默认"), true) {
+                onMakeDefault(p) {
+                    activeId = store.selected().id
+                    refresh()
+                    if (detail === page) goBack()
+                }
+            }.apply { isEnabled = activeId != p.id; alpha = if (isEnabled) 1f else .55f }
+            addView(makeDefault, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+    }
+    // CENTER_CROP would cut the top from portrait reference art. Use one uniform
+    // scale, horizontal centering, and top alignment for both bundled and user covers.
+    class TopAlignedPreview(context: Context) : androidx.appcompat.widget.AppCompatImageView(context) {
+        private val crop = Matrix()
+        init { scaleType = ScaleType.MATRIX }
+        override fun onDraw(canvas: Canvas) {
+            val art = drawable
+            if (art != null && art.intrinsicWidth > 0 && art.intrinsicHeight > 0 && width > 0 && height > 0) {
+                val scale = maxOf(width.toFloat() / art.intrinsicWidth, height.toFloat() / art.intrinsicHeight)
+                crop.setScale(scale, scale)
+                crop.postTranslate((width - art.intrinsicWidth * scale) / 2f, 0f)
+                if (imageMatrix != crop) imageMatrix = crop
+            }
+            super.onDraw(canvas)
+        }
+    }
+    adapter = object : BaseAdapter() {
+        override fun getCount() = rows.size
+        override fun getItem(position: Int) = rows[position]
+        override fun getItemId(position: Int) = rows[position].id.hashCode().toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val row = convertView as? LinearLayout ?: LinearLayout(this@showMoonPresetManagement).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(86)
+                setPadding(dp(2), dp(5), 0, dp(5))
+                background = ripple(android.graphics.Color.TRANSPARENT, 12)
+                val art = FrameLayout(context).apply {
+                    background = fill(raised, 10)
+                    clipToOutline = true
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                    addView(label(recipeCopy("月"), 20f, color = muted).apply { gravity = Gravity.CENTER }, FrameLayout.LayoutParams(-1, -1))
+                    addView(TopAlignedPreview(context), FrameLayout.LayoutParams(-1, -1))
+                }
+                addView(art, LinearLayout.LayoutParams(dp(72), dp(72)))
+                val meta = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(label("", 16f, true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+                    addView(label("", 12f, color = muted).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                    addView(label(recipeCopy("当前默认"), 11f))
+                }
+                addView(meta, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(11) })
+                addView(ImageButton(context).apply {
+                    background = ripple(android.graphics.Color.TRANSPARENT, 12)
+                    minimumHeight = dp(48)
+                    scaleType = ImageView.ScaleType.CENTER
+                    isFocusable = true
+                }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            }
+            val p = getItem(position)
+            val art = (row.getChildAt(0) as FrameLayout).getChildAt(1) as ImageView
+            art.setImageDrawable(null)
+            bindPreview?.invoke(art, p)
+            val meta = row.getChildAt(1) as LinearLayout
+            (meta.getChildAt(0) as TextView).text = recipeTitle(p, archive)
+            (meta.getChildAt(1) as TextView).text = recipeCopy(categoryLabel(p))
+            meta.getChildAt(2).visibility = if (p.id == activeId) View.VISIBLE else View.GONE
+            row.setOnClickListener { showDetail(p) }
+            row.isFocusable = true
+            ViewCompat.setScreenReaderFocusable(row, true)
+            (row.getChildAt(2) as ImageButton).apply {
+                setStar(this, p)
+                setOnClickListener { toggleFavorite(p); setStar(this, p) }
+            }
+            return row
+        }
+    }
+    list.adapter = adapter
+    list.itemsCanFocus = true
+    refreshStarsOnReturn = {
+        adapter.notifyDataSetChanged()
+        list.setSelectionFromTop(state.first.coerceIn(0, rows.lastIndex.coerceAtLeast(0)), state.offset)
+    }
+    val tabButtons = linkedMapOf<String, TextView>()
+    fun updateTabs(scroll: Boolean = false) {
+        tabButtons.forEach { (name, button) ->
+            val active = name == state.tab
+            button.isSelected = active
+            button.setTextColor(if (active) optical.selectedInk else muted)
+            button.background = ripple(if (active) optical.selection else Color.TRANSPARENT, 24)
+            button.typeface = if (active) optical.heading else optical.type
+            ViewCompat.setStateDescription(button, if (active) recipeCopy("已选") else recipeCopy("未选"))
+        }
+        if (scroll) tabsScroll.post {
+            val button = tabButtons[state.tab] ?: return@post
+            if (button.right > tabsScroll.width + tabsScroll.scrollX || button.left < tabsScroll.scrollX) {
+                tabsScroll.smoothScrollTo(maxOf(0, button.left - dp(6)), 0)
+            }
+        }
+    }
+    fun renderTags() {
+        val options = archive.browseTags(all, state.tab, favoriteIds)
+        if (state.tag !in options) state.tag = ""
+        tags.removeAllViews()
+        tagScroll.visibility = if (options.isEmpty()) View.GONE else View.VISIBLE
+        if (options.isEmpty()) return
+        (listOf("") + options).forEach { tag ->
+            val button = action(recipeCopy(tag.ifEmpty { "不限" })) {
+                if (state.tag != tag) {
+                    state.tag = tag
+                    renderTags()
+                    refresh(reset = true)
+                }
+            }.apply {
+                isSelected = state.tag == tag
+                if (isSelected) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+            tags.addView(button, LinearLayout.LayoutParams(-2, dp(48)).apply { marginEnd = dp(3) })
+        }
+    }
+    groups.forEach { name ->
+        val button = action(recipeCopy(name)) {
+            if (state.tab != name) {
+                state.tab = name
+                state.tag = ""
+                renderTags()
+                updateTabs(true)
+                refresh(reset = true)
+            }
+        }
+        tabButtons[name] = button
+        tabs.addView(button, LinearLayout.LayoutParams(-2, dp(48)).apply {
+            topMargin = dp(5); bottomMargin = dp(5); marginEnd = dp(3)
+        })
+    }
+    renderTags()
+    val updateList = Runnable { refresh(reset = true) }
+    search.doAfterTextChanged {
+        state.query = it.toString()
+        search.removeCallbacks(updateList)
+        search.postDelayed(updateList, 100L)
+    }
+    onWindowReturn = {
+        // Import or export may temporarily cover this dialog. Refresh only if an import
+        // actually changed the store so returning to it never rebuilds existing thumbnails.
+        val now = store.all()
+        if (now != all) {
+            remember()
+            all = now
+            metadata = all.associate { it.id to archive.find(it) }
+            activeId = store.selected().id
+            renderTags()
+            refresh()
+            list.setSelectionFromTop(state.first.coerceIn(0, rows.lastIndex.coerceAtLeast(0)), state.offset)
+        }
+    }
+    dialog.setContentView(root)
+    dialog.onBackPressedDispatcher.addCallback(dialog, object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() { goBack() }
+    })
+    dialog.setOnDismissListener {
+        onWindowReturn = null
+        search.removeCallbacks(updateList)
+        if (detail == null) remember()
+    }
+    dialog.show()
+    dialog.window?.apply {
+        setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        setBackgroundDrawable(ColorDrawable(pageColor))
+        setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        WindowCompat.setDecorFitsSystemWindows(this, false)
+        WindowCompat.getInsetsController(this, root).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
+    refresh()
+    updateTabs(true)
+    val focused = state.focusId?.let { id -> rows.indexOfFirst { it.id == id } } ?: -1
+    if (focused >= 0) list.setSelection(focused)
+    else list.setSelectionFromTop(state.first.coerceIn(0, rows.lastIndex.coerceAtLeast(0)), state.offset)
+    state.focusId = null
+    listPage.requestFocus()
+    ViewCompat.requestApplyInsets(root)
+    return dialog
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_director_assist_arm">Armer une photo sur pose</string>
+    <string name="moon_director_assist_arm_explain">Pour les modèles avec guidage de pose en direct. Quand la pose est stable, compte à rebours de 3 secondes et une seule photo. Touchez le conseil pour annuler.</string>
+    <string name="moon_director_assist_arm_unavailable">Choisissez un modèle avec guidage en direct et désactivez flash, retardateur et haute résolution.</string>
+    <string name="moon_director_assist_waiting">Pose en attente · Toucher pour annuler</string>
+    <string name="moon_director_assist_countdown">Photo dans %1$d s · Toucher pour annuler</string>
+    <string name="moon_director_assist_canceled">Déclenchement sur pose annulé</string>
+    <string name="moon_director_assist_speech">Guidage vocal hors ligne</string>
+    <string name="moon_director_assist_speech_explain">Utilise une voix système installée qui fonctionne hors ligne. Le texte reste disponible sans cette voix.</string>
+    <string name="moon_director_assist_left">Déplacez-vous un peu vers la gauche dans le cadre.</string>
+    <string name="moon_director_assist_right">Déplacez-vous un peu vers la droite dans le cadre.</string>
+    <string name="moon_director_assist_up">Cadrez la personne un peu plus haut.</string>
+    <string name="moon_director_assist_down">Cadrez la personne un peu plus bas.</string>
+    <string name="moon_director_assist_nearer">Agrandissez légèrement la personne dans le cadre.</string>
+    <string name="moon_director_assist_farther">Laissez un peu plus de place autour de la personne.</string>
+    <string name="moon_director_assist_pose">Le placement est bon. Ajustez légèrement la pose.</string>
+    <string name="moon_director_assist_ready">La pose et le placement sont alignés.</string>
+</resources>

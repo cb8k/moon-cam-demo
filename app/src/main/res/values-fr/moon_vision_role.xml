@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_vision_profile_title">Service d’analyse d’images</string>
+    <string name="moon_vision_profile_off">Désactiver l’analyse d’images</string>
+    <string name="moon_vision_profile_option">%1$s · %2$s · %3$s</string>
+    <string name="moon_vision_profile_use">Utiliser « %1$s » pour les suggestions et l’extraction de prompts (%2$s, %3$s). Aucun changement du service de génération, aucun envoi de photo et aucune vérification d’accès.</string>
+    <string name="moon_vision_profile_no_profiles">Aucun profil pris en charge. Enregistrez OpenAI ou Alibaba Cloud Model Studio (Pékin). La génération reste indépendante.</string>
+    <string name="moon_vision_reverse_confirm">Envoyer cette image de référence ?</string>
+    <string name="moon_vision_reverse_disclosure">Une copie réduite sans données EXIF sera envoyée à %2$s (%3$s, profil « %1$s »). L’analyse peut être facturée. Aucune image ne sera générée.</string>
+    <string name="moon_vision_reverse_replace_draft">Le brouillon est remplacé uniquement si l’analyse réussit. En cas d’échec, il est conservé.</string>
+    <string name="moon_vision_reverse_send">Envoyer et extraire</string>
+    <string name="moon_vision_reverse_notice">Après confirmation, le service reçoit uniquement une copie réduite sans EXIF. Enregistrer un prompt le garde sur cet appareil.</string>
+    <string name="moon_vision_analyze_disclosure">Une copie réduite sans EXIF et les noms des recettes intégrées seront envoyés à %2$s (%3$s, profil « %1$s »). L’analyse peut être facturée. Aucun original, prompt personnel ni génération d’image.</string>
+    <string name="moon_vision_qwen_provider">Alibaba Cloud Model Studio (Pékin)</string>
+</resources>

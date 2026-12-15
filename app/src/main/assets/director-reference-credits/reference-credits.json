@@ -1,0 +1,3429 @@
+[
+  {
+    "id": "architecture-depth",
+    "title": "消失点",
+    "inp": "corridor-preview.jpg",
+    "out": "moon_ref_corridor_pattayapatrol.webp",
+    "crop": [
+      235,
+      28,
+      715,
+      508
+    ],
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "vanishing_point",
+      "referencePhotoAligned": true,
+      "measurement": "Manually traced, checked over the exact distributed crop.",
+      "aspectWH": 1.0,
+      "fit": "contain",
+      "coordinateSystem": "Normalized top-left origin; x right, y down.",
+      "mirror": "x=1-x within the fitted content rectangle",
+      "strokes": [
+        [
+          [
+            0.03,
+            0.123
+          ],
+          [
+            0.526,
+            0.625
+          ],
+          [
+            0.974,
+            0.153
+          ]
+        ],
+        [
+          [
+            0.198,
+            0.987
+          ],
+          [
+            0.526,
+            0.625
+          ],
+          [
+            0.879,
+            0.988
+          ]
+        ]
+      ],
+      "vanishingPoint": [
+        0.526,
+        0.625
+      ]
+    },
+    "author": "PattayaPatrol",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:DFC_4646_Endless_rows_of_sleek_wooden_mailboxes_line_a_dimly_lit_corridor_creating_a_modern_symmetrical_tunnel_of_everyday_life.jpg",
+    "origin": "https://flickr.com/photos/194424926@N05/55088193148",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "changes": "中心移位方裁、WebP 压缩；未描入线条",
+    "inputDimensions": [
+      960,
+      640
+    ],
+    "outputDimensions": [
+      480,
+      480
+    ],
+    "sha256": "a96bf99974fb7216f22704832ac42240eee0973d587fe3e572eb8a0de3619a8f",
+    "bytes": 39440,
+    "upstreamRelation": "No guide coordinates or raster image from the proposed code projects."
+  },
+  {
+    "id": "landscape-waterline",
+    "title": "水面倒影",
+    "inp": "motosu-preview.jpg",
+    "out": "moon_ref_waterline_captain76.webp",
+    "crop": [
+      173,
+      10,
+      773,
+      610
+    ],
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "waterline",
+      "referencePhotoAligned": true,
+      "measurement": "Manually traced, checked over the exact distributed crop.",
+      "aspectWH": 1.0,
+      "fit": "contain",
+      "coordinateSystem": "Normalized top-left origin; x right, y down.",
+      "mirror": "x=1-x within the fitted content rectangle",
+      "strokes": [
+        [
+          [
+            0.045,
+            0.523
+          ],
+          [
+            0.955,
+            0.523
+          ]
+        ],
+        [
+          [
+            0.492,
+            0.359
+          ],
+          [
+            0.492,
+            0.645
+          ]
+        ]
+      ],
+      "axisX": 0.492,
+      "shoreY": 0.523
+    },
+    "author": "Captain76；本图来源色彩修订：DavidArthur",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Lake_Motosu03.jpg",
+    "origin": "https://commons.wikimedia.org/wiki/File:Lake_Motosu03.jpg#filehistory",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "changes": "中心移位方裁、缩小、WebP 压缩；未描入线条",
+    "inputDimensions": [
+      960,
+      632
+    ],
+    "outputDimensions": [
+      480,
+      480
+    ],
+    "sha256": "82dc966606e9ba20a16208436abc3b3ea3ab6a75c60b216baedaae3f31844ec4",
+    "bytes": 16768,
+    "upstreamRelation": "No guide coordinates or raster image from the proposed code projects."
+  },
+  {
+    "id": "food-table",
+    "title": "俯拍桌面",
+    "out": "moon_ref_overhead_perkins.webp",
+    "crop": [
+      50,
+      0,
+      2974,
+      2924
+    ],
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "overhead_centered_bowl",
+      "referencePhotoAligned": true,
+      "measurement": "Outer red rim ellipse fit to 308 color-threshold boundary samples from the exact 480×480 WebP crop, p95 normalized radial deviation 0.0117. Rendered 36-segment ellipse is inset about 6 pixels from estimated outer rim.",
+      "aspectWH": 1.0,
+      "fit": "contain",
+      "coordinateSystem": "Normalized top-left origin; x right, y down.",
+      "mirror": "x=1-x within the fitted content rectangle",
+      "strokes": [
+        [
+          [
+            0.9671,
+            0.4986
+          ],
+          [
+            0.96,
+            0.5778
+          ],
+          [
+            0.9389,
+            0.6546
+          ],
+          [
+            0.9044,
+            0.7266
+          ],
+          [
+            0.8576,
+            0.7917
+          ],
+          [
+            0.7999,
+            0.8479
+          ],
+          [
+            0.7331,
+            0.8935
+          ],
+          [
+            0.6592,
+            0.9271
+          ],
+          [
+            0.5804,
+            0.9477
+          ],
+          [
+            0.4991,
+            0.9546
+          ],
+          [
+            0.4178,
+            0.9477
+          ],
+          [
+            0.339,
+            0.9271
+          ],
+          [
+            0.2651,
+            0.8935
+          ],
+          [
+            0.1983,
+            0.8479
+          ],
+          [
+            0.1406,
+            0.7917
+          ],
+          [
+            0.0938,
+            0.7266
+          ],
+          [
+            0.0593,
+            0.6546
+          ],
+          [
+            0.0382,
+            0.5778
+          ],
+          [
+            0.0311,
+            0.4986
+          ],
+          [
+            0.0382,
+            0.4194
+          ],
+          [
+            0.0593,
+            0.3426
+          ],
+          [
+            0.0938,
+            0.2706
+          ],
+          [
+            0.1406,
+            0.2055
+          ],
+          [
+            0.1983,
+            0.1493
+          ],
+          [
+            0.2651,
+            0.1037
+          ],
+          [
+            0.339,
+            0.0701
+          ],
+          [
+            0.4178,
+            0.0495
+          ],
+          [
+            0.4991,
+            0.0426
+          ],
+          [
+            0.5804,
+            0.0495
+          ],
+          [
+            0.6592,
+            0.0701
+          ],
+          [
+            0.7331,
+            0.1037
+          ],
+          [
+            0.7999,
+            0.1493
+          ],
+          [
+            0.8576,
+            0.2055
+          ],
+          [
+            0.9044,
+            0.2706
+          ],
+          [
+            0.9389,
+            0.3426
+          ],
+          [
+            0.96,
+            0.4194
+          ]
+        ],
+        [
+          [
+            0.4641,
+            0.4986
+          ],
+          [
+            0.5341,
+            0.4986
+          ]
+        ],
+        [
+          [
+            0.4991,
+            0.4636
+          ],
+          [
+            0.4991,
+            0.5336
+          ]
+        ]
+      ],
+      "closed": [
+        true,
+        false,
+        false
+      ],
+      "ellipse": {
+        "outerCenter": [
+          0.4991,
+          0.4986
+        ],
+        "outerRadii": [
+          0.4812,
+          0.4693
+        ],
+        "renderRadii": [
+          0.468,
+          0.456
+        ],
+        "samples": 308
+      }
+    },
+    "author": "Douglas Perkins",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Miso_soup_overhead.jpg",
+    "origin": "https://upload.wikimedia.org/wikipedia/commons/4/43/Miso_soup_overhead.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "中心方裁、缩小、剔除元数据并转码 WebP；未描入线条",
+    "inputDimensions": [
+      3024,
+      2924
+    ],
+    "outputDimensions": [
+      480,
+      480
+    ],
+    "sha256": "a4669c6566b644e0a0d1f93a7169786c6900d62c2c791be5d1ba991834d05d6a",
+    "bytes": 20240,
+    "upstreamRelation": "Independent calibration; no upstream camera guide/photo asset copied."
+  },
+  {
+    "id": "landscape-leading-s",
+    "title": "弯路入画",
+    "out": "moon_ref_road_captain76.webp",
+    "crop": [
+      70,
+      385,
+      1145,
+      1460
+    ],
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "road_centerline",
+      "referencePhotoAligned": true,
+      "measurement": "Sampled visible orange road stripe centers in original-pixel coordinates, normalized against the exact distributed square crop. No extrapolation beyond photographed path.",
+      "aspectWH": 1.0,
+      "fit": "contain",
+      "coordinateSystem": "Normalized top-left origin; x right, y down.",
+      "mirror": "x=1-x within the fitted content rectangle",
+      "strokes": [
+        [
+          [
+            0.0028,
+            0.9842
+          ],
+          [
+            0.0298,
+            0.9721
+          ],
+          [
+            0.133,
+            0.9256
+          ],
+          [
+            0.2507,
+            0.8698
+          ],
+          [
+            0.3633,
+            0.814
+          ],
+          [
+            0.4684,
+            0.7581
+          ],
+          [
+            0.5651,
+            0.7023
+          ],
+          [
+            0.6344,
+            0.6558
+          ],
+          [
+            0.6847,
+            0.6093
+          ],
+          [
+            0.7098,
+            0.5628
+          ],
+          [
+            0.7,
+            0.5256
+          ],
+          [
+            0.6805,
+            0.507
+          ],
+          [
+            0.6623,
+            0.4986
+          ],
+          [
+            0.6493,
+            0.493
+          ],
+          [
+            0.6279,
+            0.4865
+          ],
+          [
+            0.6065,
+            0.4809
+          ],
+          [
+            0.5851,
+            0.4763
+          ],
+          [
+            0.5684,
+            0.4726
+          ],
+          [
+            0.5498,
+            0.4679
+          ],
+          [
+            0.534,
+            0.4642
+          ],
+          [
+            0.5191,
+            0.4586
+          ],
+          [
+            0.5191,
+            0.4558
+          ],
+          [
+            0.5237,
+            0.4521
+          ],
+          [
+            0.5293,
+            0.4493
+          ],
+          [
+            0.5442,
+            0.4456
+          ],
+          [
+            0.5702,
+            0.4409
+          ],
+          [
+            0.5879,
+            0.4391
+          ]
+        ]
+      ],
+      "rawControlPoints": [
+        [
+          73,
+          1443
+        ],
+        [
+          102,
+          1430
+        ],
+        [
+          213,
+          1380
+        ],
+        [
+          339.5,
+          1320
+        ],
+        [
+          460.5,
+          1260
+        ],
+        [
+          573.5,
+          1200
+        ],
+        [
+          677.5,
+          1140
+        ],
+        [
+          752,
+          1090
+        ],
+        [
+          806,
+          1040
+        ],
+        [
+          833,
+          990
+        ],
+        [
+          822.5,
+          950
+        ],
+        [
+          801.5,
+          930
+        ],
+        [
+          782,
+          921
+        ],
+        [
+          768,
+          915
+        ],
+        [
+          745,
+          908
+        ],
+        [
+          722,
+          902
+        ],
+        [
+          699,
+          897
+        ],
+        [
+          681,
+          893
+        ],
+        [
+          661,
+          888
+        ],
+        [
+          644,
+          884
+        ],
+        [
+          628,
+          878
+        ],
+        [
+          628,
+          875
+        ],
+        [
+          633,
+          871
+        ],
+        [
+          639,
+          868
+        ],
+        [
+          655,
+          864
+        ],
+        [
+          683,
+          859
+        ],
+        [
+          702,
+          857
+        ]
+      ]
+    },
+    "author": "Captain76",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Winding_road.jpg",
+    "sourceRevision": "https://commons.wikimedia.org/w/index.php?title=File:Winding_road.jpg&oldid=842828314",
+    "origin": "https://upload.wikimedia.org/wikipedia/commons/f/fc/Winding_road.jpg",
+    "license": "作者释出公有领域",
+    "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "changes": "方裁、缩小、剔除元数据并转码 WebP；未描入线条",
+    "inputDimensions": [
+      1275,
+      1920
+    ],
+    "outputDimensions": [
+      480,
+      480
+    ],
+    "originalSha256": "ad4a44987c3ce9c5452b7bb53b015eecedd94eee5455cb5c2e263bb0500add5b",
+    "sha256": "704e95bfd2e69be4cb79ffff6e5d27c870a2de84df78e0618ab9fab717bbec23",
+    "bytes": 28754,
+    "upstreamRelation": "Independent photo calibration; no upstream camera guide/photo asset copied."
+  },
+  {
+    "id": "architecture-frame",
+    "title": "借框取景",
+    "out": "moon_ref_archway_boyol.webp",
+    "crop": [
+      0,
+      841,
+      3264,
+      4105
+    ],
+    "inputDimensions": [
+      3264,
+      4896
+    ],
+    "outputDimensions": [
+      480,
+      480
+    ],
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "photo_frame_corners",
+      "referencePhotoAligned": true,
+      "measurement": "Points mark the inner lintel/arch, two jambs and doorway threshold as visible in the specific crop. No perspective or AI edit.",
+      "aspectWH": 1.0,
+      "fit": "contain",
+      "coordinateSystem": "Normalized top-left origin; x right, y down.",
+      "mirror": "x=1-x within the fitted content rectangle",
+      "strokes": [
+        [
+          [
+            0.362,
+            0.905
+          ],
+          [
+            0.362,
+            0.325
+          ],
+          [
+            0.371,
+            0.278
+          ],
+          [
+            0.413,
+            0.2
+          ],
+          [
+            0.469,
+            0.133
+          ],
+          [
+            0.521,
+            0.105
+          ],
+          [
+            0.548,
+            0.094
+          ],
+          [
+            0.58,
+            0.105
+          ],
+          [
+            0.626,
+            0.133
+          ],
+          [
+            0.688,
+            0.201
+          ],
+          [
+            0.724,
+            0.275
+          ],
+          [
+            0.735,
+            0.323
+          ],
+          [
+            0.735,
+            0.905
+          ]
+        ],
+        [
+          [
+            0.365,
+            0.905
+          ],
+          [
+            0.731,
+            0.905
+          ]
+        ]
+      ],
+      "closed": [
+        false,
+        false
+      ]
+    },
+    "author": "Boyol926",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Historic_Stone_Archway_Entrance.jpg",
+    "origin": "https://upload.wikimedia.org/wikipedia/commons/4/48/Historic_Stone_Archway_Entrance.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "方裁、缩小、剔除元数据并转码 WebP；未描入线条",
+    "originalSha256": "7771b5e04bf4b662e9fb9af4dcdb0368978b642c3e3824cbc8ad86a58cfbc8a3",
+    "sha256": "4e462b78e8850a5366e4dda7adfc72e03dd60590095205b28798061245f0ce06",
+    "bytes": 51736,
+    "upstreamRelation": "Independent calibration; no upstream camera guide/photo asset copied."
+  },
+  {
+    "id": "product-focus",
+    "title": "居中陈列",
+    "out": "moon_ref_ceramic_daderot.webp",
+    "crop": null,
+    "inputDimensions": [
+      4699,
+      3513
+    ],
+    "outputDimensions": [
+      480,
+      480
+    ],
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "centered_ceramic_subject",
+      "referencePhotoAligned": true,
+      "measurement": "Bounding box and centering ticks use the delivered square canvas including neutral top/bottom bars. Source photograph kept uncropped and undistorted.",
+      "aspectWH": 1.0,
+      "fit": "contain",
+      "coordinateSystem": "Normalized top-left origin; x right, y down.",
+      "mirror": "x=1-x within the fitted content rectangle",
+      "strokes": [
+        [
+          [
+            0.025,
+            0.232
+          ],
+          [
+            0.962,
+            0.232
+          ],
+          [
+            0.962,
+            0.851
+          ],
+          [
+            0.025,
+            0.851
+          ]
+        ],
+        [
+          [
+            0.456,
+            0.519
+          ],
+          [
+            0.531,
+            0.519
+          ]
+        ],
+        [
+          [
+            0.493,
+            0.48
+          ],
+          [
+            0.493,
+            0.558
+          ]
+        ]
+      ],
+      "closed": [
+        true,
+        false,
+        false
+      ],
+      "containDimensions": [
+        480,
+        359
+      ],
+      "contentTop": 60,
+      "measuredBoundsPixels": [
+        12,
+        111,
+        462,
+        408
+      ]
+    },
+    "author": "Daderot",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Bowl_from_China,_18th_century_AD,_ceramics_-_Museum_of_Vietnamese_History_-_Ho_Chi_Minh_City_-_DSC05809.JPG",
+    "origin": "https://upload.wikimedia.org/wikipedia/commons/b/b3/Bowl_from_China,_18th_century_AD,_ceramics_-_Museum_of_Vietnamese_History_-_Ho_Chi_Minh_City_-_DSC05809.JPG",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "保留完整构图，等比缩小、上下加暗边并剔除元数据转码 WebP；未描入线条",
+    "originalSha256": "08097acb94913d5b725500b53fd502efce2e5bcb5d765b66724d5dfd9c121200",
+    "sha256": "847fca74bc09316af4d66073df37ceab28dabeccdc3201269735a86bdb75b62c",
+    "bytes": 16940,
+    "upstreamRelation": "Independent calibration; no upstream camera guide/photo asset copied."
+  },
+  {
+    "id": "landscape-horizon",
+    "title": "天空留白",
+    "out": "moon_ref_horizon_kyou.jpg",
+    "crop": [
+      60,
+      113,
+      900,
+      953
+    ],
+    "author": "Kyou 1868",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Picture_of_Sea.jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c3/Picture_of_Sea.jpg/960px-Picture_of_Sea.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "原下载照片未重绘；取景时方裁显示，辅助线独立叠加。",
+    "inputDimensions": [
+      960,
+      1280
+    ],
+    "outputDimensions": [
+      960,
+      1280
+    ],
+    "sha256": "5bc796c4aadb4188dbf9529ff3e8068df87eadc092303027f80d9c7a4d0f60d3",
+    "bytes": 137665,
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "horizon",
+      "referencePhotoAligned": true,
+      "measurement": "At source x=85,240,480,720,875, edge follows y=674,674,676,678,678; measured across the sea/sky boundary.",
+      "aspectWH": 1.0,
+      "fit": "contain",
+      "coordinateSystem": "Top-left origin within square crop",
+      "strokes": [
+        [
+          [
+            0.03,
+            0.6679
+          ],
+          [
+            0.97,
+            0.6726
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "architecture-axis",
+    "title": "中轴对称",
+    "out": "moon_ref_axis_lincoln_nps.jpg",
+    "crop": [
+      173,
+      0,
+      772,
+      599
+    ],
+    "author": "National Park Service Digital Image Archives",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Lincoln_Memorial_Lincoln_1383.jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/Lincoln_Memorial_Lincoln_1383.jpg/960px-Lincoln_Memorial_Lincoln_1383.jpg",
+    "license": "Public domain (NPS)",
+    "licenseUrl": "https://www.nps.gov/aboutus/disclaimer.htm",
+    "changes": "显示时方裁，构图线独立叠加；JPEG 未重绘。",
+    "inputDimensions": [
+      960,
+      599
+    ],
+    "outputDimensions": [
+      960,
+      599
+    ],
+    "sha256": "4e2c70b1117fa9cfb4193d4d9a8fe2a0c5399cd9de026a6bf46aeed29c739652",
+    "bytes": 110318,
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "column_axis",
+      "referencePhotoAligned": true,
+      "measurement": "Central entrance axis and corresponding left/right columns. NPS photograph is not an endorsement.",
+      "aspectWH": 1.0,
+      "coordinateSystem": "Top-left origin within square crop",
+      "fit": "contain",
+      "rawControlPoints": [
+        [
+          [
+            473,
+            132
+          ],
+          [
+            473,
+            526
+          ]
+        ],
+        [
+          [
+            338,
+            291
+          ],
+          [
+            338,
+            416
+          ]
+        ],
+        [
+          [
+            608,
+            291
+          ],
+          [
+            608,
+            416
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.5008,
+            0.2204
+          ],
+          [
+            0.5008,
+            0.8781
+          ]
+        ],
+        [
+          [
+            0.2755,
+            0.4858
+          ],
+          [
+            0.2755,
+            0.6945
+          ]
+        ],
+        [
+          [
+            0.7262,
+            0.4858
+          ],
+          [
+            0.7262,
+            0.6945
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "architecture-rhythm",
+    "title": "立面节奏",
+    "out": "moon_ref_grid_wilfredor.jpg",
+    "crop": [
+      25,
+      48,
+      475,
+      498
+    ],
+    "author": "Wilfredo Rodríguez (Wilfredor)",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Grid_of_windows_on_a_residential_slab_block,_São_Paulo.jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Grid_of_windows_on_a_residential_slab_block%2C_S%C3%A3o_Paulo.jpg/500px-Grid_of_windows_on_a_residential_slab_block%2C_S%C3%A3o_Paulo.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "显示时方裁，构图线独立叠加；JPEG 未重绘。",
+    "inputDimensions": [
+      500,
+      567
+    ],
+    "outputDimensions": [
+      500,
+      567
+    ],
+    "sha256": "03a2f00de71ad03e76b6e8c1a144c9d789a7b6ddc37af67fcc5731d6be5ee7e9",
+    "bytes": 112390,
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "facade_grid",
+      "referencePhotoAligned": true,
+      "measurement": "Luminance peaks across repetitive facade mullions and three horizontal courses.",
+      "aspectWH": 1.0,
+      "coordinateSystem": "Top-left origin within square crop",
+      "fit": "contain",
+      "rawControlPoints": [
+        [
+          [
+            50,
+            205
+          ],
+          [
+            450,
+            205
+          ]
+        ],
+        [
+          [
+            50,
+            287
+          ],
+          [
+            450,
+            287
+          ]
+        ],
+        [
+          [
+            50,
+            368
+          ],
+          [
+            450,
+            368
+          ]
+        ],
+        [
+          [
+            134,
+            75
+          ],
+          [
+            134,
+            475
+          ]
+        ],
+        [
+          [
+            212,
+            75
+          ],
+          [
+            212,
+            475
+          ]
+        ],
+        [
+          [
+            290,
+            75
+          ],
+          [
+            290,
+            475
+          ]
+        ],
+        [
+          [
+            368,
+            75
+          ],
+          [
+            368,
+            475
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.0556,
+            0.3489
+          ],
+          [
+            0.9444,
+            0.3489
+          ]
+        ],
+        [
+          [
+            0.0556,
+            0.5311
+          ],
+          [
+            0.9444,
+            0.5311
+          ]
+        ],
+        [
+          [
+            0.0556,
+            0.7111
+          ],
+          [
+            0.9444,
+            0.7111
+          ]
+        ],
+        [
+          [
+            0.2422,
+            0.06
+          ],
+          [
+            0.2422,
+            0.9489
+          ]
+        ],
+        [
+          [
+            0.4156,
+            0.06
+          ],
+          [
+            0.4156,
+            0.9489
+          ]
+        ],
+        [
+          [
+            0.5889,
+            0.06
+          ],
+          [
+            0.5889,
+            0.9489
+          ]
+        ],
+        [
+          [
+            0.7622,
+            0.06
+          ],
+          [
+            0.7622,
+            0.9489
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "landscape-diagonal",
+    "title": "沿线引导",
+    "out": "moon_ref_path_chrisdealy.jpg",
+    "crop": [
+      50,
+      213,
+      500,
+      663
+    ],
+    "author": "Chrisdealy",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Original_front_door_entrance.jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/Original_front_door_entrance.jpg/500px-Original_front_door_entrance.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "显示时方裁，构图线独立叠加；JPEG 未重绘。",
+    "inputDimensions": [
+      500,
+      667
+    ],
+    "outputDimensions": [
+      500,
+      667
+    ],
+    "sha256": "117d4eca05bb332f38aa334c1497174395a28846e450b8f9a70e3a145243158b",
+    "bytes": 181500,
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "path_centerline",
+      "referencePhotoAligned": true,
+      "measurement": "Manual centerline from the near stone walkway to the sheltered red doorway; mirrorable composition.",
+      "aspectWH": 1.0,
+      "coordinateSystem": "Top-left origin within square crop",
+      "fit": "contain",
+      "rawControlPoints": [
+        [
+          [
+            403,
+            650
+          ],
+          [
+            374,
+            625
+          ],
+          [
+            338,
+            596
+          ],
+          [
+            294,
+            567
+          ],
+          [
+            251,
+            545
+          ],
+          [
+            223,
+            530
+          ],
+          [
+            249,
+            517
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.7844,
+            0.9711
+          ],
+          [
+            0.72,
+            0.9156
+          ],
+          [
+            0.64,
+            0.8511
+          ],
+          [
+            0.5422,
+            0.7867
+          ],
+          [
+            0.4467,
+            0.7378
+          ],
+          [
+            0.3844,
+            0.7044
+          ],
+          [
+            0.4422,
+            0.6756
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "food-table-triangle",
+    "title": "三点餐桌",
+    "out": "moon_ref_table_tisa0603.jpg",
+    "crop": [
+      0,
+      92,
+      500,
+      592
+    ],
+    "author": "Tisa0603",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Foods_on_table.jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/Foods_on_table.jpg/500px-Foods_on_table.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "显示时方裁，构图线独立叠加；JPEG 未重绘。",
+    "inputDimensions": [
+      500,
+      592
+    ],
+    "outputDimensions": [
+      500,
+      592
+    ],
+    "sha256": "d52f4bf3878779416231382f0b379c2d681d3933f51e512a9055b7546ac49f0e",
+    "bytes": 122305,
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "three_dish_centers",
+      "referencePhotoAligned": true,
+      "measurement": "Manual centers of the dessert, fried rice and pasta plates; drinks are not used as the triangle vertices.",
+      "aspectWH": 1.0,
+      "coordinateSystem": "Top-left origin within square crop",
+      "fit": "contain",
+      "rawControlPoints": [
+        [
+          [
+            66,
+            278
+          ],
+          [
+            285,
+            214
+          ],
+          [
+            374,
+            446
+          ]
+        ],
+        [
+          [
+            54,
+            278
+          ],
+          [
+            78,
+            278
+          ]
+        ],
+        [
+          [
+            273,
+            214
+          ],
+          [
+            297,
+            214
+          ]
+        ],
+        [
+          [
+            362,
+            446
+          ],
+          [
+            386,
+            446
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.132,
+            0.372
+          ],
+          [
+            0.57,
+            0.244
+          ],
+          [
+            0.748,
+            0.708
+          ]
+        ],
+        [
+          [
+            0.108,
+            0.372
+          ],
+          [
+            0.156,
+            0.372
+          ]
+        ],
+        [
+          [
+            0.546,
+            0.244
+          ],
+          [
+            0.594,
+            0.244
+          ]
+        ],
+        [
+          [
+            0.724,
+            0.708
+          ],
+          [
+            0.772,
+            0.708
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "architecture-rise",
+    "title": "仰拍收束",
+    "out": "moon_ref_rise_scottwebb.jpg",
+    "crop": [
+      0,
+      220,
+      500,
+      720
+    ],
+    "author": "Scott Webb",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Upshot_two_skyscrapers_(Unsplash).jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/af/Upshot_two_skyscrapers_%28Unsplash%29.jpg/500px-Upshot_two_skyscrapers_%28Unsplash%29.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "显示时方裁，构图线独立叠加；JPEG 未重绘。",
+    "inputDimensions": [
+      500,
+      750
+    ],
+    "outputDimensions": [
+      500,
+      750
+    ],
+    "sha256": "f4c99876c1bbf8556fac473aeea6be2bf69229961b72448796e61de96e192523",
+    "bytes": 61045,
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "low_angle_convergence",
+      "referencePhotoAligned": true,
+      "measurement": "Manual tracing of the two sky-to-building boundaries; both edges converge towards the upper center.",
+      "aspectWH": 1.0,
+      "coordinateSystem": "Top-left origin within square crop",
+      "fit": "contain",
+      "rawControlPoints": [
+        [
+          [
+            15,
+            589
+          ],
+          [
+            122,
+            482
+          ],
+          [
+            242,
+            360
+          ]
+        ],
+        [
+          [
+            403,
+            709
+          ],
+          [
+            356,
+            556
+          ],
+          [
+            300,
+            394
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.03,
+            0.738
+          ],
+          [
+            0.244,
+            0.524
+          ],
+          [
+            0.484,
+            0.28
+          ]
+        ],
+        [
+          [
+            0.806,
+            0.978
+          ],
+          [
+            0.712,
+            0.672
+          ],
+          [
+            0.6,
+            0.348
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "stage-instrument-detail",
+    "title": "乐器局部",
+    "out": "moon_ref_guitar_robertasorge.jpg",
+    "crop": [
+      95,
+      0,
+      735,
+      640
+    ],
+    "author": "Roberta Sorge",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Guitar_headstock_during_a_performance_(Unsplash).jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/Guitar_headstock_during_a_performance_%28Unsplash%29.jpg/960px-Guitar_headstock_during_a_performance_%28Unsplash%29.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "显示时方裁，构图线独立叠加；JPEG 未重绘。",
+    "inputDimensions": [
+      960,
+      640
+    ],
+    "outputDimensions": [
+      960,
+      640
+    ],
+    "sha256": "7d41dc39e02c35fdd42beff0a01b07f47ddff5e5b5a3c9cc18387dc2cd9ed875",
+    "bytes": 89815,
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "kind": "instrument_diagonal",
+      "referencePhotoAligned": true,
+      "measurement": "Manual tracing of string direction and the lit edge of the headstock; all marks are independent of the photo.",
+      "aspectWH": 1.0,
+      "coordinateSystem": "Top-left origin within square crop",
+      "fit": "contain",
+      "rawControlPoints": [
+        [
+          [
+            149,
+            505
+          ],
+          [
+            320,
+            405
+          ],
+          [
+            466,
+            300
+          ],
+          [
+            584,
+            232
+          ]
+        ],
+        [
+          [
+            337,
+            349
+          ],
+          [
+            387,
+            287
+          ],
+          [
+            500,
+            227
+          ],
+          [
+            621,
+            151
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.0844,
+            0.7891
+          ],
+          [
+            0.3516,
+            0.6328
+          ],
+          [
+            0.5797,
+            0.4688
+          ],
+          [
+            0.7641,
+            0.3625
+          ]
+        ],
+        [
+          [
+            0.3781,
+            0.5453
+          ],
+          [
+            0.4562,
+            0.4484
+          ],
+          [
+            0.6328,
+            0.3547
+          ],
+          [
+            0.8219,
+            0.2359
+          ]
+        ]
+      ]
+    }
+  },
+  {
+    "id": "landscape-ground",
+    "title": "地表纹理",
+    "out": "moon_ref_dunes_z3lvs.jpg",
+    "crop": [
+      365,
+      175,
+      905,
+      715
+    ],
+    "author": "Z3lvs",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Rippled_sand_with_shrubs_and_a_distant_mountain_range,_Mesquite_Flat_Sand_Dunes,_Death_Valley_National_Park.jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8c/Rippled_sand_with_shrubs_and_a_distant_mountain_range%2C_Mesquite_Flat_Sand_Dunes%2C_Death_Valley_National_Park.jpg/960px-Rippled_sand_with_shrubs_and_a_distant_mountain_range%2C_Mesquite_Flat_Sand_Dunes%2C_Death_Valley_National_Park.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "显示时方裁，构图线独立叠加；JPEG 未重绘。",
+    "inputDimensions": [
+      960,
+      720
+    ],
+    "outputDimensions": [
+      960,
+      720
+    ],
+    "sha256": "e8b5e260cb01409391483189592bf3a3212f1e13bf0921f7c17151b6790120ac",
+    "bytes": 125465,
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "referencePhotoAligned": true,
+      "measurement": "Skyline ridge manually traced above a dominant textured foreground; small distant people removed from the display crop.",
+      "aspectWH": 1.0,
+      "coordinateSystem": "Top-left origin within square crop",
+      "fit": "contain",
+      "rawControlPoints": [
+        [
+          [
+            390,
+            351
+          ],
+          [
+            451,
+            355
+          ],
+          [
+            512,
+            350
+          ],
+          [
+            620,
+            359
+          ],
+          [
+            718,
+            367
+          ],
+          [
+            817,
+            370
+          ],
+          [
+            878,
+            366
+          ]
+        ],
+        [
+          [
+            672,
+            583
+          ],
+          [
+            720,
+            574
+          ],
+          [
+            770,
+            575
+          ],
+          [
+            811,
+            582
+          ]
+        ],
+        [
+          [
+            476,
+            612
+          ],
+          [
+            522,
+            605
+          ],
+          [
+            580,
+            603
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.0463,
+            0.3259
+          ],
+          [
+            0.1593,
+            0.3333
+          ],
+          [
+            0.2722,
+            0.3241
+          ],
+          [
+            0.4722,
+            0.3407
+          ],
+          [
+            0.6537,
+            0.3556
+          ],
+          [
+            0.837,
+            0.3611
+          ],
+          [
+            0.95,
+            0.3537
+          ]
+        ],
+        [
+          [
+            0.5685,
+            0.7556
+          ],
+          [
+            0.6574,
+            0.7389
+          ],
+          [
+            0.75,
+            0.7407
+          ],
+          [
+            0.8259,
+            0.7537
+          ]
+        ],
+        [
+          [
+            0.2056,
+            0.8093
+          ],
+          [
+            0.2907,
+            0.7963
+          ],
+          [
+            0.3981,
+            0.7926
+          ]
+        ]
+      ],
+      "closedStroke": null
+    }
+  },
+  {
+    "id": "stage-layers",
+    "title": "舞台层次",
+    "out": "moon_ref_layers_melanie.jpg",
+    "crop": [
+      220,
+      0,
+      860,
+      640
+    ],
+    "author": "Melanie van Leeuwen",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Front_row_audience_(Unsplash).jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/Front_row_audience_%28Unsplash%29.jpg/960px-Front_row_audience_%28Unsplash%29.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "显示时方裁，构图线独立叠加；JPEG 未重绘。",
+    "inputDimensions": [
+      960,
+      640
+    ],
+    "outputDimensions": [
+      960,
+      640
+    ],
+    "sha256": "b118a3f2258bf58c16a4f7a5e7cd9266cda4c9463e41acf1a25149d762add527",
+    "bytes": 94939,
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "referencePhotoAligned": true,
+      "measurement": "Upper spotlights, middle performer and lower silhouetted audience; square cropped to exclude the right-edge performer.",
+      "aspectWH": 1.0,
+      "coordinateSystem": "Top-left origin within square crop",
+      "fit": "contain",
+      "rawControlPoints": [
+        [
+          [
+            244,
+            166
+          ],
+          [
+            834,
+            166
+          ]
+        ],
+        [
+          [
+            244,
+            465
+          ],
+          [
+            834,
+            465
+          ]
+        ],
+        [
+          [
+            456,
+            210
+          ],
+          [
+            627,
+            210
+          ],
+          [
+            627,
+            425
+          ],
+          [
+            456,
+            425
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.0375,
+            0.2594
+          ],
+          [
+            0.9594,
+            0.2594
+          ]
+        ],
+        [
+          [
+            0.0375,
+            0.7266
+          ],
+          [
+            0.9594,
+            0.7266
+          ]
+        ],
+        [
+          [
+            0.3688,
+            0.3281
+          ],
+          [
+            0.6359,
+            0.3281
+          ],
+          [
+            0.6359,
+            0.6641
+          ],
+          [
+            0.3688,
+            0.6641
+          ]
+        ]
+      ],
+      "closedStroke": 2
+    }
+  },
+  {
+    "id": "stage-performer",
+    "title": "舞台侧光",
+    "out": "moon_ref_sidelight_delpelteau.jpg",
+    "crop": [
+      0,
+      0,
+      640,
+      640
+    ],
+    "author": "Marc-Antoine Dépelteau",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Silhouettes_on_a_dark_stage_(Unsplash).jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3b/Silhouettes_on_a_dark_stage_%28Unsplash%29.jpg/960px-Silhouettes_on_a_dark_stage_%28Unsplash%29.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "显示时方裁，构图线独立叠加；JPEG 未重绘。",
+    "inputDimensions": [
+      960,
+      640
+    ],
+    "outputDimensions": [
+      960,
+      640
+    ],
+    "sha256": "08d6fed1195cbc2e21584b2a12b5b14e409cf0f0239513d02fa3ed786db004ab",
+    "bytes": 54552,
+    "referenceGeometry": {
+      "originKind": "independent_photo_calibration",
+      "referencePhotoAligned": true,
+      "measurement": "Small left-hand lamp and rim light mark the non-identifiable bent guitarist. The old opposite-side generic body is not drawn over this photo.",
+      "aspectWH": 1.0,
+      "coordinateSystem": "Top-left origin within square crop",
+      "fit": "contain",
+      "rawControlPoints": [
+        [
+          [
+            90,
+            252
+          ],
+          [
+            215,
+            267
+          ]
+        ],
+        [
+          [
+            87,
+            459
+          ],
+          [
+            336,
+            459
+          ]
+        ],
+        [
+          [
+            86,
+            383
+          ],
+          [
+            106,
+            300
+          ],
+          [
+            179,
+            255
+          ],
+          [
+            234,
+            235
+          ],
+          [
+            264,
+            253
+          ],
+          [
+            257,
+            282
+          ],
+          [
+            220,
+            313
+          ],
+          [
+            214,
+            353
+          ],
+          [
+            332,
+            356
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.1406,
+            0.3937
+          ],
+          [
+            0.3359,
+            0.4172
+          ]
+        ],
+        [
+          [
+            0.1359,
+            0.7172
+          ],
+          [
+            0.525,
+            0.7172
+          ]
+        ],
+        [
+          [
+            0.1344,
+            0.5984
+          ],
+          [
+            0.1656,
+            0.4688
+          ],
+          [
+            0.2797,
+            0.3984
+          ],
+          [
+            0.3656,
+            0.3672
+          ],
+          [
+            0.4125,
+            0.3953
+          ],
+          [
+            0.4016,
+            0.4406
+          ],
+          [
+            0.3438,
+            0.4891
+          ],
+          [
+            0.3344,
+            0.5516
+          ],
+          [
+            0.5188,
+            0.5563
+          ]
+        ]
+      ],
+      "closedStroke": null
+    }
+  },
+  {
+    "id": "food-detail",
+    "title": "斜角特写",
+    "out": "moon_ref_plate_pixella.jpg",
+    "crop": [
+      151,
+      0,
+      791,
+      640
+    ],
+    "author": "www.Pixel.la Free Stock Photos",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Food-plate-wood-restaurant_(23696743244).jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8a/Food-plate-wood-restaurant_%2823696743244%29.jpg/960px-Food-plate-wood-restaurant_%2823696743244%29.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "缩略图重编码并清除 EXIF；显示时方裁，构图线独立叠加。",
+    "inputDimensions": [
+      960,
+      640
+    ],
+    "outputDimensions": [
+      960,
+      640
+    ],
+    "sha256": "3da1a22f89547d8a6ec1552397261d719fa0486d48e58f1157d225854ba48de6",
+    "bytes": 124547,
+    "referenceGeometry": {
+      "originKind": "licensed_photograph",
+      "referencePhotoAligned": true,
+      "measurement": "Manually traced two oblique visible rim arcs of the main plate; both sides of food in photographed square.",
+      "aspectWH": [
+        1,
+        1
+      ],
+      "coordinateSystem": "normalized display-square",
+      "fit": "FIT_CENTER applied after Rect source crop",
+      "rawControlPoints": [
+        [
+          [
+            171,
+            204
+          ],
+          [
+            253,
+            173
+          ],
+          [
+            335,
+            151
+          ]
+        ],
+        [
+          [
+            553,
+            583
+          ],
+          [
+            650,
+            557
+          ],
+          [
+            747,
+            515
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.0312,
+            0.3187
+          ],
+          [
+            0.1594,
+            0.2703
+          ],
+          [
+            0.2875,
+            0.2359
+          ]
+        ],
+        [
+          [
+            0.6281,
+            0.9109
+          ],
+          [
+            0.7797,
+            0.8703
+          ],
+          [
+            0.9313,
+            0.8047
+          ]
+        ]
+      ],
+      "closedStroke": null
+    },
+    "sourceRevision": "https://commons.wikimedia.org/w/index.php?title=File:Food-plate-wood-restaurant_(23696743244).jpg&oldid=1256229748"
+  },
+  {
+    "id": "product-duo-balance",
+    "title": "双物平衡",
+    "out": "moon_ref_duo_karlchor.jpg",
+    "crop": [
+      137,
+      0,
+      773,
+      636
+    ],
+    "author": "Karl Chor",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Coffee_with_cream_and_sugar_(Unsplash).jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cd/Coffee_with_cream_and_sugar_%28Unsplash%29.jpg/960px-Coffee_with_cream_and_sugar_%28Unsplash%29.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "缩略图重编码并清除 EXIF；显示时方裁，构图线独立叠加。",
+    "inputDimensions": [
+      960,
+      636
+    ],
+    "outputDimensions": [
+      960,
+      636
+    ],
+    "sha256": "6c7310e1ea708c377a5cd87db041ed659751bad5d0d86d5f09e5aebd83d91b9e",
+    "bytes": 56901,
+    "referenceGeometry": {
+      "originKind": "licensed_photograph",
+      "referencePhotoAligned": true,
+      "measurement": "Manually aligned two asymmetric rims: foreground cup lower left, companion upper right, full silhouettes with clearance.",
+      "aspectWH": [
+        1,
+        1
+      ],
+      "coordinateSystem": "normalized display-square",
+      "fit": "FIT_CENTER applied after Rect source crop",
+      "rawControlPoints": [
+        [
+          [
+            175,
+            384
+          ],
+          [
+            211,
+            340
+          ],
+          [
+            273,
+            315
+          ],
+          [
+            334,
+            321
+          ],
+          [
+            376,
+            351
+          ],
+          [
+            392,
+            388
+          ],
+          [
+            376,
+            430
+          ],
+          [
+            324,
+            461
+          ],
+          [
+            240,
+            461
+          ],
+          [
+            200,
+            432
+          ]
+        ],
+        [
+          [
+            543,
+            284
+          ],
+          [
+            578,
+            250
+          ],
+          [
+            636,
+            228
+          ],
+          [
+            685,
+            246
+          ],
+          [
+            714,
+            275
+          ],
+          [
+            710,
+            301
+          ],
+          [
+            670,
+            323
+          ],
+          [
+            614,
+            323
+          ],
+          [
+            566,
+            307
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.0597,
+            0.6038
+          ],
+          [
+            0.1164,
+            0.5346
+          ],
+          [
+            0.2138,
+            0.4953
+          ],
+          [
+            0.3097,
+            0.5047
+          ],
+          [
+            0.3758,
+            0.5519
+          ],
+          [
+            0.4009,
+            0.6101
+          ],
+          [
+            0.3758,
+            0.6761
+          ],
+          [
+            0.294,
+            0.7248
+          ],
+          [
+            0.1619,
+            0.7248
+          ],
+          [
+            0.0991,
+            0.6792
+          ]
+        ],
+        [
+          [
+            0.6384,
+            0.4465
+          ],
+          [
+            0.6934,
+            0.3931
+          ],
+          [
+            0.7846,
+            0.3585
+          ],
+          [
+            0.8616,
+            0.3868
+          ],
+          [
+            0.9072,
+            0.4324
+          ],
+          [
+            0.9009,
+            0.4733
+          ],
+          [
+            0.8381,
+            0.5079
+          ],
+          [
+            0.75,
+            0.5079
+          ],
+          [
+            0.6745,
+            0.4827
+          ]
+        ]
+      ],
+      "closedStroke": [
+        0,
+        1
+      ]
+    }
+  },
+  {
+    "id": "product-copy-space",
+    "title": "文案留位",
+    "out": "moon_ref_copy_isaac.jpg",
+    "crop": [
+      320,
+      0,
+      960,
+      640
+    ],
+    "author": "Isaac Benhesed",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Minimalist_black_coffee_(Unsplash).jpg",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/Minimalist_black_coffee_%28Unsplash%29.jpg/960px-Minimalist_black_coffee_%28Unsplash%29.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "缩略图重编码并清除 EXIF；显示时方裁，构图线独立叠加。",
+    "inputDimensions": [
+      960,
+      640
+    ],
+    "outputDimensions": [
+      960,
+      640
+    ],
+    "sha256": "f106bad66661f1a52ada7043c7cfa211190f7d728d58335feb7900ad0c696b3d",
+    "bytes": 20260,
+    "referenceGeometry": {
+      "originKind": "licensed_photograph",
+      "referencePhotoAligned": true,
+      "measurement": "Top 37% remains deliberately empty for copy; measured boundary encloses handle, cup and contact shadow with the object fully in the lower portion.",
+      "aspectWH": [
+        1,
+        1
+      ],
+      "coordinateSystem": "normalized display-square",
+      "fit": "FIT_CENTER applied after Rect source crop",
+      "rawControlPoints": [
+        [
+          [
+            365,
+            237
+          ],
+          [
+            915,
+            237
+          ]
+        ],
+        [
+          [
+            552,
+            335
+          ],
+          [
+            731,
+            335
+          ],
+          [
+            731,
+            520
+          ],
+          [
+            552,
+            520
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.0703,
+            0.3703
+          ],
+          [
+            0.9297,
+            0.3703
+          ]
+        ],
+        [
+          [
+            0.3625,
+            0.5234
+          ],
+          [
+            0.6422,
+            0.5234
+          ],
+          [
+            0.6422,
+            0.8125
+          ],
+          [
+            0.3625,
+            0.8125
+          ]
+        ]
+      ],
+      "closedStroke": [
+        1
+      ]
+    },
+    "sourceRevision": "https://commons.wikimedia.org/w/index.php?title=File:Minimalist_black_coffee_(Unsplash).jpg&oldid=1231331598"
+  },
+  {
+    "id": "food-counter-space",
+    "title": "盘侧留白",
+    "out": "moon_ref_counter_lastovskiy.jpg",
+    "crop": [
+      140,
+      120,
+      660,
+      640
+    ],
+    "author": "Dave Lastovskiy",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Healthy_Work_Lunch_(Unsplash).jpg",
+    "sourceRevision": "https://commons.wikimedia.org/w/index.php?title=File:Healthy_Work_Lunch_(Unsplash).jpg&oldid=1116116111",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/Healthy_Work_Lunch_%28Unsplash%29.jpg/960px-Healthy_Work_Lunch_%28Unsplash%29.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "缩略图重编码并清除 EXIF；显示方裁、独立叠线。",
+    "inputDimensions": [
+      960,
+      640
+    ],
+    "outputDimensions": [
+      960,
+      640
+    ],
+    "sha256": "bea58c31779305eafb30f87a732469ad1bdeccb25729bb5e8c11718e5a1bdd80",
+    "bytes": 82991,
+    "referenceGeometry": {
+      "originKind": "licensed_photograph",
+      "referencePhotoAligned": true,
+      "measurement": "Whole salad dish lies lower-left with cup behind; the right remains visually secondary (dim blurred foliage above undressed cafe tabletop). Main plate rim traced separately from the guide marking clear space; no pixel content replaced.",
+      "aspectWH": [
+        1,
+        1
+      ],
+      "coordinateSystem": "normalized display-square",
+      "fit": "FIT_CENTER applied after Rect source crop",
+      "rawControlPoints": [
+        [
+          [
+            212,
+            510
+          ],
+          [
+            227,
+            523
+          ],
+          [
+            262,
+            536
+          ],
+          [
+            315,
+            542
+          ],
+          [
+            371,
+            535
+          ],
+          [
+            421,
+            523
+          ],
+          [
+            456,
+            505
+          ]
+        ],
+        [
+          [
+            492,
+            179
+          ],
+          [
+            492,
+            583
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.1385,
+            0.75
+          ],
+          [
+            0.1673,
+            0.775
+          ],
+          [
+            0.2346,
+            0.8
+          ],
+          [
+            0.3365,
+            0.8115
+          ],
+          [
+            0.4442,
+            0.7981
+          ],
+          [
+            0.5404,
+            0.775
+          ],
+          [
+            0.6077,
+            0.7404
+          ]
+        ],
+        [
+          [
+            0.6769,
+            0.1135
+          ],
+          [
+            0.6769,
+            0.8904
+          ]
+        ]
+      ],
+      "closedStroke": null
+    }
+  },
+  {
+    "id": "negative-portrait",
+    "title": "人像留白",
+    "out": "moon_ref_negative_jeremy.jpg",
+    "crop": [
+      140,
+      60,
+      680,
+      600
+    ],
+    "author": "Jeremy Bishop",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Woman_walking_on_sand_beach_(Unsplash).jpg",
+    "sourceRevision": "https://commons.wikimedia.org/w/index.php?title=File:Woman_walking_on_sand_beach_(Unsplash).jpg&oldid=1115862144",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/Woman_walking_on_sand_beach_%28Unsplash%29.jpg/960px-Woman_walking_on_sand_beach_%28Unsplash%29.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "缩略图重编码并清除 EXIF；仅在显示时方裁，独立叠加构图线。",
+    "inputDimensions": [
+      960,
+      640
+    ],
+    "outputDimensions": [
+      960,
+      640
+    ],
+    "sha256": "0d79c30cfc6a171011763e4901193bd43f4fe23df8f59472b4675ff6c7b1fb1f",
+    "bytes": 75714,
+    "referenceGeometry": {
+      "originKind": "licensed_photograph",
+      "referencePhotoAligned": true,
+      "measurement": "Back-facing subject with face not readable. Figure lies in right third; measured head, shoulder, wrist, fabric and foot silhouette. Left separator does not enter figure. Lower reflection stays out of the portrait trace.",
+      "aspectWH": [
+        1,
+        1
+      ],
+      "coordinateSystem": "normalized display-square",
+      "fit": "FIT_CENTER applied after Rect source crop",
+      "rawControlPoints": [
+        [
+          [
+            411,
+            145
+          ],
+          [
+            411,
+            469
+          ]
+        ],
+        [
+          [
+            478,
+            157
+          ],
+          [
+            476,
+            136
+          ],
+          [
+            485,
+            119
+          ],
+          [
+            505,
+            116
+          ],
+          [
+            518,
+            124
+          ],
+          [
+            528,
+            151
+          ],
+          [
+            542,
+            170
+          ],
+          [
+            548,
+            197
+          ],
+          [
+            548,
+            228
+          ],
+          [
+            552,
+            255
+          ],
+          [
+            558,
+            299
+          ],
+          [
+            554,
+            309
+          ]
+        ],
+        [
+          [
+            470,
+            159
+          ],
+          [
+            457,
+            167
+          ],
+          [
+            450,
+            190
+          ],
+          [
+            449,
+            229
+          ],
+          [
+            450,
+            266
+          ],
+          [
+            451,
+            287
+          ],
+          [
+            461,
+            329
+          ],
+          [
+            467,
+            374
+          ],
+          [
+            473,
+            425
+          ],
+          [
+            479,
+            459
+          ],
+          [
+            474,
+            467
+          ],
+          [
+            492,
+            470
+          ]
+        ],
+        [
+          [
+            543,
+            304
+          ],
+          [
+            545,
+            338
+          ],
+          [
+            553,
+            373
+          ],
+          [
+            549,
+            404
+          ],
+          [
+            535,
+            418
+          ],
+          [
+            518,
+            413
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.5019,
+            0.1574
+          ],
+          [
+            0.5019,
+            0.7574
+          ]
+        ],
+        [
+          [
+            0.6259,
+            0.1796
+          ],
+          [
+            0.6222,
+            0.1407
+          ],
+          [
+            0.6389,
+            0.1093
+          ],
+          [
+            0.6759,
+            0.1037
+          ],
+          [
+            0.7,
+            0.1185
+          ],
+          [
+            0.7185,
+            0.1685
+          ],
+          [
+            0.7444,
+            0.2037
+          ],
+          [
+            0.7556,
+            0.2537
+          ],
+          [
+            0.7556,
+            0.3111
+          ],
+          [
+            0.763,
+            0.3611
+          ],
+          [
+            0.7741,
+            0.4426
+          ],
+          [
+            0.7667,
+            0.4611
+          ]
+        ],
+        [
+          [
+            0.6111,
+            0.1833
+          ],
+          [
+            0.587,
+            0.1981
+          ],
+          [
+            0.5741,
+            0.2407
+          ],
+          [
+            0.5722,
+            0.313
+          ],
+          [
+            0.5741,
+            0.3815
+          ],
+          [
+            0.5759,
+            0.4204
+          ],
+          [
+            0.5944,
+            0.4981
+          ],
+          [
+            0.6056,
+            0.5815
+          ],
+          [
+            0.6167,
+            0.6759
+          ],
+          [
+            0.6278,
+            0.7389
+          ],
+          [
+            0.6185,
+            0.7537
+          ],
+          [
+            0.6519,
+            0.7593
+          ]
+        ],
+        [
+          [
+            0.7463,
+            0.4519
+          ],
+          [
+            0.75,
+            0.5148
+          ],
+          [
+            0.7648,
+            0.5796
+          ],
+          [
+            0.7574,
+            0.637
+          ],
+          [
+            0.7315,
+            0.663
+          ],
+          [
+            0.7,
+            0.6537
+          ]
+        ]
+      ],
+      "closedStroke": null
+    }
+  },
+  {
+    "id": "half-portrait",
+    "title": "半身特写",
+    "out": "moon_ref_half_wooten.jpg",
+    "crop": [
+      0,
+      136,
+      720,
+      856
+    ],
+    "author": "Gregory Wooten (Wootsy1961)",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Gregory_Wooten.jpg",
+    "sourceRevision": "https://commons.wikimedia.org/w/index.php?title=File:Gregory_Wooten.jpg&oldid=1285038743",
+    "origin": "https://upload.wikimedia.org/wikipedia/commons/a/ae/Gregory_Wooten.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "原片方向归一，缩小并清除 EXIF；显示方裁和独立构图叠层。",
+    "inputDimensions": [
+      720,
+      960
+    ],
+    "outputDimensions": [
+      720,
+      960
+    ],
+    "sha256": "e7f0ccdd8b7f03e31715982520fd3ba30aeffbcc721ff916f4fe8ec81b98319a",
+    "bytes": 112620,
+    "referenceGeometry": {
+      "originKind": "licensed_photograph",
+      "referencePhotoAligned": true,
+      "measurement": "Author-published self portrait, original portrait indoors/outdoors metadata not asserted; visual outdoor background. Eyes at source y≈376; guide shares this height in gallery and live square, and traces visible shoulder edges; no invented hips outside crop.",
+      "aspectWH": [
+        1,
+        1
+      ],
+      "coordinateSystem": "normalized display-square",
+      "fit": "FIT_CENTER applied after Rect source crop",
+      "rawControlPoints": [
+        [
+          [
+            92,
+            376
+          ],
+          [
+            630,
+            376
+          ]
+        ],
+        [
+          [
+            169,
+            551
+          ],
+          [
+            217,
+            521
+          ],
+          [
+            249,
+            510
+          ]
+        ],
+        [
+          [
+            483,
+            499
+          ],
+          [
+            538,
+            517
+          ],
+          [
+            591,
+            540
+          ],
+          [
+            630,
+            568
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.1278,
+            0.3333
+          ],
+          [
+            0.875,
+            0.3333
+          ]
+        ],
+        [
+          [
+            0.2347,
+            0.5764
+          ],
+          [
+            0.3014,
+            0.5347
+          ],
+          [
+            0.3458,
+            0.5194
+          ]
+        ],
+        [
+          [
+            0.6708,
+            0.5042
+          ],
+          [
+            0.7472,
+            0.5292
+          ],
+          [
+            0.8208,
+            0.5611
+          ],
+          [
+            0.875,
+            0.6
+          ]
+        ]
+      ],
+      "closedStroke": null
+    }
+  },
+  {
+    "id": "duo-facing-inward",
+    "title": "双人相对",
+    "out": "moon_ref_duo_bishop.jpg",
+    "crop": [
+      191,
+      100,
+      731,
+      640
+    ],
+    "author": "Jeremy Bishop",
+    "sourcePage": "https://commons.wikimedia.org/wiki/File:Two_women_ocean_sunset_(Unsplash).jpg",
+    "sourceRevision": "https://commons.wikimedia.org/w/index.php?title=File:Two_women_ocean_sunset_(Unsplash).jpg&oldid=1100692022",
+    "origin": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Two_women_ocean_sunset_%28Unsplash%29.jpg/960px-Two_women_ocean_sunset_%28Unsplash%29.jpg",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "缩小并清除 EXIF；显示方裁和独立构图叠层。",
+    "inputDimensions": [
+      960,
+      640
+    ],
+    "outputDimensions": [
+      960,
+      640
+    ],
+    "sha256": "50158e70494c7c1a26739d40ad278d0234bd3661fa91318b194fc1fe8e88f825",
+    "bytes": 81427,
+    "referenceGeometry": {
+      "originKind": "licensed_photograph",
+      "referencePhotoAligned": true,
+      "measurement": "Two non-identifying counterlit profiles: independent opposing face contours and sightlines. Calibrates only the height visible above water.",
+      "aspectWH": [
+        1,
+        1
+      ],
+      "coordinateSystem": "normalized display-square",
+      "fit": "FIT_CENTER applied after Rect source crop",
+      "rawControlPoints": [
+        [
+          [
+            261,
+            420
+          ],
+          [
+            263,
+            389
+          ],
+          [
+            264,
+            350
+          ],
+          [
+            266,
+            323
+          ],
+          [
+            276,
+            306
+          ],
+          [
+            293,
+            294
+          ],
+          [
+            315,
+            292
+          ],
+          [
+            333,
+            298
+          ],
+          [
+            346,
+            311
+          ],
+          [
+            350,
+            327
+          ],
+          [
+            365,
+            345
+          ],
+          [
+            365,
+            351
+          ],
+          [
+            357,
+            353
+          ],
+          [
+            357,
+            369
+          ],
+          [
+            350,
+            376
+          ],
+          [
+            330,
+            378
+          ],
+          [
+            330,
+            392
+          ],
+          [
+            348,
+            407
+          ],
+          [
+            369,
+            422
+          ]
+        ],
+        [
+          [
+            568,
+            422
+          ],
+          [
+            584,
+            400
+          ],
+          [
+            586,
+            379
+          ],
+          [
+            579,
+            376
+          ],
+          [
+            565,
+            373
+          ],
+          [
+            561,
+            366
+          ],
+          [
+            564,
+            356
+          ],
+          [
+            560,
+            352
+          ],
+          [
+            566,
+            342
+          ],
+          [
+            570,
+            329
+          ],
+          [
+            572,
+            315
+          ],
+          [
+            585,
+            304
+          ],
+          [
+            606,
+            300
+          ],
+          [
+            624,
+            294
+          ],
+          [
+            640,
+            292
+          ],
+          [
+            650,
+            307
+          ],
+          [
+            651,
+            332
+          ],
+          [
+            648,
+            353
+          ],
+          [
+            642,
+            375
+          ],
+          [
+            638,
+            392
+          ],
+          [
+            647,
+            419
+          ]
+        ],
+        [
+          [
+            289,
+            337
+          ],
+          [
+            341,
+            337
+          ],
+          [
+            352,
+            338
+          ]
+        ],
+        [
+          [
+            573,
+            338
+          ],
+          [
+            589,
+            337
+          ],
+          [
+            631,
+            337
+          ]
+        ]
+      ],
+      "strokes": [
+        [
+          [
+            0.1296,
+            0.5926
+          ],
+          [
+            0.1333,
+            0.5352
+          ],
+          [
+            0.1352,
+            0.463
+          ],
+          [
+            0.1389,
+            0.413
+          ],
+          [
+            0.1574,
+            0.3815
+          ],
+          [
+            0.1889,
+            0.3593
+          ],
+          [
+            0.2296,
+            0.3556
+          ],
+          [
+            0.263,
+            0.3667
+          ],
+          [
+            0.287,
+            0.3907
+          ],
+          [
+            0.2944,
+            0.4204
+          ],
+          [
+            0.3222,
+            0.4537
+          ],
+          [
+            0.3222,
+            0.4648
+          ],
+          [
+            0.3074,
+            0.4685
+          ],
+          [
+            0.3074,
+            0.4981
+          ],
+          [
+            0.2944,
+            0.5111
+          ],
+          [
+            0.2574,
+            0.5148
+          ],
+          [
+            0.2574,
+            0.5407
+          ],
+          [
+            0.2907,
+            0.5685
+          ],
+          [
+            0.3296,
+            0.5963
+          ]
+        ],
+        [
+          [
+            0.6981,
+            0.5963
+          ],
+          [
+            0.7278,
+            0.5556
+          ],
+          [
+            0.7315,
+            0.5167
+          ],
+          [
+            0.7185,
+            0.5111
+          ],
+          [
+            0.6926,
+            0.5056
+          ],
+          [
+            0.6852,
+            0.4926
+          ],
+          [
+            0.6907,
+            0.4741
+          ],
+          [
+            0.6833,
+            0.4667
+          ],
+          [
+            0.6944,
+            0.4481
+          ],
+          [
+            0.7019,
+            0.4241
+          ],
+          [
+            0.7056,
+            0.3981
+          ],
+          [
+            0.7296,
+            0.3778
+          ],
+          [
+            0.7685,
+            0.3704
+          ],
+          [
+            0.8019,
+            0.3593
+          ],
+          [
+            0.8315,
+            0.3556
+          ],
+          [
+            0.85,
+            0.3833
+          ],
+          [
+            0.8519,
+            0.4296
+          ],
+          [
+            0.8463,
+            0.4685
+          ],
+          [
+            0.8352,
+            0.5093
+          ],
+          [
+            0.8278,
+            0.5407
+          ],
+          [
+            0.8444,
+            0.5907
+          ]
+        ],
+        [
+          [
+            0.1815,
+            0.4389
+          ],
+          [
+            0.2778,
+            0.4389
+          ],
+          [
+            0.2981,
+            0.4407
+          ]
+        ],
+        [
+          [
+            0.7074,
+            0.4407
+          ],
+          [
+            0.737,
+            0.4389
+          ],
+          [
+            0.8148,
+            0.4389
+          ]
+        ]
+      ],
+      "closedStroke": null
+    }
+  }
+]

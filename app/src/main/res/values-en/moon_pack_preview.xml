@@ -1,0 +1,5 @@
+<resources>
+    <string name="moon_pack_preview_title">Preview composition pack</string>
+    <string name="moon_pack_preview_summary">%1$s · version %2$d\n%3$d templates, %4$d assets\nRead-only preview. No templates installed or filters applied.</string>
+    <string name="moon_pack_preview_failed">Could not preview. Choose a valid Moon composition ZIP.</string>
+</resources>

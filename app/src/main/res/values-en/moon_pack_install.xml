@@ -1,0 +1,8 @@
+<resources>
+    <string name="moon_pack_install">Install composition templates</string>
+    <string name="moon_pack_installed">Installed. Select them under Custom; nothing was applied.</string>
+    <string name="moon_pack_exists">A pack with that name is already installed. No replacement.</string>
+    <string name="moon_pack_full">The local pack limit has been reached.</string>
+    <string name="moon_pack_install_failed">Installation failed. Existing templates were not replaced.</string>
+    <string name="moon_pack_photo_failed">Photo format, size, orientation or guide aspect does not match. No templates installed.</string>
+</resources>

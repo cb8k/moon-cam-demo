@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_director_reference_tab">参考作例</string>
+    <string name="moon_director_reference_photo">実写写真</string>
+    <string name="moon_director_reference_ai">AIポーズ作例</string>
+    <string name="moon_director_reference_local">端末内の参考画像</string>
+    <string name="moon_director_reference_diagram">ガイド線のみ</string>
+    <string name="moon_director_reference_ai_disclosure">AIで生成したポーズの作例で、実写ではありません。ガイド線はこの作例に合わせています。</string>
+    <string name="moon_director_photo_hide">ガイドを隠す</string>
+    <string name="moon_director_photo_source">写真の出典</string>
+    <string name="moon_director_photo_license">ライセンス</string>
+    <string name="moon_director_photo_link_failed">リンクを開けませんでした</string>
+    <string name="moon_director_photo_changes_simple">正方形にトリミングして WebP に変換。ガイドは画像に合成していません</string>
+    <string name="moon_director_photo_changes_clean">正方形にトリミング、縮小、メタデータ削除後に WebP 化。ガイドは画像に合成していません</string>
+    <string name="moon_director_photo_pd_self">作者がパブリックドメインに公開</string>
+    <string name="moon_director_photo_credit_read">%1$s による実写写真</string>
+    <string name="moon_director_photo_credit_line">実写写真 · %1$s\n%2$s · %3$s</string>
+<string name="moon_director_photo_changes_letterbox">トリミングせず、比率を保って縮小し、余白を追加。メタデータとガイドを含まない WebP に変換</string>
+    <string name="moon_director_lane_selfie">自撮り</string>
+    <string name="moon_director_lane_portrait">人物</string>
+    <string name="moon_director_lane_duo">ツーショット</string>
+    <string name="moon_director_lane_group">集合写真</string>
+</resources>

@@ -1,0 +1,5 @@
+<resources>
+    <string name="moon_pack_preview_title">预览构图模板包</string>
+    <string name="moon_pack_preview_summary">%1$s · 版本 %2$d\n%3$d 个模板，%4$d 个资源\n只读预览，未安装模板或应用滤镜。</string>
+    <string name="moon_pack_preview_failed">无法预览：请选择有效的 Moon 构图模板 ZIP。</string>
+</resources>

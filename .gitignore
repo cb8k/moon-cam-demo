@@ -1,0 +1,24 @@
+# Android / Gradle
+.gradle/
+build/
+app/build/
+app/build-scene-qa/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing / secrets — never commit
+*.keystore
+*.jks
+keystore.properties
+
+# Fetched at build time by scripts/fetch-models.sh
+app/src/directorPose/assets/pose_landmarker_lite.task
+app/src/isolatedPose/assets/moon_pose/pose_landmarker_lite.task
+
+# OS / editor
+.DS_Store
+*.swp

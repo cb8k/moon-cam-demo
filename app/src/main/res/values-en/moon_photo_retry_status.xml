@@ -1,0 +1,6 @@
+<resources>
+    <string name="moon_photo_retry_not_started">Retry did not start. The job changed or could not be saved. Review the queue and try again.</string>
+    <string name="moon_photo_retry_scheduler_failed">Retry was saved, but background work did not start. Reopen the app to check the queue.</string>
+    <string name="moon_photo_retry_local_queued">Save retry queued. The photo will not be resent.</string>
+    <string name="moon_photo_retry_remote_queued">The unsent job has been queued again. Sending is not confirmed yet.</string>
+</resources>

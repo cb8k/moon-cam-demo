@@ -1,0 +1,298 @@
+[
+  {
+    "id": "camera_look",
+    "title": "跟随相机影调",
+    "asset_sha256": "0a07f19bec8430802070b1c1c067fed908d69b0607d888c46b58b912fe979b70"
+  },
+  {
+    "id": "natural",
+    "title": "自然还原",
+    "asset_sha256": "1c4672fccebf862cf483769f44c94303c83ad3dad90c04440ea911099822beb0"
+  },
+  {
+    "id": "film",
+    "title": "清透日系胶片",
+    "asset_sha256": "70258ab33a8e89ff5d256011e393d23fde13ce7e58a4c8d7b0f869d2ec9557e5"
+  },
+  {
+    "id": "stage",
+    "title": "夜场舞台",
+    "asset_sha256": "4d9d15e341486e7abe3eef9f53fb488d741e0ef6d26a7395598df5a3953749c1"
+  },
+  {
+    "id": "mono",
+    "title": "高反差黑白",
+    "asset_sha256": "f526024a49c0c08cda867b4c8d828897cd1c3b040f67bae23126b14b216bfbd4"
+  },
+  {
+    "id": "creative_travel_ink",
+    "title": "晴蓝砂粉旅行插画",
+    "asset_sha256": "a0da736bb52bd7b08d95a8bef5f882d0250c8b44d0a7e54a177de6b1df0d4b1d"
+  },
+  {
+    "id": "creative_abstract_geometry",
+    "title": "现代抽象几何",
+    "asset_sha256": "b2907c592bc11d0100e3d473e3252459fd3175112c165b4f24bb09f7c74d2bc9"
+  },
+  {
+    "id": "creative_defocus_grid",
+    "title": "失焦九宫格",
+    "asset_sha256": "fa3bf6702b597cd940f55f7fd0430db116235892b7f06aa33ebbd996839b0ecd"
+  },
+  {
+    "id": "creative_neon_spirit",
+    "title": "精灵化",
+    "asset_sha256": "e4afb38d5aed71fc2ecb5c339037c5762faee12f758ce27e1b185917cb322b9b"
+  },
+  {
+    "id": "creative_constructivism",
+    "title": "构成主义 / 至上主义风格海报",
+    "asset_sha256": "52202795552fc59654cf4b4fc99a391e0a58cdc2ba69c97a26d2b028d6949a82"
+  },
+  {
+    "id": "quality_night_noise",
+    "title": "夜景轻降噪",
+    "asset_sha256": "20fcea9cafed1cec10397e2e2df69ac25a90eca80545df2bd95559ccc2277d36"
+  },
+  {
+    "id": "quality_motion",
+    "title": "轻微虚焦修整",
+    "asset_sha256": "0040967336b3c9471fedcc032fb2704624f2a4ac629f0fa9c0e6a14cd74e2e3d"
+  },
+  {
+    "id": "quality_clean",
+    "title": "压缩痕迹清理",
+    "asset_sha256": "d656ef288996dc991b7a1b89aae8aba2510ad8c4a8c2f97dfb4349df4b8996d6"
+  },
+  {
+    "id": "quality_skin",
+    "title": "人像质感保全",
+    "asset_sha256": "467b50cc39900ba7ebe04be9d9c997cd1d12d132c1e1bfb0dbc4084d64b2e2af"
+  },
+  {
+    "id": "color_moonlight",
+    "title": "月光放映室 · 冷幕暖肤",
+    "asset_sha256": "6a36596a1b763d4b0c1b94855a6a02e2918511e20e8a896393714a3a0af3323b"
+  },
+  {
+    "id": "color_stage_led",
+    "title": "舞台 LED · 保蓝压紫",
+    "asset_sha256": "0fe1863b91a1e8263678e91f65b53ec76e17793ed3edb5f8a926e6cb745edf85"
+  },
+  {
+    "id": "color_rain",
+    "title": "雨后城市 · 雾青灰",
+    "asset_sha256": "781584c8299ae473bdb0badedb696dbd3dd519a7bd47ff819a79812ca24bc295"
+  },
+  {
+    "id": "color_tungsten",
+    "title": "钨丝灯 · 暖夜",
+    "asset_sha256": "017e80b23f6bcbe99d900501c6ef58dddf82507911b1541c85c01f8728380cd6"
+  },
+  {
+    "id": "color_film_muted",
+    "title": "柔灰胶片 · 低饱和",
+    "asset_sha256": "0ce7bc27343e10bf48925cffe0e1e3329702fe43aebd4c4543e92659eb636757"
+  },
+  {
+    "id": "style_naive",
+    "title": "稚拙手工招贴",
+    "asset_sha256": "03ef7ae6ed4c34aa3286e226877ff388945cba49d2919d0cbc3ec03931a5c2b6"
+  },
+  {
+    "id": "style_riso",
+    "title": "错版孔版印刷",
+    "asset_sha256": "6885e76f9d654caeb0cf9d77bee22000074cae8cd457e545f4d0029d88c5975b"
+  },
+  {
+    "id": "style_woodcut",
+    "title": "两色木刻",
+    "asset_sha256": "ea971b5c603ae4b6c8119de82d4978c19d9c42ca6f451d85704e6d164ea1f639"
+  },
+  {
+    "id": "artist_hokusai",
+    "title": "葛饰北斋 · 浮世绘线色",
+    "asset_sha256": "5fe1a4cae31d991d1621f25aea540a55cc57636427cd0b3bfeeee97960d2d0a1"
+  },
+  {
+    "id": "artist_monet",
+    "title": "莫奈 · 反光与碎笔触",
+    "asset_sha256": "fbb71f60ff89b0ccce598685d9e1016d99fcc65a921a4b51de2e1bddfe21e521"
+  },
+  {
+    "id": "artist_matisse",
+    "title": "马蒂斯 · 剪纸形体",
+    "asset_sha256": "00840fb6dcad3c639be32881d4e1b7452b757adaa753770e7dd198870e2cb462"
+  },
+  {
+    "id": "artist_klee",
+    "title": "保罗·克利 · 线与色面",
+    "asset_sha256": "9583480b10219677aa6d31fce7773e9b079d9f335996a270991a27335b2a88cf"
+  },
+  {
+    "id": "layout_album",
+    "title": "独立专辑封面 · 1:1 构图",
+    "asset_sha256": "7c49d46e70c69ab5630803336e030d757f64145c508f467569812a8564027dfa"
+  },
+  {
+    "id": "layout_contact",
+    "title": "胶片接触印样",
+    "asset_sha256": "a058d2102d58f26c534b5612f3db0dff099b2de0bf813d52cae8645c04a04e26"
+  },
+  {
+    "id": "ml-fx-0021",
+    "title": "冷光拓边",
+    "asset_sha256": "a14119444f88d23e71815a3c8a5f515f7efe02363f1e5528feca6caa81d2115c",
+    "generated_original_sha256": "a0362004ab9082a83968f91bdf5a18024d286dfe6120f956a65b6315a589ff27",
+    "recipe_prompt_sha256": "d464320b3713fe7798c7c9cd25c4656ab2682727667fafe11b32de1330e80711",
+    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
+    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
+    "source_kind": "ai_style_demonstration",
+    "moon_provider_output": false,
+    "engine": "built-in-image-generation",
+    "width": 384,
+    "height": 384,
+    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: photoreal cyberpunk rain night, dense megacity alley, elevated rail and layered facades, hard electric cyan and bright rose reflected in puddles, real lighting structure, low angle and strong wet perspective. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction.",
+    "illustration_recipe_revision_sha256": "dc98c1837abe6b8258a5034ed3225ff47c81ad447e975ab6dc8345efbf2c4929",
+    "illustration_review": "Existing synthetic demonstration retained after visual review; not regenerated with this recipe revision."
+  },
+  {
+    "id": "ml-fx-0022",
+    "title": "曲面反照",
+    "asset_sha256": "633d799057098cd5ae03ce983f290e788dbd6fe9b16c2ebad05b27b0396b2d4e",
+    "generated_original_sha256": "12e1026abfdf6851fc804af5efa26bb677c06de687410fa472323ab6f8eb0906",
+    "recipe_prompt_sha256": "2395ffd4cb6f71da20487122eed02ccf943c21071fccac1ced13b25d0d8bc88b",
+    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
+    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
+    "source_kind": "ai_style_demonstration",
+    "moon_provider_output": false,
+    "engine": "built-in-image-generation",
+    "width": 384,
+    "height": 384,
+    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: Y2K pop product poster, acid lime, candy pink, mirror-silver chrome, translucent candy toy acrylic, circular lens flash, optical studio bench, physically assembled chunky minimal pop collage. Optimistic bright flat color, late 1990s consumer futurism. No rainbow or biological structure. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction.",
+    "illustration_recipe_revision_sha256": "1e98c9affb2451e5b431a629247d69e6c2f6d5281ac662a3d27aacbb663c9e51",
+    "illustration_review": "Existing synthetic demonstration retained after visual review; not regenerated with this recipe revision."
+  },
+  {
+    "id": "ml-fx-0023",
+    "title": "断层黑场",
+    "asset_sha256": "4d17fc027a0d90dc9928f21b66c41ad4bd4728b965ccf030cfb3805b5b11a7ad",
+    "generated_original_sha256": "33ee4a81b04cd27858fe05cef61b076196e2df5ac5f216168bd807a17eb96178",
+    "recipe_prompt_sha256": "1d37b336001ab05a729d3158c102490df32923fa1b3a0054818c8d7c31a8bb60",
+    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
+    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
+    "source_kind": "ai_style_demonstration",
+    "moon_provider_output": false,
+    "engine": "built-in-image-generation",
+    "width": 384,
+    "height": 384,
+    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: dark futu­rist architecture directed image, gallery poster of massive black basalt hovering monoliths above a shadowed planetary floor, hard bright diagonal white light reveals dramatically cut edges, very sparse scale cues. Strict charcoal, white, near-black with no neon. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
+  },
+  {
+    "id": "ml-fx-0024",
+    "title": "工业细线",
+    "asset_sha256": "25cac05d065f9ec07e50a80b2613d0250f44b7c9d46f9f83a184db10454b4565",
+    "generated_original_sha256": "448e6a8485b3458312f22af0643c3599650e50aa3cd2c26ba1fc22391bff9f3f",
+    "recipe_prompt_sha256": "f179b3a9e41ea43eebc591154578f8c9870b80ab61576c09f504bd298a537285",
+    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
+    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
+    "source_kind": "ai_style_demonstration",
+    "moon_provider_output": false,
+    "engine": "built-in-image-generation",
+    "width": 384,
+    "height": 384,
+    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: mechanical industrial exhibition editorial photo, deep blue machined steel, exploded parts suspended on thin hidden rods, honest engineer's details, hard closeup side light, sandblasted glass and small enamel safety-orange pieces. Clarity instead of cyan neon. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
+  },
+  {
+    "id": "ml-fx-0025",
+    "title": "弹性笔触",
+    "asset_sha256": "03f967db2b83392b288a6b73eead14cdba34664429f624ab7efee6cedc33a145",
+    "generated_original_sha256": "70d715f4a480537cf7e23b0c6683e2cd26c6fc613848ac69349059d607a618c7",
+    "recipe_prompt_sha256": "e962ebf5c72237554d4340cf7889028a1b2394de99f6b280f4713384259bd56d",
+    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
+    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
+    "source_kind": "ai_style_demonstration",
+    "moon_provider_output": false,
+    "engine": "built-in-image-generation",
+    "width": 384,
+    "height": 384,
+    "generation_prompt": "Use case: stylized-concept. Make finished square cover art for the Y3K category, as an extraordinary photo of ONE INANIMATE OBJECT and abstract material sculptures in an EMPTY studio. No models or people at all. Show the object clearly: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Recognizable torus remains matte ivory. Empty studio full of organic alien-liquid chrome structures like abstract curved folded tide pools with icy silver speculars, polarizing lilac-to-lime-cyan edges and a translucent prismatic membrane. Media are organic only in their abstract geometry, no depiction of biological beings. Distinct editorial futuristic Y3K form control and materials. No person, no humanoid, no mannequin, no torso, no human figure or statue, no head, no face, no hand. No acrylic candy colors, text, pseudo-text, logos or glyphs. Single scene; centrally framed torus crisp and readable; clear tone at 96px.",
+    "illustration_recipe_revision_sha256": "eda4ea394069a76700116fd3bc0cf006fef70803254db6b344fc6528bd76452c",
+    "illustration_review": "Existing synthetic demonstration retained after visual review; not regenerated with this recipe revision."
+  },
+  {
+    "id": "ml-fx-0026",
+    "title": "镂空投影",
+    "asset_sha256": "3faa86739e39939a057c67b8550d72d3648ab8dfa67e348db1ae1628d7ee429d",
+    "generated_original_sha256": "498b85a95e9114aefbb9d6a07388eb8ba07f7e7478ddaafa8b7bcaba171ca435",
+    "recipe_prompt_sha256": "fa60b17d561ff0aa5c2f88ee8c1ccb161792a91ca36cc1c7ea7292b873916d07",
+    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
+    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
+    "source_kind": "ai_style_demonstration",
+    "moon_provider_output": false,
+    "engine": "built-in-image-generation",
+    "width": 384,
+    "height": 384,
+    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: experimental real optics studio poster, several large glass prisms and a recognizable split band of precisely refracted spectral color physically shining through them, long black shadows, natural lighting physics and single clean beam, bright neutral table. No overall rainbow filter. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
+  },
+  {
+    "id": "ml-fx-0027",
+    "title": "粉彩留息",
+    "asset_sha256": "3544f1a7dc5894210be2f247aaf3709c51a64377ae1200a5099afe801a2055d6",
+    "generated_original_sha256": "a915fc1df12a8e01d7581d5744b5d793376915ad21094079d8d1df367178e924",
+    "recipe_prompt_sha256": "0736636f7ca0e84767d440593b421a62997cde911357c5917aaa5bfee31055ac",
+    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
+    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
+    "source_kind": "ai_style_demonstration",
+    "moon_provider_output": false,
+    "engine": "built-in-image-generation",
+    "width": 384,
+    "height": 384,
+    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: soft sci-fi eco design editorial, white ceramic biosphere with huge translucent biological gel chambers and vein-like channels, pale mint and blue-green natural soft lighting, real life-giving materials, diffuse creamy light, calm gentle spatial depth rather than just a pastel tint. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
+  },
+  {
+    "id": "ml-fx-0028",
+    "title": "像素布面",
+    "asset_sha256": "fd2ca26bba95ade0bce2a5e308916842210d079103c9fd9294ca4a559863a7cc",
+    "generated_original_sha256": "67517abe4818dd8e6ee70f8e931f5b1a50f6ee0a32c5e94532482d50d310bd9a",
+    "recipe_prompt_sha256": "bce4e9af0184767bad56abdc344937ff877840a5d3c01a80f4808c4cb73aac1f",
+    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
+    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
+    "source_kind": "ai_style_demonstration",
+    "moon_provider_output": false,
+    "engine": "built-in-image-generation",
+    "width": 384,
+    "height": 384,
+    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: algorithmic textile material art cover, immensely zoomed coarse charcoal warp threads become a twisting woven room with physical loom structure, tiny oxblood accents, hanging lattice, interesting knots and repeating strand geometry and shadows, dramatic wide-angle daylight. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
+  },
+  {
+    "id": "ml-fx-0029",
+    "title": "明暗缺口",
+    "asset_sha256": "2fb611cc5552a4e59d541ed5cf0ba6948f5d5109686cff30cda40e3f58d8561d",
+    "generated_original_sha256": "c55cc7aa14c74e5d5eccda6cfdadab0908e039f96e02c71bb8c9cac0cd61a7c2",
+    "recipe_prompt_sha256": "862bb2bdff53da1d8a0ddbd30ddfe4be047a9cf2b3be0f34d36b30c2476eac76",
+    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
+    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
+    "source_kind": "ai_style_demonstration",
+    "moon_provider_output": false,
+    "engine": "built-in-image-generation",
+    "width": 384,
+    "height": 384,
+    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: hard-edge digital constructivist poster, concrete-gray stage with bold monolithic pure black and saturated bright vermilion solid geometric projections, voxel steps and stacked offsets, architecture exploded as a high-contrast vector-ish 3D print, purposeful flat forms no checkerboard. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
+  },
+  {
+    "id": "ml-fx-0030",
+    "title": "点阵侧影",
+    "asset_sha256": "323ae1b980df5fd74cccbdc24cf3064aae02278661afed9b548b79cdf055237e",
+    "generated_original_sha256": "5d48926cc97ab64dcfd1aee01202654e987f22a681c497511e81f7e94c32d379",
+    "recipe_prompt_sha256": "ed28bc4ad156b3ce099d3468cac73c7d26c23bd844f9bbf98ec645151c904cae",
+    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
+    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
+    "source_kind": "ai_style_demonstration",
+    "moon_provider_output": false,
+    "engine": "built-in-image-generation",
+    "width": 384,
+    "height": 384,
+    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: post-internet screen-printed independent graphic poster, strongly visible error-diffusion coarse ink halftone plus simple solid black screen masses and hot pink + chartreuse overprints on neutral recycled stock, cropped high-contrast silhouette negative-space composition rather than an accent texture. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
+  }
+]

@@ -1,0 +1,14 @@
+<resources>
+  <string name="moon_photo_param_options">写真オプション</string>
+  <string name="moon_photo_param_title">写真情報</string>
+  <string name="moon_photo_param_empty">読み取れる写真情報はありません</string>
+  <string name="moon_photo_param_dimensions">サイズ：%1$d × %2$d px</string>
+  <string name="moon_photo_param_format">形式：%1$s</string>
+  <string name="moon_photo_param_size">ファイル容量：%1$s</string>
+  <string name="moon_photo_param_shutter">シャッター速度：%1$s 秒</string>
+  <string name="moon_photo_param_iso">ISO：%1$d</string>
+  <string name="moon_photo_param_aperture">絞り：f/%1$s</string>
+  <string name="moon_photo_param_focal">焦点距離：%1$s mm</string>
+  <string name="moon_photo_param_lens">レンズ：%1$s</string>
+  <string name="moon_photo_param_date">撮影日時：%1$s</string>
+</resources>

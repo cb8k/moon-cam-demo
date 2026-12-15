@@ -1,0 +1,9175 @@
+package io.github.mooncam.app
+
+import android.Manifest
+import android.animation.AnimatorInflater
+import android.content.BroadcastReceiver
+import android.content.ContentValues
+import android.content.Context
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.content.res.ColorStateList
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ActivityInfo
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.hardware.Sensor
+import android.hardware.display.DisplayManager
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CameraCharacteristics
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.os.SystemClock
+import android.util.Log
+import android.view.Gravity
+import android.view.GestureDetector
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.OrientationEventListener
+import android.view.ScaleGestureDetector
+import android.view.Surface
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.view.WindowManager
+import android.widget.EditText
+import android.widget.TextView
+import android.widget.Toast
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import androidx.core.widget.doAfterTextChanged
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.Preview
+import androidx.camera.camera2.interop.Camera2CameraControl
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.CaptureRequestOptions
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.extensions.ExtensionMode
+import androidx.camera.extensions.ExtensionsManager
+import androidx.constraintlayout.widget.ConstraintSet
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import io.github.mooncam.app.databinding.ActivityMainBinding
+import java.io.File
+import java.time.YearMonth
+import java.time.ZoneId
+import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+@ExperimentalCamera2Interop
+class MainActivity : AppCompatActivity(), SensorEventListener {
+    private enum class LensMode { ULTRA_WIDE, WIDE, DETAIL_ZOOM, CUSTOM }
+    private enum class HapticCue {
+        TAP,
+        SELECT,
+        TICK,
+        TOGGLE_ON,
+        TOGGLE_OFF,
+        CONFIRM,
+        REJECT,
+        FOCUS,
+        LOCK,
+        GESTURE_START,
+        GESTURE_END,
+        SHUTTER
+    }
+
+    private companion object {
+        const val CAMERA_LOG_TAG = "MoonCam"
+        const val FOCUS_METERING_SIZE = 0.12f
+        const val EXPOSURE_METERING_SIZE = 0.35f
+        const val NIGHT_ENTER_LUX = 24f
+        const val NIGHT_EXIT_LUX = 70f
+        const val NIGHT_SWITCH_DELAY_MS = 1_300L
+        const val NIGHT_SWITCH_COOLDOWN_MS = 4_000L
+        const val PREVIEW_RECOVERY_DELAY_MS = 3_500L
+        const val CAMERA_ERROR_RECOVERY_DELAY_MS = 350L
+        const val MAX_PREVIEW_RECOVERY_ATTEMPTS = 2
+        const val CAMERA_PREFERENCES = MoonUpgradeCompat.CAMERA_PREFS
+        const val KEY_AUTO_DEVELOP = "auto_develop"
+        const val BATCH_LIMIT = 12
+        const val KEY_DEVICE_TUNING = "device_tuning"
+        const val KEY_ORIGINAL_CAPTURE = "original_capture_profile"
+        const val SHOW_SETTINGS = "reopen_settings"
+        const val TILE_PAGE_SIZE = 72
+        const val KEY_GRID_ENABLED = "grid_enabled"
+        const val KEY_PHOTO_LOOK = "photo_look"
+    }
+
+    private lateinit var binding: ActivityMainBinding
+    private lateinit var keyStore: SecureApiKeyStore
+    private lateinit var gradePresets: GradePresetStore
+    private lateinit var gradeDialogs: GradePresetDialogs
+    private val imageProfiles by lazy { openMoonApiProfiles(this) }
+    private val profileProbeExecutor = Executors.newSingleThreadExecutor()
+    private var settingsProfile: MoonApiProfile? = null
+    private var settingsProvider = ImageProvider.LOCAL
+    private var settingsModel: String? = null
+    private val pendingProfileProbes = mutableSetOf<String>()
+
+    private var cachedImageProfile: MoonApiProfile? = null
+    private var cachedImageProvider: ImageProvider? = null
+
+    private fun syncActiveImageProfile() {
+        cachedImageProfile = runCatching { imageProfiles.active() }.getOrNull()
+        cachedImageProvider = runCatching { imageProfiles.ticketForActive()?.let(imageProfiles::claim)?.ticket?.provider }.getOrNull()
+    }
+    private fun activeImageProfile() = cachedImageProfile
+    private fun selectedImageProvider() = activeImageProfile()?.draft?.provider ?: ImageProvider.LOCAL
+    private fun editingProvider() = cachedImageProvider
+    private fun imageConfigRevision(provider: ImageProvider): String =
+        activeImageProfile()?.takeIf { it.draft.provider == provider }?.version.orEmpty()
+    private fun activeImageQuality(provider: ImageProvider, requested: PhotoQuality = photoQuality): PhotoQuality {
+        val model = activeImageModel(provider)
+        return requested.takeIf { provider.editModel(it) == model }
+            ?: PhotoQuality.entries.firstOrNull { provider.editModel(it) == model } ?: requested
+    }
+    private fun activeImageModel(provider: ImageProvider): String =
+        activeImageProfile()?.takeIf { it.draft.provider == provider }?.draft?.model.orEmpty()
+    private lateinit var budgetStore: MonthlyBudgetStore
+    private lateinit var generationStore: GenerationStore
+    private lateinit var importLinkStore: ImportLinkStore
+    private lateinit var recipeCovers: RecipeCoverStore
+    private lateinit var cameraExecutor: ExecutorService
+    private lateinit var galleryExecutor: ExecutorService
+    private lateinit var previews: PhotoPreviewLoader
+    private val filmExecutor = Executors.newSingleThreadExecutor()
+    private var captureFilm: LocalFilmRecipe? = null
+    private val pendingFilmSaves = java.util.concurrent.atomic.AtomicInteger()
+    private var timelineLimit = TILE_PAGE_SIZE
+    private var libraryRequest = 0L
+    private var rollItems: List<ViewerItem> = emptyList()
+    private var sourceLinks: Map<String, String> = emptyMap()
+    private var resultDetails: Map<String, ImportLinkStore.ResultDetails> = emptyMap()
+    private var cachedRollGroups: List<RollGroup<ViewerItem>>? = null
+    private var rollSelecting = false
+    private var rollFilter = RollFilter(RollFilter.Kind.ALL)
+    private var cachedProjection: Pair<RollFilter, List<RollGroup<ViewerItem>>>? = null
+    private val knownRecipeCategories = GradePresetStore.BUILT_INS.associate { it.recipe.title to it.recipe.category } +
+        PhotoLook.entries.map { GradePresetStore.cameraRecipe(it) }.associate { it.title to it.category }
+    private var preparingManual = false
+    private var directCapture = false
+    private var videoMode = false
+    private var videoCapture: androidx.camera.video.VideoCapture<androidx.camera.video.Recorder>? = null
+    private var videoEffect: MoonVideoEffect? = null
+    private var recording: androidx.camera.video.Recording? = null
+    private var recordingStopping = false
+    private var silentNextVideo = false
+    private var cuePending = false
+    private var cueTicket = 0
+    private val cameraSoundsDelegate = lazy { runCatching { MoonCameraSounds(applicationContext) }.getOrNull() }
+    private val cameraSounds by cameraSoundsDelegate
+    private fun retroSoundsEnabled() = framePrefs.getBoolean("moon_retro_sounds", true)
+    private fun usesCameraSounds() = retroChrome || MoonCameraSounds.required()
+    private var awaitingAudioPermission = false
+    private var videoFilm: LocalFilmRecipe? = null
+    private var drawerOpen = false
+    private var directorDrawerDragPreview = false
+    private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        awaitingAudioPermission = false
+        if (!granted && isCameraViewVisible() && videoMode) {
+            AlertDialog.Builder(this).setTitle("录像需要麦克风")
+                .setMessage("未开始录制。允许麦克风后可录制有声视频，也可以只录这一次静音。")
+                .setPositiveButton("本次静音") { _, _ ->
+                    silentNextVideo = true
+                    renderCameraChrome()
+                    toggleVideoRecording()
+                }.setNegativeButton("取消", null).showMoonConfirmation(this, forceModern = settingsOpen)
+        } else if (granted && isCameraViewVisible() && videoMode) {
+            showMoonNotice("麦克风已开启，点录制开始", Toast.LENGTH_SHORT)
+        }
+    }
+    private var retroChrome = false
+    private var usesLandscapeControlRail = false
+    private var compactRetroDock = false
+    private var retroBody = RetroCameraBody.FILM_35
+    private var recordStartPendingUntil = 0L
+    private val recordingWaitExpired = Runnable {
+        if (recordStartPendingUntil != 0L) {
+            clearPendingRecordingStart()
+            if (isAppResumed && isCameraViewVisible() && videoMode) {
+                showMoonNotice("录像预览未就绪，请再点一次录制", Toast.LENGTH_SHORT)
+            }
+        }
+    }
+
+    private fun clearPendingRecordingStart() {
+        recordStartPendingUntil = 0L
+        binding.root.removeCallbacks(recordingWaitExpired)
+    }
+
+    private fun queueRecordingStart() {
+        recordStartPendingUntil = SystemClock.elapsedRealtime() + 4_500L
+        binding.root.removeCallbacks(recordingWaitExpired)
+        binding.root.postDelayed(recordingWaitExpired, 4_500L)
+        Log.d(CAMERA_LOG_TAG, "Recording requested before preview ready")
+        showMoonNotice("录像预览准备中，再点一次可取消", Toast.LENGTH_SHORT)
+    }
+
+    private fun consumePendingRecordingStart(bound: Camera) {
+        val deadline = recordStartPendingUntil
+        if (deadline == 0L || deadline <= SystemClock.elapsedRealtime() || !isAppResumed ||
+            !isCameraViewVisible() || camera !== bound || !videoMode || !cameraStreamReady ||
+            videoCapture == null || drawerOpen || recordingStopping || awaitingAudioPermission
+        ) return
+        clearPendingRecordingStart()
+        Log.d(CAMERA_LOG_TAG, "Applying queued recording request")
+        toggleVideoRecording()
+    }
+    private var retroRecordingStarted = false
+    private val retroShell by lazy {
+        MoonCameraShell(this).also { shell ->
+            binding.retroFaceHost.addView(shell, FrameLayout.LayoutParams(-1, -1))
+            shell.openProfiles = ::showRetroProfiles
+        }
+    }
+    private fun retroFilm(video: Boolean): LocalFilmRecipe? =
+        retroBody.recipe(video, framePrefs.getString(retroBody.overrideKey(video), null))
+
+    private fun photoFilm() = if (retroChrome) retroFilm(video = false) else captureFilm
+    private fun activeVideoFilm() = if (retroChrome) retroFilm(video = true) else videoFilm
+
+    private fun retroStrengthKey(video: Boolean = videoMode) =
+        "retro_strength_${retroBody.name}_${if(video) "video" else "photo"}"
+
+    private fun cameraFilmStrength(): Int = if (retroChrome)
+        framePrefs.getInt(retroStrengthKey(),framePrefs.getInt("retro_strength_${retroBody.name}",88)).coerceIn(0,100)
+    else LocalFilmStrength.read(this)
+
+    private fun rememberCameraFilmStrength(strength: Int) {
+        if (retroChrome) framePrefs.edit().putInt(retroStrengthKey(),strength.coerceIn(0,100)).apply()
+        else LocalFilmStrength.write(this, strength)
+    }
+
+    private fun rememberCameraFilm(video: Boolean, film: LocalFilmRecipe?) {
+        val editor = framePrefs.edit()
+        if (retroChrome) {
+            val key = retroBody.overrideKey(video)
+            if (film == retroBody.recipe(video, null)) editor.remove(key)
+            else editor.putString(key, film?.name ?: RetroCameraBody.ORIGINAL)
+        } else if (video) {
+            videoFilm = film
+            editor.putString("moon20_video_film", film?.name)
+        } else {
+            captureFilm = film
+            editor.putString("capture_local_film", film?.name)
+        }
+        editor.apply()
+    }
+
+    private fun updateFilmForCamera(previousVideoFilm: LocalFilmRecipe?) {
+        if (!videoMode) {
+            applyStillPreviewLook()
+            return
+        }
+        val next = activeVideoFilm()
+        if (!isCameraViewVisible() || camera == null || settingsOpen || recording != null) return
+        val effect = videoEffect
+        effect?.strength(cameraFilmStrength())
+        if (previousVideoFilm == next && (next == null) == (effect == null)) return
+        if ((next == null) == (effect == null)) effect?.select(next)
+        else {
+            holdLivePreview()
+            cameraStreamReady = false
+            resumeCameraSession(rebind = true)
+        }
+    }
+
+    private fun chooseRetroBody(body: RetroCameraBody) {
+        if (body !in RetroCameraBody.releaseBodies || shutterGate.busy || recording != null || recordingStopping || cuePending) return
+        val wasVideoFilm = activeVideoFilm()
+        if (body == retroBody) return
+        val info = camera?.cameraInfo
+        val beforeVideo = if(videoMode && retroChrome && info!=null) preferredVideoEntries(info) else null
+        val changingRetroAspect = !videoMode && retroChrome &&
+            abs(retroPhotoRatio(body) - retroPhotoRatio()) > .01f
+        // A body change can change the crop just like the explicit aspect selector.
+        // Do not mutate an in-flight aspect transition or expose the old stretched buffer.
+        if (changingRetroAspect && camera != null && !cameraStreamReady) return
+        val rebindRetroAspect = changingRetroAspect && beginStillAspectTransition()
+        retroBody = body
+        captureFilmPreviewStrength = null
+        framePrefs.edit().putString("moon_retro_body", body.name).apply()
+        updateStillFraming()
+        settingsUi.selectedRetroBody(body)
+        renderCameraChrome()
+        if (rebindRetroAspect) resumeCameraSession(rebind = true)
+        else if (retroChrome && !videoMode && isCameraViewVisible()) scheduleStillViewportUpdate()
+        if(beforeVideo!=null && info!=null && beforeVideo!=preferredVideoEntries(info)) {
+            holdLivePreview()
+            resumeCameraSession(rebind=true)
+        } else updateFilmForCamera(wasVideoFilm)
+        refreshCameraSettingLabels()
+        refreshGradeLabels()
+        showMoonNotice(
+            if (retroChrome) "${body.nameZh} · ${body.stillRecipe.label}"
+            else "已选${body.nameZh}，进入复古取景时应用"
+        )
+    }
+
+    private fun retroPhotoRatio(body: RetroCameraBody = retroBody): Float =
+        framePrefs.getFloat("retro_frame_${body.name}", when(body) {
+            RetroCameraBody.INSTANT -> 1f
+            RetroCameraBody.MOVIE_8 -> 16f/9f
+            else -> 4f/3f
+        })
+
+    private fun setRetroPhotoRatio(next: Float): Boolean {
+        if (!retroChrome || videoMode || shutterGate.busy || (camera!=null && !cameraStreamReady)) return false
+        if (retroPhotoRatio()==next) return true
+        val needsBind = beginStillAspectTransition()
+        framePrefs.edit().putFloat("retro_frame_${retroBody.name}",next).apply()
+        updateStillFraming()
+        updateRetroControls()
+        if (needsBind) resumeCameraSession(rebind = true)
+        return true
+    }
+
+    private fun retroRatio(): Float = if (videoMode) 16f/9f else retroPhotoRatio()
+
+    private fun retroHeaderBottom(): Int = cameraSafe.top + dp(50f).roundToInt()
+
+    private fun retroArea(): Rect {
+        val finder = binding.viewfinderContainer
+        val gutter = dp(15f).roundToInt()
+        val l = max(finder.left, cameraSafe.left) + gutter
+        val t = max(finder.top, retroHeaderBottom()) + dp(10f).roundToInt()
+        val r = min(finder.right, binding.root.width-cameraSafe.right) - gutter
+        val b = min(finder.bottom,binding.root.height-cameraSafe.bottom) -
+            dp(RetroFaceGeometry.controlReserveDp(usesLandscapeControlRail,compactRetroDock).toFloat()).roundToInt()
+        return Rect(l,t,r,b)
+    }
+
+    private fun retroAperture(): Rect? = if (!retroChrome) null
+        else retroShell.position(retroArea(),retroRatio()).takeUnless { it.isEmpty }
+
+    private fun updateRetroControls() {
+        if (retroChrome) {
+            retroShell.bind(retroBody,retroArea(),retroRatio(),retroHeaderBottom(),retroRecordingStarted,
+                binding.retroFaceHost.left,binding.retroFaceHost.top,compactRetroDock)
+            retroShell.setControlRotation(if (stillControlDegrees.isNaN()) 0f else stillControlDegrees)
+        }
+    }
+
+    private fun showRetroProfiles() {
+        if (!retroChrome || drawerOpen || shutterGate.busy || recording != null || recordingStopping) return
+        val palette = MoonRetroMaterial.palette(this)
+        val dlg = android.app.Dialog(this)
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = MoonRetroMaterial.swatch(this@MainActivity)
+        }
+        val header = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18f).roundToInt(),0,dp(12f).roundToInt(),0)
+            background = MoonRetroMaterial.metal(dp(10f), palette,0xff303133.toInt())
+        }
+        fun label(value: String, size: Float = 14f) = TextView(this).apply {
+            text = value; textSize = size; setTextColor(palette.ink); gravity = Gravity.CENTER_VERTICAL
+        }
+        fun chip(value: String, selected: Boolean = false, action: () -> Unit) =
+            label(value).apply {
+                gravity=Gravity.CENTER; minHeight=dp(48f).roundToInt(); isFocusable=true
+                setPadding(dp(9f).roundToInt(),0,dp(9f).roundToInt(),0)
+                background=MoonRetroMaterial.plate(dp(12f),selected,palette)
+                setOnClickListener { action() }; applyControlTouchMotion(this)
+            }
+        header.addView(label("机身预设",19f),LinearLayout.LayoutParams(0,dp(52f).roundToInt(),1f))
+        header.addView(chip("完成") { dlg.dismiss() })
+        sheet.addView(header)
+        val scroll = ScrollView(this).apply { isFillViewport=false }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16f).roundToInt(),dp(12f).roundToInt(),dp(16f).roundToInt(),dp(14f).roundToInt())
+        }
+        scroll.addView(body)
+        sheet.addView(scroll,LinearLayout.LayoutParams(-1,-2,1f))
+        val strip=android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled=false }
+        val row=LinearLayout(this)
+        strip.addView(row)
+        fun sample(model: RetroCameraBody) {
+            val image=ImageView(this).apply {
+                adjustViewBounds=true; scaleType=ImageView.ScaleType.FIT_CENTER
+                setImageResource(R.drawable.moon_film_sample_scenic)
+                contentDescription="载入本地样片"
+            }
+            val sampleDialog=AlertDialog.Builder(this).setTitle(model.nameZh + " · 本地样片").setView(image)
+                .setPositiveButton("关闭",null).showMoonConfirmation(this)
+            val strength = cameraFilmStrength()
+            val film = retroFilm(videoMode)
+            filmExecutor.execute {
+                val rendered=runCatching {
+                    val opt=android.graphics.BitmapFactory.Options().apply { inMutable=true; inSampleSize=2 }
+                    android.graphics.BitmapFactory.decodeResource(resources,R.drawable.moon_film_sample_scenic,opt)?.also {
+                        if(film!=null) LocalFilmRenderer.apply(it,film,strength,37)
+                    }
+                }.getOrNull()
+                runOnUiThread {
+                    if(!sampleDialog.isShowing) { rendered?.recycle(); return@runOnUiThread }
+                    if(rendered==null) image.contentDescription="原始参考图，滤镜样片未载入"
+                    else {
+                        image.setImageBitmap(rendered)
+                        image.contentDescription=model.nameZh + "，本机滤镜效果"
+                    }
+                }
+            }
+        }
+        fun refresh() {
+            val model=retroBody
+            body.removeAllViews()
+            val info=LinearLayout(this).apply { gravity=Gravity.CENTER_VERTICAL }
+            val details=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+            details.addView(label("${model.plate} · ${model.nameZh}",17f))
+            details.addView(label((if(videoMode) model.videoRecipe else model.stillRecipe).label,13f).apply { setTextColor(palette.muted) })
+            info.addView(details,LinearLayout.LayoutParams(0,-2,1f))
+            info.addView(chip("样片") { sample(model) })
+            body.addView(info)
+            val options=LinearLayout(this)
+            fun option(title:String, callback:()->Unit) {
+                options.addView(chip(title,false,callback),LinearLayout.LayoutParams(0,-2,1f).apply {
+                    marginEnd=dp(5f).roundToInt()
+                    topMargin=dp(12f).roundToInt()
+                })
+            }
+            option("镜头") {
+                if (usingFrontCamera) {
+                    showMoonNotice("前置镜头可用变焦范围以取景界面为准", Toast.LENGTH_SHORT)
+                } else {
+                    val modes=listOf(LensMode.WIDE,LensMode.ULTRA_WIDE,LensMode.DETAIL_ZOOM).filter {
+                        when(it) { LensMode.ULTRA_WIDE -> rearUltraWideAvailable
+                            LensMode.DETAIL_ZOOM -> rearDetailZoomAvailable
+                            else -> true }
+                    }
+                    val labels=modes.map { when(it) {
+                        LensMode.ULTRA_WIDE -> binding.lensUltraWideButton.text.toString()
+                        LensMode.DETAIL_ZOOM -> binding.lensCropButton.text.toString()
+                        else -> "1×"
+                    } }
+                    AlertDialog.Builder(this).setTitle("镜头与焦段").setItems(labels.toTypedArray()) {_, index -> selectLens(modes[index]) }
+                        .setNegativeButton("取消",null).showMoonConfirmation(this)
+                }
+            }
+            if(videoMode) option("录像规格") { dlg.dismiss(); showVideoQuality() }
+            else option("画幅") {
+                val ratios=listOf(4f/3f,1f,16f/9f)
+                val i=ratios.indexOf(retroPhotoRatio())
+                AlertDialog.Builder(this).setTitle("照片画幅").setSingleChoiceItems(arrayOf("4:3","1:1","16:9"),i) { pop,index ->
+                    setRetroPhotoRatio(ratios[index])
+                    pop.dismiss()
+                }.setNegativeButton("取消",null).showMoonConfirmation(this)
+            }
+            if(!videoMode && !directCapture && retroFilm(false)!=null) {
+                val dateKey="retro_date_${model.name}"
+                val enabled=framePrefs.getBoolean(dateKey,false)
+                option(if(enabled) "日期 · 开" else "日期 · 关") {
+                    framePrefs.edit().putBoolean(dateKey,!enabled).apply()
+                    refresh()
+                    if(!enabled) showMoonNotice("日期只印在滤镜副本，原片不变",Toast.LENGTH_SHORT)
+                }
+            }
+            body.addView(options)
+            body.addView(label("滤镜强度",13f).apply { setPadding(0,dp(14f).roundToInt(),0,0) })
+            body.addView(android.widget.SeekBar(this).apply {
+                max=100; progress=cameraFilmStrength(); contentDescription="滤镜强度"
+                setOnSeekBarChangeListener(object:android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar:android.widget.SeekBar,value:Int,fromUser:Boolean) {
+                        if(!fromUser)return
+                        rememberCameraFilmStrength(value)
+                        if(videoMode) videoEffect?.strength(value) else applyStillPreviewLook()
+                    }
+                    override fun onStartTrackingTouch(bar:android.widget.SeekBar) = Unit
+                    override fun onStopTrackingTouch(bar:android.widget.SeekBar) = Unit
+                })
+            })
+            RetroCameraBody.releaseBodies.forEachIndexed { idx, item -> row.getChildAt(idx)?.let { v ->
+                v.isSelected=item==model
+                v.background=MoonRetroMaterial.plate(dp(10f),item==model,palette)
+                v.contentDescription="${item.plate}，${item.nameZh}" + if(item==model) "，已选中" else ""
+            } }
+        }
+        RetroCameraBody.releaseBodies.forEach { model ->
+            val option=LinearLayout(this).apply {
+                orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER; isFocusable=true
+                setPadding(dp(5f).roundToInt(),dp(5f).roundToInt(),dp(5f).roundToInt(),dp(5f).roundToInt())
+                setOnClickListener { chooseRetroBody(model); refresh() }
+                applyControlTouchMotion(this)
+            }
+            val silhouette=when(model) {
+                RetroCameraBody.FILM_35 -> R.drawable.moon137_range
+                RetroCameraBody.MOVIE_8 -> R.drawable.moon137_dv
+                RetroCameraBody.INSTANT -> R.drawable.moon137_instant
+                else -> R.drawable.ic_moon_film_roll
+            }
+            option.addView(ImageView(this).apply {
+                setImageResource(silhouette); scaleType=ImageView.ScaleType.FIT_CENTER
+                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },LinearLayout.LayoutParams(dp(48f).roundToInt(),dp(30f).roundToInt()))
+            option.addView(label(model.plate,12f).apply {
+                gravity=Gravity.CENTER; importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            })
+            row.addView(option,LinearLayout.LayoutParams(dp(76f).roundToInt(),dp(62f).roundToInt()).apply {
+                marginEnd=dp(6f).roundToInt()
+            })
+        }
+        // Keep the strip outside the changing description area so selection never resets scroll.
+        sheet.addView(strip,LinearLayout.LayoutParams(-1,-2).apply {
+            setMargins(dp(16f).roundToInt(),dp(4f).roundToInt(),dp(16f).roundToInt(),dp(10f).roundToInt())
+        })
+        refresh()
+        val cap=(binding.root.height*.68f).roundToInt().coerceAtLeast(dp(190f).roundToInt())
+        val sized=object:FrameLayout(this) {
+            override fun onMeasure(w:Int,h:Int) {
+                val limit=View.MeasureSpec.getSize(h).takeIf { it>0 }?.let { min(it,cap) } ?: cap
+                super.onMeasure(w,View.MeasureSpec.makeMeasureSpec(limit,View.MeasureSpec.AT_MOST))
+            }
+        }
+        sized.addView(sheet,FrameLayout.LayoutParams(-1,-2))
+        ViewCompat.setOnApplyWindowInsetsListener(sized) { _, insets ->
+            val inset=insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout())
+            sheet.setPadding(inset.left,0,inset.right,inset.bottom); insets
+        }
+        dlg.setContentView(sized)
+        dlg.show()
+        dlg.window?.apply {
+            WindowCompat.setDecorFitsSystemWindows(this,false)
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            setDimAmount(.08f)
+            setLayout(min(resources.displayMetrics.widthPixels,dp(630f).roundToInt()),-2)
+        }
+        ViewCompat.requestApplyInsets(sized)
+    }
+
+    private fun applyCameraControlInk() {
+        val ink = if (retroChrome) MoonRetroMaterial.palette(this).ink else Color.WHITE
+        binding.settingsButton.imageTintList = ColorStateList.valueOf(ink)
+        binding.shutterFlip.imageTintList = ColorStateList.valueOf(ink)
+        binding.shutterFlip.background = if (retroChrome) MoonRetroMaterial.plate(dp(10f),false,MoonRetroMaterial.palette(this))
+            else android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        binding.promptQuickButton.imageTintList = ColorStateList.valueOf(ink)
+        if (!videoMode) updateQualityButton() else {
+            binding.qualityButton.imageTintList = ColorStateList.valueOf(ink)
+            binding.qualityButton.setBackgroundColor(Color.TRANSPARENT)
+        }
+        binding.filterHandle.setTextColor(ink)
+        binding.filterHandle.compoundDrawableTintList = ColorStateList.valueOf(ink)
+        updateGridButton()
+        updateFlashButton()
+    }
+
+    private var swipeX = 0f
+    private var swipeY = 0f
+    private var swipeSingle = true
+    private var movingMode = false
+    private var gestureOriginMode = 0
+    private val selectedSources = linkedSetOf<String>()
+    private val timelineRecycler by lazy {
+        MoonTimelineRecycler(binding.timelineScroll, previews,
+            open = { id -> playHaptic(HapticCue.SELECT); openTimelineItem(id) },
+            more = ::loadMoreTimeline, selection = { key -> if (rollSelecting) key in selectedSources else null })
+    }
+    private lateinit var sensorManager: SensorManager
+    private lateinit var gestureDetector: GestureDetector
+    private lateinit var scaleDetector: ScaleGestureDetector
+    private lateinit var resultGestureDetector: GestureDetector
+    private lateinit var resultScaleDetector: ScaleGestureDetector
+    private lateinit var orientationEventListener: OrientationEventListener
+
+    private var rotationSensor: Sensor? = null
+    private var lightSensor: Sensor? = null
+    private var cameraProvider: ProcessCameraProvider? = null
+    private var extensionsManager: ExtensionsManager? = null
+    private var previewUseCase: Preview? = null
+    private var camera: Camera? = null
+    private var imageCapture: ImageCapture? = null
+    private var cameraInitializationInProgress = false
+    private var firstCameraFrameStartedAt: Long? = null
+    private var previewRecoveryAttempts = 0
+    private var suppressExtensionsForRecovery = false
+    private var cameraTargetRotation = Surface.ROTATION_0
+    private var sensorTargetRotation: Int? = null
+    private lateinit var baseViewConstraints: ConstraintSet
+    private val displayManager by lazy { getSystemService(DisplayManager::class.java) }
+    private val displayListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            if (binding.previewView.display?.displayId == displayId) syncDisplayRotation()
+        }
+    }
+    private var minZoomRatio = 1f
+    private var maxZoomRatio = 1f
+    private var standardRearMinZoomRatio = 1f
+    private var standardRearMaxZoomRatio = 1f
+    private var rearUltraWideAvailable = false
+    private var rearDetailZoomAvailable = false
+    private val detectedTuning by lazy { DeviceTuning.detect(Build.MANUFACTURER, Build.BRAND, Build.MODEL) }
+    private var deviceTuning = DeviceTuning.GENERIC
+    private var manualTuning: DeviceTuning? = null
+    private var suspendDeviceSizes = false
+    private var activeDeviceSizes = false
+    private var ultraSupport: UltraCaptureSupport? = null
+    private var ultraInspection: UltraCaptureSupport.Inspection? = null
+    private var ultraFailedThisSession = false
+    private var ultraSelected = false
+    private var activeUltraCameraX = false
+    private var maxPixelShot: MaxPixelShot? = null
+    private data class AccessoryLens(val selector: CameraSelector, val intrinsic: Float)
+    private var rearAuxUltra: AccessoryLens? = null
+    private var rearAuxDetail: AccessoryLens? = null
+    private var activeAccessory: AccessoryLens? = null
+    private var ultraShortcut = 0.6f
+
+    private fun accessoryFor(mode: LensMode) = when (mode) {
+        LensMode.ULTRA_WIDE -> rearAuxUltra
+        LensMode.DETAIL_ZOOM -> rearAuxDetail
+        else -> null
+    }
+    private var lensMode = LensMode.WIDE
+    private var usingFrontCamera = false
+    private var forceStandardCamera = false
+    private var logicalUltraUsesStandard = false
+    private var activeExtensionMode = ExtensionMode.NONE
+    private var nightExtensionRequested = false
+    private var pendingNightExtension: Boolean? = null
+    private var lastNightExtensionSwitchMs = 0L
+    private var pendingRearLens = LensMode.WIDE
+    private var photoLook = PhotoLook.COLOR
+    private val photoQuality = PhotoQuality.MAX
+    private var captureProfile = OriginalCaptureProfile.AUTO
+    private var standardResolutionOnly = false
+    private var activeHighResolutionRequest = false
+    private var cameraStreamReady = false
+    private val shutterGate = ShutterGate()
+    private var lastOriginalInfo: ImageUtils.OriginalInfo? = null
+    private var flashMode = ImageCapture.FLASH_MODE_OFF
+    private var exposureMin = 0
+    private var exposureMax = 0
+    private var exposureIndex = 0
+    private var exposureStep = 0f
+    private var exposureAvailable = false
+    private var exposureGestureStartIndex = 0
+    private var lastHapticExposureIndex = Int.MIN_VALUE
+    private var lastHapticZoomStep = Int.MIN_VALUE
+    private var compositionGrid = CompositionGrid.OFF
+    private val overlayEnabled get() = compositionGrid != CompositionGrid.OFF
+    private var focusLocked = false
+    private var focusEpoch = 0
+    private var isAppResumed = false
+    private val pendingGenerations = mutableListOf<PendingGeneration>()
+    private val pendingJobs: Int
+        get() = pendingGenerations.count { it.status != GenerationStatus.PAUSED }
+    private val appPhotos = mutableListOf<GallerySaver.SavedPhoto>()
+    private var currentPhotoIndex = -1
+    private var viewingId: String? = null
+    private var resultScale = 1f
+    private var resultTranslationX = 0f
+    private var resultTranslationY = 0f
+    private var generationReceiverRegistered = false
+    private var generationQueuePanel: AlertDialog? = null
+    private var queueSavedWhileOpen = false
+    private var refreshOpenGenerationQueue: (() -> Unit)? = null
+    private var isFoldLayout = false
+    private var viewerOpenedFromTimeline = false
+    private var settingsOpen = false
+    private lateinit var settingsUi: MoonSettingsPanel
+    private var importingSource = false
+    private var importTicket = 0L
+    private var displayedPhotoUri: Uri? = null
+    private var pendingImportOriginalUri: Uri? = null
+    private var activeFilmDraft: FilmDialogDraft? = null
+    private var restoreViewerId: String? = null
+    private var restoreViewerFromAlbum = false
+    private var restoreFilmDraft: FilmDialogDraft? = null
+    private var restoreTimelineAnchor: MoonTimelineAnchor? = null
+    private var pendingSavedCopyFocus: Uri? = null
+    private var deviceGalleryAnchor: MoonDeviceGalleryAnchor? = null
+    private var deviceGalleryVideosOnLoad = false
+    private var devicePhotoNavigation = emptyList<Uri>()
+    private var importPhotoScale = 1f
+    private var importPhotoGestureActive = false
+    private var systemVideoDialog: AlertDialog? = null
+    private var deviceGalleryAccessOnLoad: DevicePhotoAccess? = null
+    private var refreshVideoDrawerSelection: (() -> Unit)? = null
+    private var awaitingImportFilmRestore = false
+    private var currentImportedOriginalUri: Uri? = null
+    private var showingImportedOriginal = false
+    private var viewerChromeHidden = false
+
+    private data class PreviewRetry(val epoch: Long, val camera: Camera?, val preview: Preview?, val dueAt: Long)
+    private var previewRecoveryEpoch = 0L
+    private var pendingPreviewRetry: PreviewRetry? = null
+
+    private val recoverPreview = object : Runnable {
+        override fun run() {
+            val retry = pendingPreviewRetry ?: return
+            if (camera !== retry.camera || previewUseCase !== retry.preview) {
+                pendingPreviewRetry = null
+                return
+            }
+            val verdict = PreviewRecoveryPolicy.decide(previewRecoveryEpoch, retry.epoch,
+                isAppResumed && !isDestroyed && !isFinishing && !videoMode && isCameraViewVisible(),
+                shutterGate.busy || recording != null || recordingStopping || maxPixelShot != null || cuePending,
+                cameraStreamReady, retry.camera?.cameraInfo?.cameraState?.value?.error != null,
+                previewRecoveryAttempts, MAX_PREVIEW_RECOVERY_ATTEMPTS)
+            if (verdict == PreviewRecoveryPolicy.Decision.DEFER_UNTIL_IDLE) {
+                binding.root.postDelayed(this, 250L)
+                return
+            }
+            pendingPreviewRetry = null
+            if (verdict != PreviewRecoveryPolicy.Decision.REBIND) return
+            previewRecoveryAttempts += 1
+            if (activeUltraCameraX) {
+                disable200("200 MP 取景未就绪，已恢复常规拍摄")
+            } else if (activeHighResolutionRequest) {
+                disableHighResolutionForSession()
+            } else if (activeDeviceSizes) {
+                suspendDeviceSizes = true
+            }
+            if (previewRecoveryAttempts == MAX_PREVIEW_RECOVERY_ATTEMPTS) {
+                suppressExtensionsForRecovery = true
+                Log.w(CAMERA_LOG_TAG, "Preview recovery falling back to standard CameraX pipeline")
+            } else {
+                Log.w(CAMERA_LOG_TAG, "Preview did not resume; rebuilding camera session")
+            }
+            bindCamera()
+        }
+    }
+
+    private fun cancelPreviewRecovery() {
+        pendingPreviewRetry = null
+        binding.root.removeCallbacks(recoverPreview)
+    }
+
+    private sealed interface ViewerItem {
+        val stableId: String
+
+        data class Pending(val generation: PendingGeneration) : ViewerItem {
+            override val stableId: String = "pending:${generation.id}"
+        }
+
+        data class Saved(val photo: GallerySaver.SavedPhoto) : ViewerItem {
+            override val stableId: String = "saved:${photo.uri}"
+        }
+    }
+
+    private val generationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != GenerationEvents.ACTION_STATE_CHANGED) return
+            val status = intent.getStringExtra(GenerationEvents.EXTRA_STATUS)
+            val jobId = intent.getStringExtra(GenerationEvents.EXTRA_JOB_ID)
+            val completedUri = intent.getStringExtra(GenerationEvents.EXTRA_RESULT_URI)
+                ?.let(Uri::parse)
+            val error = intent.getStringExtra(GenerationEvents.EXTRA_ERROR)
+            val follow = MoonGenerationFocus.followsCompletion(
+                visible = binding.resultOverlay.visibility == View.VISIBLE,
+                completed = status == GenerationEvents.STATUS_COMPLETED,
+                jobId = jobId,
+                resultInput = intent.getStringExtra(GenerationEvents.EXTRA_INPUT_URI),
+                shownJobId = (currentViewerItem() as? ViewerItem.Pending)?.generation?.id,
+                shownPhoto = displayedPhotoUri?.toString()
+            )
+            refreshGenerationState(
+                completedUri.takeIf { follow },
+                reloadPhotos = status == GenerationEvents.STATUS_COMPLETED
+            )
+            if (generationQueuePanel?.isShowing == true && status == GenerationEvents.STATUS_COMPLETED && completedUri != null) {
+                queueSavedWhileOpen = true
+            }
+            refreshOpenGenerationQueue?.invoke()
+            if (status == GenerationEvents.STATUS_COMPLETED || status == GenerationEvents.STATUS_SAVING) {
+                if (settingsOpen && settingsUi.page == MoonSettingsPanel.Page.SERVICE) refreshProviderStatus()
+            }
+            if (status == GenerationEvents.STATUS_COMPLETED) {
+                playHaptic(HapticCue.CONFIRM)
+            }
+            if (status == GenerationEvents.STATUS_FAILED && !error.isNullOrBlank()) {
+                playHaptic(HapticCue.REJECT)
+                showMoonNotice("冲洗已暂停：$error", Toast.LENGTH_LONG)
+            }
+        }
+    }
+
+    private val applyPendingNightExtension = Runnable {
+        val requested = pendingNightExtension ?: return@Runnable
+        pendingNightExtension = null
+        if (!isAppResumed || captureProfile != OriginalCaptureProfile.AUTO ||
+            !binding.shutterButton.isEnabled || requested == nightExtensionRequested) return@Runnable
+        nightExtensionRequested = requested
+        lastNightExtensionSwitchMs = SystemClock.elapsedRealtime()
+        Log.i(CAMERA_LOG_TAG, "Ambient light selected ${if (requested) "NIGHT" else "STANDARD"}")
+        // Keep the live session stable; pick the newly detected light mode on the next intentional bind.
+        if (!forceStandardCamera && camera == null && isCameraViewVisible()) bindCamera()
+    }
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        framePrefs.edit().putBoolean("camera_permission_returned", true).apply()
+        if (granted) {
+            startCamera()
+            requestNotificationPermissionIfNeeded()
+        } else {
+            showCameraPermissionError()
+        }
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    private val legacyRollPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        loadPhotoLibrary()
+    }
+
+    private val deviceGalleryPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        if (binding.rollTimelineOverlay.visibility != View.VISIBLE) return@registerForActivityResult
+        showDeviceGallery()
+    }
+
+    private val deviceVideoPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        if (timelineMedia == "device" && binding.rollTimelineOverlay.visibility == View.VISIBLE) {
+            showDeviceGallery()
+        }
+    }
+
+    private var externalArchiveInput: Uri? = null
+    private var externalArchiveReturn: Pair<Uri, Uri>? = null
+    private val externalArchiveLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val expected = externalArchiveInput
+        externalArchiveInput = null
+        val saved = result.data?.data?.takeIf { it.scheme == "content" }
+        if (result.resultCode != RESULT_OK || expected == null || saved == null) return@registerForActivityResult
+        externalArchiveReturn = expected to saved
+        if (isAppResumed) refreshAfterArchive()
+    }
+
+    private fun refreshAfterArchive() {
+        val returned = externalArchiveReturn
+        externalArchiveReturn = null
+        val preferred = returned?.second?.takeIf {
+            binding.resultOverlay.visibility == View.VISIBLE && displayedPhotoUri == returned.first
+        }
+        loadPhotoLibrary(preferredUri = preferred)
+    }
+
+    private val onboardingLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { }
+
+    private val importPhotoLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        showImportEditor(uri)
+    }
+
+    private sealed interface PromptDocument {
+        data class Text(val prompt: String) : PromptDocument
+        data class Pack(val recipes: List<GradeRecipe>) : PromptDocument
+    }
+
+    private var openingPromptDocument = false
+    private val reversePhotoPicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (::gradeDialogs.isInitialized) gradeDialogs.acceptReverseReference(uri)
+    }
+
+    private val directorReferences by lazy { MoonDirectorReferenceStore(this) }
+    private var localDirectorReferences = emptyList<MoonDirectorReferenceStore.Reference>()
+    private var directorReferenceBitmap: android.graphics.Bitmap? = null
+    private val directorReferenceRequest = MoonDirectorReferenceRequest()
+    private val directorReferencePicker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        galleryExecutor.execute {
+            val result = runCatching { directorReferences.importImage(uri) }.getOrNull()
+            val local = runCatching { directorReferences.list() }.getOrDefault(emptyList())
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                localDirectorReferences = local
+                if (result == null) {
+                    showMoonNotice(getString(R.string.moon_local_ref_save_failed), Toast.LENGTH_SHORT)
+                } else {
+                    // Importing an asset must not change a selection made while decoding it.
+                    // The normal template selection path owns activation and the recent-use record.
+                    showMoonNotice(getString(R.string.moon_local_ref_saved), Toast.LENGTH_SHORT)
+                }
+                if (drawerOpen && directorInPhoto()) renderCameraDrawer()
+                syncDirectorOverlay()
+            }
+        }
+    }
+
+    private val directorPackStore by lazy { MoonDirectorStaticPackStore(File(noBackupFilesDir, "moon_director_packs")) }
+    private var installedPackGuides = emptyList<MoonDirectorTemplate>()
+    private var inspectingDirectorPack = false
+    private val directorPackPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) {
+            inspectingDirectorPack = false
+            return@registerForActivityResult
+        }
+        galleryExecutor.execute {
+            val result = runCatching {
+                require(uri.scheme == "content")
+                contentResolver.openInputStream(uri)?.use { MoonDirectorStaticPackStore.inspect(it) }
+                    ?: error("Could not read template pack")
+            }
+            runOnUiThread {
+                inspectingDirectorPack = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.fold(onSuccess = { preview ->
+                    val pack = preview.pack
+                    val templates = pack.templates.joinToString("\n") { "• ${it.title}  ·  ${it.category}" }
+                    val summary = getString(R.string.moon_pack_preview_summary, pack.packId, pack.version, pack.templates.size, pack.assets.size)
+                    val dialog = AlertDialog.Builder(this).setTitle(R.string.moon_pack_preview_title)
+                        .setMessage("$summary\n\n$templates")
+                    if (pack.templates.isNotEmpty()) {
+                        dialog.setNegativeButton(android.R.string.cancel, null)
+                        dialog.setPositiveButton(R.string.moon_pack_install) { _, _ ->
+                            galleryExecutor.execute {
+                                val installed = runCatching { directorPackStore.install(preview, MoonDirectorPackImages::probe) }.getOrNull()
+                                val guides = if (installed == MoonDirectorStaticPackStore.Result.INSTALLED)
+                                    runCatching { directorPackStore.guides() }.getOrNull() else null
+                                runOnUiThread installedResult@{
+                                    if (isFinishing || isDestroyed) return@installedResult
+                                    if (guides != null) {
+                                        installedPackGuides = guides
+                                        if (drawerOpen && directorInPhoto()) renderCameraDrawer()
+                                    }
+                                    val notice = when (installed) {
+                                        MoonDirectorStaticPackStore.Result.INSTALLED -> R.string.moon_pack_installed
+                                        MoonDirectorStaticPackStore.Result.EXISTS -> R.string.moon_pack_exists
+                                        MoonDirectorStaticPackStore.Result.FULL -> R.string.moon_pack_full
+                                        MoonDirectorStaticPackStore.Result.PHOTOS_UNSUPPORTED -> R.string.moon_pack_photo_failed
+                                        else -> R.string.moon_pack_install_failed
+                                    }
+                                    showMoonNotice(getString(notice), Toast.LENGTH_LONG)
+                                }
+                            }
+                        }
+                    } else dialog.setPositiveButton(android.R.string.ok, null)
+                    dialog.showMoonConfirmation(this)
+                }, onFailure = {
+                    showMoonNotice(getString(R.string.moon_pack_preview_failed), Toast.LENGTH_LONG)
+                })
+            }
+        }
+    }
+
+    private val photoFolderLauncher = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            val configured = runCatching { MoonPhotoDestination.selectCustom(this, uri) }.isSuccess
+            showMoonNotice(if (configured) "已更新照片保存位置" else "请选择内部存储中 DCIM 或 Pictures 的子文件夹", Toast.LENGTH_LONG)
+            if (::settingsUi.isInitialized) settingsUi.refreshPhotoDestination()
+        }
+    }
+
+    private val importPresetPackLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) {
+            openingPromptDocument = false
+            return@registerForActivityResult
+        }
+        galleryExecutor.execute {
+            val parsed = runCatching<PromptDocument> {
+                require(uri.scheme == "content") { "请选择系统文件应用中的文件。" }
+                val extension = contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+                    ?.substringAfterLast('.', "")?.lowercase(java.util.Locale.ROOT)
+                val isPack = extension == "json" || contentResolver.getType(uri) == "application/json"
+                contentResolver.openInputStream(uri)?.use { input ->
+                    if (isPack) PromptDocument.Pack(PresetPack.read(input))
+                    else PromptDocument.Text(MoonPromptIntake.readText(input))
+                } ?: error("无法打开文件")
+            }
+            runOnUiThread {
+                openingPromptDocument = false
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                parsed.onSuccess { result ->
+                    if (gradeDialogs.editorOpen) {
+                        showMoonNotice("已有未关闭的提示词编辑页，未覆盖草稿", Toast.LENGTH_SHORT)
+                        return@onSuccess
+                    }
+                    when (result) {
+                        is PromptDocument.Text -> openQuickPromptEditor(result.prompt)
+                        is PromptDocument.Pack -> if (result.recipes.size == 1) {
+                            val one = result.recipes.single()
+                            openQuickPromptEditor(restored = MoonPromptIntake.Draft(one.title, one.direction, one.category.ordinal, true))
+                        } else confirmPresetPackImport(result.recipes)
+                    }
+                }.onFailure {
+                    val reason = if (it is IllegalArgumentException || it is IllegalStateException)
+                        it.message?.take(140) else null
+                    showError("未导入提示词", reason ?: "请选择 UTF-8 文本或有效的 Moon JSON 方案包。")
+                }
+            }
+        }
+    }
+
+    private fun openPromptDocument() {
+        if (openingPromptDocument) return
+        openingPromptDocument = true
+        runCatching { importPresetPackLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
+            .onFailure {
+                openingPromptDocument = false
+                showError("无法打开文件选择器", "请确认系统文件应用可用。")
+            }
+    }
+
+    private fun openQuickPromptEditor(text: String? = null, restored: MoonPromptIntake.Draft? = null) {
+        gradeDialogs.quickInput(gradePresets.selected().id, text, restored) { refreshGradeLabels() }
+    }
+
+    private fun handleMoonLaunch(incoming: MoonPromptIntake.Incoming) {
+        if (gradeDialogs.editorOpen || openingPromptDocument) {
+            showMoonNotice("已有提示词操作，请先完成或返回", Toast.LENGTH_SHORT)
+            return
+        }
+        when (incoming.route) {
+            // Existing pinned shortcuts keep working, but both now open text intake.
+            MoonPromptIntake.Route.WRITE, MoonPromptIntake.Route.IMPORT -> openQuickPromptEditor()
+            MoonPromptIntake.Route.SHARED -> runCatching { MoonPromptIntake.checkedText(incoming.text) }
+                .onSuccess { openQuickPromptEditor(it) }
+                .onFailure { showError("未读取到可导入的提示词", "请分享 1–6000 字的纯文本，或在 Moon 中选择文件。") }
+            MoonPromptIntake.Route.PHOTO, MoonPromptIntake.Route.AI -> {
+                // Never interrupt a capture or discard an in-progress settings/gallery operation.
+                if (!isCameraViewVisible() || recording != null || cuePending || shutterGate.busy) {
+                    showMoonNotice("请先完成当前操作再切换相机模式", Toast.LENGTH_SHORT)
+                    return
+                }
+                setCameraMode(if (incoming.route == MoonPromptIntake.Route.AI) 1 else 0)
+                requestCameraIfNeeded()
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        MoonPromptIntake.forwarded(intent)?.let { incoming -> binding.root.post { handleMoonLaunch(incoming) } }
+    }
+
+    private val exportPresetPackLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val content = gradePresets.exportPack()
+        galleryExecutor.execute {
+            val saved = runCatching {
+                val output = contentResolver.openOutputStream(uri, "wt") ?: error("无法写入文件")
+                output.bufferedWriter(Charsets.UTF_8).use { it.write(content) }
+            }.isSuccess
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing) {
+                    showMoonNotice(if (saved) "已导出自定义方案包" else "未能导出方案包", Toast.LENGTH_LONG)
+                }
+            }
+        }
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        val day = MoonAppearance.isDay(newBase)
+        delegate.localNightMode = when {
+            MoonAppearance.choice(newBase) == MoonAppearance.Choice.SYSTEM -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+            day -> AppCompatDelegate.MODE_NIGHT_NO
+            else -> AppCompatDelegate.MODE_NIGHT_YES
+        }
+        super.attachBaseContext(MoonAppearance.withPalette(newBase))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        settingsUi = MoonSettingsPanel(this, binding.settingsOverlay)
+        baseViewConstraints = ConstraintSet().apply { clone(binding.root) }
+
+        keyStore = SecureApiKeyStore(this)
+        syncActiveImageProfile()
+        // Preserve the existing behavior on upgrade; fresh installs start in manual mode.
+        val capturePrefs = getSharedPreferences(CAMERA_PREFERENCES, Context.MODE_PRIVATE)
+        if (!capturePrefs.contains(KEY_AUTO_DEVELOP)) {
+            capturePrefs.edit().putBoolean(KEY_AUTO_DEVELOP, editingProvider() != null).apply()
+        }
+        gradePresets = GradePresetStore(this)
+        gradeDialogs = GradePresetDialogs(this, gradePresets).also {
+            it.pickReverseReference = {
+                reversePhotoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+            it.packActions = ::showPresetPackActions
+            it.bindActualPreview = ::bindRecipePreview
+            it.isAutoActive = { autoDevelop() && editingProvider() != null }
+        }
+        budgetStore = MonthlyBudgetStore(this)
+        generationStore = GenerationStore(this)
+        importLinkStore = ImportLinkStore(this)
+        recipeCovers = RecipeCoverStore(this)
+        cameraExecutor = Executors.newSingleThreadExecutor()
+        galleryExecutor = Executors.newSingleThreadExecutor()
+        previews = PhotoPreviewLoader(this)
+        pendingGenerations += generationStore.list()
+        cameraExecutor.execute { cleanupOrphanPendingFiles() }
+        sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
+        rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        lightSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT)
+        configureOrientationListener()
+
+        configureWindow()
+        restoreCameraPreferences()
+        val initialMode = MoonLaunchMode.restore(
+            savedInstanceState?.takeIf { it.containsKey(MoonLaunchMode.INSTANCE_MODE) }
+                ?.getInt(MoonLaunchMode.INSTANCE_MODE),
+            framePrefs.getString(MoonLaunchMode.PREF, null),
+            framePrefs.getInt(MoonLaunchMode.LAST_MODE, 0)
+        )
+        // Restoring UI mode must never start a capture or submit an AI job.
+        videoMode = initialMode == -1
+        directCapture = initialMode == 1
+        configureGestures()
+        configureResultGestures()
+        retroChrome = RetroCameraBody.available && framePrefs.getBoolean("retro_chrome", false)
+        configureControls()
+        settingsUi.onCameraStyleSelected = ::setCameraStyle
+        settingsUi.onReplayIntro = {
+            onboardingLauncher.launch(Intent(this, OnboardingActivity::class.java)
+                .putExtra(OnboardingActivity.EXTRA_REPLAY, true))
+        }
+        settingsUi.cameraStyle(retroChrome)
+        retroBody = RetroCameraBody.releasedBody(framePrefs.getString("moon_retro_body", null)) ?: RetroCameraBody.FILM_35
+        settingsUi.selectedRetroBody(retroBody)
+        stillFrame = StillFrame.entries.firstOrNull { it.name == framePrefs.getString("moon_still_frame", null) } ?: StillFrame.FULL
+        renderCameraChrome()
+        configureBackNavigation()
+        binding.retroFaceHost.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if(l!=ol || t!=ot || r!=or || b!=ob) updateRetroControls()
+        }
+        binding.viewfinderContainer.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) {
+                updateStillFraming()
+                updateRetroControls()
+                if (camera != null && framedStill()) scheduleStillViewportUpdate()
+            }
+        }
+        applyAdaptiveFoldLayout()
+        openingPromptDocument = savedInstanceState?.getBoolean("moon_prompt_document_open") == true
+        val promptDraft = MoonPromptIntake.draft(savedInstanceState?.getBundle("moon_prompt_draft"))
+        val incoming = if (savedInstanceState == null) MoonPromptIntake.forwarded(intent) else null
+        if (promptDraft == null && incoming == null && !openingPromptDocument) requestCameraIfNeeded()
+        if (savedInstanceState?.getBoolean(SHOW_SETTINGS) == true) {
+            showSettings(firstRun = false)
+            val restorePage = MoonSettingsPanel.Page.entries.firstOrNull { it.name == savedInstanceState.getString("moon_settings_page") }
+            if (restorePage in setOf(MoonSettingsPanel.Page.HELP, MoonSettingsPanel.Page.HELP_ANSWER, MoonSettingsPanel.Page.API_INTRO)) {
+                settingsUi.restoreHelpNavigation(
+                    savedInstanceState.getString("moon_help_query"),
+                    savedInstanceState.getString("moon_help_topic"),
+                    savedInstanceState.getInt("moon_help_list_scroll"),
+                    savedInstanceState.getBoolean("moon_help_from_api_intro")
+                )
+            }
+            restorePage?.let(settingsUi::show)
+            settingsUi.restoreScroll(savedInstanceState.getInt("moon_settings_scroll"))
+        } else {
+            savedInstanceState?.getBundle("moon_gallery_state")?.let(::restoreGallery)
+        }
+        if (pendingGenerations.isNotEmpty()) GenerationWorkScheduler.enqueue(this)
+
+        // 无密钥模式也允许正常拍摄。
+        binding.root.post {
+            if (promptDraft != null) openQuickPromptEditor(restored = promptDraft)
+            else incoming?.let(::handleMoonLaunch)
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(MoonLaunchMode.INSTANCE_MODE, cameraMode())
+        gradeDialogs.snapshotDraft()?.let { outState.putBundle("moon_prompt_draft", it.toBundle()) }
+        outState.putBoolean("moon_prompt_document_open", openingPromptDocument)
+        outState.putBoolean(SHOW_SETTINGS, settingsOpen)
+        if (settingsOpen) {
+            outState.putString("moon_settings_page", settingsUi.page.name)
+            outState.putInt("moon_settings_scroll", settingsUi.scrollPosition())
+            if (settingsUi.page in setOf(MoonSettingsPanel.Page.HELP, MoonSettingsPanel.Page.HELP_ANSWER, MoonSettingsPanel.Page.API_INTRO)) {
+                val help = settingsUi.currentHelpNavigation()
+                outState.putString("moon_help_query", help.query)
+                outState.putString("moon_help_topic", help.topicTitle)
+                outState.putInt("moon_help_list_scroll", help.listOffset)
+                outState.putBoolean("moon_help_from_api_intro", help.viaApiIntro)
+            }
+        }
+        if (!settingsOpen) captureGalleryState()?.let { outState.putBundle("moon_gallery_state", it) }
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun captureGalleryState(): Bundle? {
+        val editor = binding.importEditorOverlay.visibility == View.VISIBLE
+        val viewer = binding.resultOverlay.visibility == View.VISIBLE
+        val timeline = binding.rollTimelineOverlay.visibility == View.VISIBLE
+        if (!editor && !viewer && !timeline) return null
+        return Bundle().apply {
+            putBoolean("timeline", timeline || (viewer && viewerOpenedFromTimeline))
+            putString("media", if (timelineMedia == "player") "video" else timelineMedia)
+            putString("filter", rollFilter.kind.name)
+            putInt("timelineLimit", timelineLimit)
+            if (timelineMedia == "device") deviceGalleryAnchor?.let { anchor ->
+                putString("deviceAnchorUri", anchor.photo.toString())
+                putLong("deviceAnchorId", anchor.mediaId)
+                anchor.dateAdded?.let { putLong("deviceAnchorDate", it) }
+                putInt("deviceAnchorTop", anchor.topPx)
+            }
+            if (timeline && pendingSavedCopyFocus != null) putString("savedCopyFocus", pendingSavedCopyFocus.toString())
+            putString("category", rollFilter.category?.name)
+            putString("title", rollFilter.title)
+            (restoreTimelineAnchor ?: if (viewer) returnAlbumAnchor else timelineRecycler.saveAnchor())?.let {
+                putString("moonTimelineMonth", it.month)
+                putString("moonTimelinePhoto", it.photoGroup)
+                putInt("moonTimelineTop", it.offset)
+            }
+            putString("viewer", if (viewer) viewingId else restoreViewerId)
+            if (editor) putString("input", pendingImportOriginalUri?.toString())
+            (activeFilmDraft ?: restoreFilmDraft)?.let {
+                putString("filmRecipe", it.recipeName)
+                putInt("filmStrength", it.strength)
+                putBoolean("filmCompare", it.comparing)
+                putBoolean("filmSaving", it.saving)
+            }
+            if (editor && importingSource) putBoolean("importSaving", true)
+        }
+    }
+
+    private fun restoreGallery(state: Bundle) {
+        val timeline = state.getBoolean("timeline")
+        timelineLimit = state.getInt("timelineLimit", TILE_PAGE_SIZE).coerceIn(TILE_PAGE_SIZE, 2400)
+        pendingSavedCopyFocus = state.getString("savedCopyFocus")?.let(Uri::parse)?.takeIf { it.scheme == "content" }
+        deviceGalleryAnchor = state.getString("deviceAnchorUri")?.let(Uri::parse)
+            ?.takeIf { it.scheme == "content" && it.authority == "media" }?.let { photo ->
+                MoonDeviceGalleryAnchor(photo, state.getLong("deviceAnchorDate").takeIf { state.containsKey("deviceAnchorDate") },
+                    state.getLong("deviceAnchorId"), state.getInt("deviceAnchorTop"))
+            }
+        rollFilter = RollFilter(
+            RollFilter.Kind.entries.firstOrNull { it.name == state.getString("filter") } ?: RollFilter.Kind.ALL,
+            PresetCategory.entries.firstOrNull { it.name == state.getString("category") },
+            state.getString("title")
+        ).let { previous ->
+            if (previous.kind == RollFilter.Kind.CATEGORY) RollFilter(RollFilter.Kind.DEVELOPED) else previous
+        }
+        val pendingFilm = state.getString("filmRecipe")?.let {
+            FilmDialogDraft(it, state.getInt("filmStrength", 100).coerceIn(0, 100), state.getBoolean("filmCompare"))
+        }
+        val interruptedWrite = state.getBoolean("filmSaving") || state.getBoolean("importSaving")
+        val input = state.getString("input")?.let(Uri::parse)?.takeIf { it.scheme == "content" }
+        restoreViewerId = state.getString("viewer")
+        restoreViewerFromAlbum = timeline
+        restoreTimelineAnchor = state.getString("moonTimelineMonth")?.let {
+            MoonTimelineAnchor(it, state.getString("moonTimelinePhoto"), state.getInt("moonTimelineTop"))
+        }
+        returnAlbumAnchor = restoreTimelineAnchor
+        if (timeline || restoreViewerId != null || input != null) {
+            binding.frontCameraButton.visibility = View.GONE
+            binding.rollTimelineOverlay.visibility = View.VISIBLE
+            binding.rollTimelineOverlay.bringToFront()
+            when (state.getString("media")) {
+                "device" -> showDeviceGallery()
+                "video" -> showVideoRoll()
+                else -> renderRollTimeline()
+            }
+        }
+        if (input != null) showImportEditor(input)
+        if (interruptedWrite) {
+            showMoonNotice("保存状态未能恢复，请先到 Moon 相册确认，不会重复保存。", Toast.LENGTH_LONG)
+        } else if (pendingFilm != null) {
+            restoreFilmDraft = pendingFilm
+            if (input != null) {
+                val ticket = importTicket
+                awaitingImportFilmRestore = true
+                binding.root.post {
+                    if (!isDestroyed && !isFinishing && importTicket == ticket &&
+                        binding.importEditorOverlay.visibility == View.VISIBLE) {
+                        awaitingImportFilmRestore = false
+                        restoreFilmDraft = null
+                        editDevicePhotoLocally(pendingFilm)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isAppResumed = true
+        previewRecoveryAttempts = 0
+        suppressExtensionsForRecovery = false
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Sensor events are paused while backgrounded; never carry old bearing into a new session.
+        sensorTargetRotation = null
+        syncDisplayRotation()
+        if (orientationEventListener.canDetectOrientation()) orientationEventListener.enable()
+        updateRotationSensorRegistration()
+        updateBudgetIndicator()
+        refreshPendingGenerations()
+        refreshOpenGenerationQueue?.invoke()
+        if (settingsOpen && settingsUi.page == MoonSettingsPanel.Page.SERVICE) refreshProviderStatus()
+        refreshAfterArchive()
+        // Android can update Selected Photos Access in Settings without killing the process.
+        if (timelineMedia == "device" && binding.rollTimelineOverlay.visibility == View.VISIBLE &&
+            binding.importEditorOverlay.visibility != View.VISIBLE &&
+            (deviceGalleryAccessOnLoad != devicePhotoAccess() || devicePhotoAccess() == DevicePhotoAccess.SELECTED ||
+                deviceGalleryVideosOnLoad != canBrowseDeviceVideos())
+        ) showDeviceGallery()
+        timelineRecycler.activateImages(binding.rollTimelineOverlay.visibility == View.VISIBLE && timelineMedia == null)
+        previews.invalidateRecipeCovers()
+        updateProcessingIndicators()
+        resumeCameraSession()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        displayManager?.registerDisplayListener(displayListener, null)
+        if (!generationReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                generationReceiver,
+                IntentFilter(GenerationEvents.ACTION_STATE_CHANGED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            generationReceiverRegistered = true
+        }
+    }
+
+    override fun onStop() {
+        systemVideoDialog?.dismiss()
+        displayManager?.unregisterDisplayListener(displayListener)
+        if (generationReceiverRegistered) {
+            unregisterReceiver(generationReceiver)
+            generationReceiverRegistered = false
+        }
+        super.onStop()
+    }
+
+    override fun onPause() {
+        stopDirectorOneShot()
+        directorSpeech?.stop()
+        cancelCameraCountdown()
+        isAppResumed = false
+        cuePending = false
+        cueTicket++
+        shutterGate.clearExit()
+        if (Build.VERSION.SDK_INT >= 31) maxPixelShot?.cancel()
+        stopCameraSession()
+        orientationEventListener.disable()
+        binding.root.removeCallbacks(applyPendingNightExtension)
+        pendingNightExtension = null
+        sensorManager.unregisterListener(this)
+        binding.thumbnailLoadingBorder.stop()
+        binding.resultProcessingAnimation.stop()
+        binding.generationEffect.stop()
+        binding.foldProcessingAnimation.stop()
+        binding.foldGenerationEffect.stop()
+        timelineRecycler.activateImages(false)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        binding.root.post {
+            hideSystemBars()
+            applyAdaptiveFoldLayout()
+            syncDisplayRotation()
+            ViewCompat.requestApplyInsets(binding.root)
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val volumeKey = keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+        if (!volumeKey || !isCameraViewVisible()) return super.onKeyDown(keyCode, event)
+        if (event.repeatCount == 0 && binding.shutterButton.isEnabled) {
+            binding.shutterButton.performClick()
+        }
+        return true
+    }
+
+    private var cameraSafe = androidx.core.graphics.Insets.NONE
+    private var swipeCanOpenDrawer = false
+    private var swipeDrawer = false
+    private var captureRecipeSheet: AlertDialog? = null
+    private val baseOverlayPadding = mutableMapOf<Int, Rect>()
+    private fun configureWindow() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Backgrounds extend to the physical screen edges; camera and settings controls
+        // still honor the actual display-cutout insets below.
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30)
+                android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        window.isStatusBarContrastEnforced = false
+        window.isNavigationBarContrastEnforced = false
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val edges = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or
+                WindowInsetsCompat.Type.mandatorySystemGestures() or WindowInsetsCompat.Type.displayCutout())
+            for (surface in listOf(binding.settingsOverlay,binding.rollTimelineOverlay,binding.resultOverlay,binding.importEditorOverlay)) {
+                val original = baseOverlayPadding.getOrPut(surface.id) {
+                    Rect(surface.paddingLeft,surface.paddingTop,surface.paddingRight,surface.paddingBottom)
+                }
+                surface.setPadding(original.left+edges.left,original.top+edges.top,
+                    original.right+edges.right,original.bottom+edges.bottom)
+            }
+            if (cameraSafe != edges) {
+                cameraSafe = edges
+                if (::baseViewConstraints.isInitialized) applyAdaptiveFoldLayout()
+            }
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
+        hideSystemBars()
+    }
+
+    private fun configureOrientationListener() {
+        orientationEventListener = object : OrientationEventListener(this, SensorManager.SENSOR_DELAY_UI) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (orientation == ORIENTATION_UNKNOWN) return
+                sensorTargetRotation = CameraOrientation.surfaceQuarter(orientation, sensorTargetRotation,
+                    binding.previewView.display?.rotation ?: Surface.ROTATION_0)
+                updateCaptureRotation()
+            }
+        }
+    }
+
+    private fun syncDisplayRotation() {
+        val rotation = binding.previewView.display?.rotation ?: Surface.ROTATION_0
+        previewUseCase?.targetRotation = rotation
+        syncCompositionBounds()
+        updateCaptureRotation()
+    }
+
+    private enum class StillFrame(val label: String, val proportion: Float) {
+        FULL("全屏", 0f), FOUR("4:3", 4f / 3f), WIDE("16:9", 16f / 9f), SQUARE("1:1", 1f)
+    }
+
+    private val framePrefs by lazy { getSharedPreferences(CAMERA_PREFERENCES, MODE_PRIVATE) }
+    private var stillFrame = StillFrame.FULL
+    private fun framedStill() = !videoMode && !ultraSelected && (retroChrome || stillFrame != StillFrame.FULL)
+    private fun fixedStill() = framedStill()
+    private fun visibleIsFramed() = fixedStill()
+
+    private fun frameSize(w: Int, h: Int): Pair<Int, Int> {
+        if (retroChrome) return retroAperture()?.let { it.width() to it.height() } ?: (0 to 0)
+        if (!visibleIsFramed() || w <= 0 || h <= 0) return w to h
+        val p = if (w >= h) stillFrame.proportion else 1f / stillFrame.proportion
+        return minOf(w, (h * p).toInt()).coerceAtLeast(1) to minOf(h, (w / p).toInt()).coerceAtLeast(1)
+    }
+
+    private var boundStillViewport: StillViewport? = null
+    private val applyChangedStillViewport = Runnable {
+        if (camera != null && framedStill() && !shutterGate.busy &&
+            currentStillViewport()?.needsRebindComparedTo(boundStillViewport) == true) {
+            resumeCameraSession(rebind = true)
+        }
+    }
+
+    private fun currentStillViewport(): StillViewport? {
+        if (!framedStill()) return null
+        val (w, h) = frameSize(binding.viewfinderContainer.width, binding.viewfinderContainer.height)
+        if (w <= 0 || h <= 0) return null
+        return StillViewport(w, h, binding.previewView.display?.rotation ?: Surface.ROTATION_0)
+    }
+
+    private fun scheduleStillViewportUpdate() {
+        val preview = binding.previewView
+        preview.removeCallbacks(applyChangedStillViewport)
+        if (currentStillViewport()?.needsRebindComparedTo(boundStillViewport) == true) {
+            preview.postDelayed(applyChangedStillViewport, 120L)
+        }
+    }
+
+    private fun updateStillFraming() {
+        val container = binding.viewfinderContainer
+        val (w, h) = frameSize(container.width, container.height)
+        val lp = binding.previewView.layoutParams as FrameLayout.LayoutParams
+        val opening = retroAperture()
+        val nextW = opening?.width() ?: if (!retroChrome && visibleIsFramed() && w > 0) w else -1
+        val nextH = opening?.height() ?: if (!retroChrome && visibleIsFramed() && h > 0) h else -1
+        val gravity = if (opening == null) Gravity.CENTER else Gravity.TOP or Gravity.LEFT
+        val x = opening?.let { it.left-container.left } ?: 0
+        val y = opening?.let { it.top-container.top } ?: 0
+        if (lp.width != nextW || lp.height != nextH || lp.gravity != gravity ||
+            lp.leftMargin != x || lp.topMargin != y) {
+            lp.width = nextW
+            lp.height = nextH
+            lp.gravity = gravity
+            lp.leftMargin = x
+            lp.topMargin = y
+            binding.previewView.layoutParams = lp
+            // Re-crop the held image with the same new geometry; never scale it non-uniformly.
+            previewHold?.layoutParams = FrameLayout.LayoutParams(lp)
+        }
+        if (retroChrome || fixedStill()) container.setBackgroundColor(Color.BLACK)
+        else container.setBackgroundResource(R.color.chrome_bg)
+        binding.previewView.clipToOutline = false
+        binding.toolbarContrast.visibility = if (!retroChrome && !fixedStill()) View.VISIBLE else View.GONE
+        syncCompositionBounds()
+    }
+
+    private fun showStillFrames() {
+        if (shutterGate.busy || recording != null) return
+        if (ultraSelected) {
+            showMoonNotice("请先关闭 2 亿像素，再调整画幅", Toast.LENGTH_SHORT)
+            return
+        }
+        val entries = StillFrame.entries
+        AlertDialog.Builder(this).setTitle("拍摄画幅")
+            .setSingleChoiceItems(entries.map { it.label }.toTypedArray(), entries.indexOf(stillFrame)) { dialog, index ->
+                dialog.dismiss()
+                setStillFrame(entries[index])
+            }.setNegativeButton("关闭", null).showMoonConfirmation(this)
+    }
+
+    private fun beginStillAspectTransition(): Boolean {
+        if (camera == null || !isCameraViewVisible()) return false
+        binding.previewView.removeCallbacks(applyChangedStillViewport)
+        awaitingAspectFrame = currentPreviewStamp()
+        // Snapshot before changing the crop, then hide the old live buffer before layout.
+        holdLivePreview(holdMs = 1_800L, captureDisplayed = true)
+        binding.previewView.animate().cancel()
+        binding.previewView.alpha = 0f
+        cameraStreamReady = false
+        return true
+    }
+
+    private fun setStillFrame(next: StillFrame) {
+        if (next == stillFrame || videoMode || shutterGate.busy ||
+            camera != null && !cameraStreamReady) return
+        val needsBind = beginStillAspectTransition()
+        if (needsBind) Log.i(CAMERA_LOG_TAG, "Still aspect requested: ${stillFrame.label} -> ${next.label}")
+        stillFrame = next
+        updateGridButton()
+        framePrefs.edit().putString("moon_still_frame", next.name).apply()
+        updateStillFraming()
+        if (needsBind) resumeCameraSession(rebind = true)
+    }
+
+    private var captureTimerSec = 0
+    private var timerRemaining = 0
+    private var levelEnabled = false
+    private val countdownTick = object : Runnable {
+        override fun run() {
+            if (!isAppResumed || !isCameraViewVisible() || videoMode || timerRemaining <= 0) {
+                cancelCameraCountdown()
+                return
+            }
+            timerRemaining--
+            if (timerRemaining == 0) {
+                cancelCameraCountdown()
+                capturePhoto()
+            } else {
+                binding.cameraCountdown.text = timerRemaining.toString()
+                binding.root.postDelayed(this, 1000L)
+            }
+        }
+    }
+    private fun cancelCameraCountdown() {
+        binding.root.removeCallbacks(countdownTick)
+        timerRemaining = 0
+        binding.cameraCountdown.visibility = View.GONE
+    }
+    private fun runCameraShutter() {
+        if (directorOneShot.armed) {
+            stopDirectorOneShot()
+            syncDirectorOverlay()
+        }
+        if (videoMode) { toggleVideoRecording(); return }
+        if (timerRemaining > 0) { cancelCameraCountdown(); return }
+        if (captureTimerSec == 0) { capturePhoto(); return }
+        if (!cameraStreamReady || !isCameraViewVisible() || shutterGate.busy) return
+        timerRemaining = captureTimerSec
+        binding.cameraCountdown.text = timerRemaining.toString()
+        binding.cameraCountdown.visibility = View.VISIBLE
+        binding.root.postDelayed(countdownTick, 1000L)
+    }
+
+    private fun showCompositionPanel() {
+        cancelCameraCountdown()
+        val ink = getColor(R.color.chrome_fg)
+        val day = MoonAppearance.isDay(this)
+        val mutedInk = getColor(R.color.muted_white)
+        fun chipBackground(selected: Boolean) = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(10f)
+            setColor(if (selected) (if (day) 0xffddd0c5.toInt() else 0xff48423d.toInt()) else Color.TRANSPARENT)
+        }
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f).roundToInt(), 0, dp(20f).roundToInt(), dp(8f).roundToInt())
+        }
+        fun row(title: String, items: List<String>, selected: Int, locked: String? = null, choose: (Int) -> Boolean) {
+            section.addView(TextView(this).apply {
+                text = title; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(mutedInk)
+                setPadding(0, dp(11f).roundToInt(), 0, dp(4f).roundToInt())
+            })
+            val rail = LinearLayout(this).apply { setPadding(dp(3f).roundToInt(),dp(3f).roundToInt(),dp(3f).roundToInt(),dp(3f).roundToInt()) }
+            val scroll = android.widget.HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false; isFillViewport = true
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(14f)
+                    setColor(if(day) 0xffeee8e3.toInt() else 0xff252529.toInt())
+                }
+                addView(rail)
+            }
+            val buttons = items.mapIndexed { index, label ->
+                TextView(this).apply {
+                    text = label; setTextColor(ink); textSize = 13f; gravity = Gravity.CENTER
+                    minWidth = dp(52f).roundToInt()
+                    minHeight = dp(48f).roundToInt()
+                    isFocusable = locked == null; isClickable = locked == null
+                    isEnabled = locked == null
+                    isSelected = index == selected
+                    setTextColor(if (isSelected) ink else mutedInk)
+                    typeface = if(isSelected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                    background = chipBackground(isSelected)
+                    rail.addView(this, LinearLayout.LayoutParams(-2, -2, 1f))
+                    applyControlTouchMotion(this)
+                }
+            }
+            if(locked == null) buttons.forEachIndexed { i, button -> button.setOnClickListener {
+                if (choose(i)) buttons.forEachIndexed { j, item ->
+                    item.isSelected = i == j
+                    item.background = chipBackground(i == j)
+                    item.setTextColor(if(i==j) ink else mutedInk)
+                    item.typeface = if(i==j) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                }
+            } }
+            section.addView(scroll)
+            if(locked!=null) section.addView(TextView(this).apply {
+                text=locked; textSize=12f; setTextColor(mutedInk)
+                setPadding(0,dp(5f).roundToInt(),0,0)
+            })
+        }
+        when {
+            videoMode -> row("画幅",listOf("16:9"),0,"录像画幅固定为 16:9") { false }
+            ultraSelected -> row("画幅",listOf("全屏","4:3","1:1","16:9"),1,"关闭超高像素后可调整画幅") { false }
+            retroChrome -> {
+                val ratios=listOf(4f/3f,1f,16f/9f)
+                row("画幅",listOf("4:3","1:1","16:9"),ratios.indexOf(retroPhotoRatio())) { i ->
+                    setRetroPhotoRatio(ratios[i])
+                }
+            }
+            else -> {
+                val frames=listOf(StillFrame.FULL,StillFrame.FOUR,StillFrame.SQUARE,StillFrame.WIDE)
+                row("画幅",frames.map { it.label },frames.indexOf(stillFrame)) { i ->
+                    setStillFrame(frames[i]); stillFrame==frames[i]
+                }
+            }
+        }
+        val grids = CompositionGrid.entries
+        row("构图网格", grids.map { it.label }, grids.indexOf(compositionGrid)) { i ->
+            setCameraGrid(grids[i]); true
+        }
+        if (!videoMode) {
+            val timers = listOf(0, 3, 10)
+            row("倒计时", listOf("关闭", "3 秒", "10 秒"), timers.indexOf(captureTimerSec)) { i ->
+                captureTimerSec = timers[i]
+                framePrefs.edit().putInt("moon_camera_countdown", captureTimerSec).apply()
+                true
+            }
+        }
+        section.addView(View(this).apply {
+            setBackgroundColor((ink and 0x00ffffff) or 0x23000000)
+        },LinearLayout.LayoutParams(-1,dp(1f).roundToInt()).apply {topMargin=dp(15f).roundToInt()})
+        section.addView(android.widget.Switch(this).apply {
+            text = "水平仪"; setTextColor(ink); isChecked = levelEnabled
+            isEnabled = rotationSensor != null
+            minHeight = dp(48f).roundToInt()
+            setOnCheckedChangeListener { _, value ->
+                levelEnabled = value
+                framePrefs.edit().putBoolean("moon_camera_level", value).apply()
+                updateCameraLevel()
+                updateRotationSensorRegistration()
+            }
+        })
+        section.addView(TextView(this).apply {
+            text=if(rotationSensor==null) "这台设备未提供所需传感器" else "仅在取景时显示，不写进成片"
+            textSize=12f; setTextColor(mutedInk)
+        })
+        if (!videoMode && !directCapture) section.addView(TextView(this).apply {
+            text = "摄影智能"
+            textSize = 15f
+            minHeight = dp(48f).roundToInt()
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(ink)
+            setOnClickListener { compositionSheet?.dismiss(); directorSettings() }
+        })
+        val scroll = ScrollView(this).apply { addView(section) }
+        showMoonCompositionSheet(scroll, ink)
+    }
+
+    private var compositionSheet: android.app.Dialog? = null
+
+    private fun showMoonCompositionSheet(scroll: ScrollView, ink: Int) {
+        compositionSheet?.dismiss()
+        val dialog = android.app.Dialog(this)
+        compositionSheet = dialog
+        val radius = dp(23f)
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadii = floatArrayOf(radius,radius,radius,radius,0f,0f,0f,0f)
+                setColor(getColor(R.color.chrome_dialog))
+            }
+        }
+        val header = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22f).roundToInt(), dp(9f).roundToInt(), dp(16f).roundToInt(), 0)
+            addView(TextView(context).apply {
+                text = "构图"
+                textSize = 23f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(ink)
+                maxLines = 2
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(context).apply {
+                text = "完成"
+                textSize = 15f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(if ((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES) 0xffdbb69c.toInt() else 0xff7c4938.toInt())
+                minWidth = dp(57f).roundToInt()
+                minHeight = dp(48f).roundToInt()
+                isFocusable = true
+                isClickable = true
+                setOnClickListener { dialog.dismiss() }
+                applyControlTouchMotion(this)
+            }, LinearLayout.LayoutParams(-2, -2))
+        }
+        val collapse=android.widget.ImageButton(this).apply {
+            setImageResource(R.drawable.ic_chevron_up)
+            rotation=180f
+            imageTintList=ColorStateList.valueOf(ink)
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription="收起构图面板"
+            setOnClickListener { dialog.dismiss() }
+        }
+        sheet.addView(collapse,LinearLayout.LayoutParams(dp(58f).roundToInt(),dp(40f).roundToInt()).apply {
+            gravity=Gravity.CENTER_HORIZONTAL
+        })
+        sheet.addView(header)
+        scroll.isFillViewport = false
+        scroll.clipToPadding = false
+        scroll.setPadding(0, 0, 0, dp(10f).roundToInt())
+        val cap = (binding.root.height * .72f).roundToInt().coerceAtLeast(dp(170f).roundToInt())
+        sheet.addView(scroll, LinearLayout.LayoutParams(-1, -2).apply { weight = 1f })
+        val sized = object : FrameLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val h = View.MeasureSpec.getSize(heightMeasureSpec)
+                val limit = if (h == 0) cap else min(h, cap)
+                super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST))
+            }
+        }
+        sized.addView(sheet, FrameLayout.LayoutParams(-1, -2))
+        ViewCompat.setOnApplyWindowInsetsListener(sized) { _, insets ->
+            val safe = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout())
+            sheet.setPadding(safe.left, 0, safe.right, safe.bottom)
+            insets
+        }
+        dialog.setContentView(sized)
+        dialog.setOnDismissListener { if (compositionSheet === dialog) compositionSheet = null }
+        dialog.show()
+        dialog.window?.apply {
+            WindowCompat.setDecorFitsSystemWindows(this, false)
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setDimAmount(.15f)
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            setLayout(min(resources.displayMetrics.widthPixels, dp(600f).roundToInt()), ViewGroup.LayoutParams.WRAP_CONTENT)
+            navigationBarColor = Color.TRANSPARENT
+        }
+        ViewCompat.requestApplyInsets(sized)
+    }
+
+    private fun updateCameraLevel() {
+        binding.shutterLevel.visibility = if (levelEnabled && rotationSensor != null && !retroChrome) View.VISIBLE else View.GONE
+    }
+
+    private fun applyControlTouchMotion(control: View) {
+        control.setOnTouchListener { v, event ->
+            if (!motionEnabled() || !v.isEnabled) return@setOnTouchListener false
+            if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_UP ||
+                event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                val down = event.actionMasked == MotionEvent.ACTION_DOWN
+                val scale = if (down) .92f else 1f
+                v.animate().cancel()
+                v.animate().scaleX(scale).scaleY(scale).setDuration(if (down) 65L else 105L).start()
+            }
+            false
+        }
+    }
+
+    private fun showCameraTools() {
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        if (!retroChrome && !videoMode && !ultraSelected) actions += ("画幅 · " + stillFrame.label) to { showStillFrames() }
+        if (!videoMode) actions += "原片画质" to { showOriginalCaptureOptions() }
+        actions += "构图网格" to { showGridOptions() }
+        if (videoMode && recording == null) {
+            actions += (if (silentNextVideo) "恢复有声" else "本次静音") to {
+                silentNextVideo = !silentNextVideo
+                renderCameraChrome()
+            }
+        }
+        if (retroChrome) {
+            val enabled = retroSoundsEnabled()
+            actions += (if (enabled) "复古音效 · 开" else "复古音效 · 关") to {
+                framePrefs.edit().putBoolean("moon_retro_sounds", !enabled).apply()
+                showMoonNotice(if (enabled) "复古音效已关闭" else "复古音效已开启", Toast.LENGTH_SHORT)
+            }
+        }
+        actions += "设置" to { showSettings(firstRun = false) }
+        AlertDialog.Builder(this).setTitle("相机")
+            .setItems(actions.map { it.first }.toTypedArray()) { _, i -> actions[i].second() }
+            .setNegativeButton("取消", null).show()
+    }
+
+    private val directorOverlay by lazy { MoonDirectorOverlay(this) }
+    private val directorExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var directorStream: androidx.camera.core.ImageAnalysis? = null
+    private var directorLivePose: MoonDirectorLivePose? = null
+    private val directorFeedback = MoonDirectorFeedbackGate()
+    private val directorOneShot = MoonDirectorOneShot()
+    private var directorArmVisual: MoonDirectorOneShot.Status = MoonDirectorOneShot.Status.Idle
+    private var directorSpeech: MoonDirectorSpeech? = null
+    private data class DirectorExposure(val epoch: Long, val signal: MoonDirectorLuma.Signal, val sampled: Long)
+    @Volatile private var directorExposure: DirectorExposure? = null
+    private val directorArmExpired = Runnable {
+        if (directorOneShot.armed) {
+            directorOneShot.expire(SystemClock.elapsedRealtime())
+            syncDirectorOverlay()
+        }
+    }
+    private fun stopDirectorOneShot() {
+        directorOneShot.cancel()
+        binding.previewView.removeCallbacks(directorArmExpired)
+    }
+
+    private fun canDirectorOneShot(): Boolean = directorPoseKey != null && directorInPhoto() &&
+        isAppResumed && !isFinishing && !isDestroyed && hasWindowFocus() &&
+        isCameraViewVisible() && cameraStreamReady && camera != null && imageCapture != null &&
+        !drawerOpen && !directorSettingsOpen && !settingsOpen && !shutterGate.busy &&
+        recording == null && !recordingStopping && !cuePending && !ultraSelected &&
+        timerRemaining == 0 && captureTimerSec == 0 && flashMode == ImageCapture.FLASH_MODE_OFF &&
+        binding.shutterButton.isEnabled
+
+    private fun armDirectorOneShot() {
+        if (!canDirectorOneShot()) {
+            showMoonNotice(getString(R.string.moon_director_assist_arm_unavailable), Toast.LENGTH_SHORT)
+            return
+        }
+        stopDirectorOneShot()
+        directorSpeech?.stop()
+        directorOneShot.arm(SystemClock.elapsedRealtime())
+        binding.previewView.postDelayed(directorArmExpired, MoonDirectorOneShot.ARM_MS + 1L)
+        syncDirectorOverlay()
+    }
+
+    private fun readDirectorInstruction() {
+        if (!framePrefs.getBoolean("moon_director_speech", false)) return
+        val text = directorPoseMessage() ?: return
+        val locale = androidx.core.os.ConfigurationCompat.getLocales(resources.configuration)[0] ?: Locale.getDefault()
+        val speech = directorSpeech ?: MoonDirectorSpeech(this).also { directorSpeech = it }
+        speech.start(locale)
+        speech.suggest(text, SystemClock.elapsedRealtime())
+    }
+    private var directorFeedbackTicket = 0L
+    private var directorPoseKey: List<Any>? = null
+    private var directorPoseInstruction = MoonDirectorPoseDecision.Instruction.UNKNOWN
+    private var directorSettingsOpen = false
+    private val expireDirectorPose = Runnable {
+        val result = directorFeedback.current(directorFeedbackTicket, SystemClock.elapsedRealtime())
+        if (result != null && result != directorPoseInstruction) {
+            directorPoseInstruction = result
+            syncDirectorOverlay()
+        }
+    }
+
+    private var directorEpoch = 0L
+    private var directorLocalFilters = false
+    private var directorSignal = MoonDirectorLuma.Signal.UNKNOWN
+    private fun directorEnabled() = framePrefs.getBoolean("moon_director_enabled", false)
+    private fun normalPhotoMode() = !videoMode && !directCapture
+    private fun directorInPhoto() = directorEnabled() && normalPhotoMode()
+    private fun directorSelected() = framePrefs.getString("moon_director_template", null)
+    private fun directorCurrent(): MoonDirectorTemplate? {
+        val id = directorSelected()
+        return MoonDirectorTemplate.find(id)
+            ?: installedPackGuides.firstOrNull { it.id == id }
+            ?: localDirectorReferences.firstOrNull { it.id == id }?.asTemplate()
+    }
+
+    private fun syncDirectorReference(id: String?) {
+        val wanted = id?.takeIf { selected -> localDirectorReferences.any { it.id == selected } ||
+            installedPackGuides.any { it.id == selected && it.usesPackPhoto } }
+        if (wanted == directorReferenceRequest.id) return
+        val request = directorReferenceRequest.select(wanted)
+        directorReferenceBitmap = null
+        if (request == null) return
+        galleryExecutor.execute {
+            val image = runCatching {
+                when {
+                    request.id.startsWith("pack:") -> directorPackStore.reference(request.id)
+                        ?.let { MoonDirectorPackImages.decode(it, 2048)?.bitmap }
+                    else -> directorReferences.loadBitmap(request.id)
+                }
+            }.getOrNull()
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && directorReferenceRequest.complete(request, image != null)) {
+                    directorReferenceBitmap = image
+                    syncDirectorOverlay()
+                } else {
+                    // This decode has not been drawn; nothing else owns the bitmap.
+                    image?.recycle()
+                }
+            }
+        }
+    }
+
+    private fun requestDirectorPose(active: Boolean, template: MoonDirectorTemplate?) {
+        val view = binding.previewView
+        val spec = if (active && directorLivePose != null && !directorSettingsOpen &&
+            !drawerOpen && view.width > 0 && view.height > 0)
+            DirectorLiveProfiles.supported(template) else null
+        val key = spec?.let { listOf(it, usingFrontCamera, view.width, view.height, view.display?.rotation ?: 0) }
+        if (key == directorPoseKey) return
+        directorPoseKey = key
+        stopDirectorOneShot()
+        directorSpeech?.stop()
+        directorFeedbackTicket = directorFeedback.reset()
+        directorPoseInstruction = MoonDirectorPoseDecision.Instruction.UNKNOWN
+        view.removeCallbacks(expireDirectorPose)
+        directorLivePose?.setRequest(if (key == null) 0L else directorFeedbackTicket)
+    }
+
+    private fun acceptDirectorPose(ticket: Long, frame: DirectorPoseFrame) {
+        if (ticket != directorFeedbackTicket || directorPoseKey == null || !isAppResumed ||
+            !cameraStreamReady || !directorInPhoto() || !isCameraViewVisible() ||
+            drawerOpen || directorSettingsOpen || shutterGate.busy) return
+        val spec = DirectorLiveProfiles.supported(directorCurrent()) ?: return
+        val view = binding.previewView
+        if (directorPoseKey != listOf(spec, usingFrontCamera, view.width, view.height, view.display?.rotation ?: 0)) return
+        val now = SystemClock.elapsedRealtime()
+        val instruction = view.sensorToViewTransform?.let {
+            frame.decision(spec, it, view.width, view.height, usingFrontCamera)
+        } ?: MoonDirectorPoseDecision.Instruction.UNKNOWN
+        val result = directorFeedback.frame(ticket, frame.timeMs, now, instruction) ?: return
+        view.removeCallbacks(expireDirectorPose)
+        view.postDelayed(expireDirectorPose, (1_201L - (now - frame.timeMs)).coerceAtLeast(1L))
+        val lightOk = directorExposure?.let {
+            it.epoch == directorEpoch && it.signal == MoonDirectorLuma.Signal.NORMAL && now - it.sampled in 0L..700L
+        } == true
+        val shot = if (canDirectorOneShot())
+            directorOneShot.frame(now, frame.timeMs, result == MoonDirectorPoseDecision.Instruction.READY, lightOk)
+        else {
+            stopDirectorOneShot()
+            MoonDirectorOneShot.Status.Idle
+        }
+        val changed = directorPoseInstruction != result
+        directorPoseInstruction = result
+        if (!directorOneShot.armed && shot != MoonDirectorOneShot.Status.Fire && result != MoonDirectorPoseDecision.Instruction.UNKNOWN)
+            readDirectorInstruction()
+        else if (result == MoonDirectorPoseDecision.Instruction.UNKNOWN) directorSpeech?.stop()
+        if (changed || shot != directorArmVisual) syncDirectorOverlay()
+        // The capture state changes only on a qualifying fresh pose frame, never from a UI timer.
+        if (shot == MoonDirectorOneShot.Status.Fire && canDirectorOneShot()) {
+            stopDirectorOneShot()
+            capturePhoto(localOnly = true)
+        }
+    }
+
+    private fun directorPoseMessage(): String? = when (directorPoseInstruction) {
+        MoonDirectorPoseDecision.Instruction.LEFT -> getString(R.string.moon_director_assist_left)
+        MoonDirectorPoseDecision.Instruction.RIGHT -> getString(R.string.moon_director_assist_right)
+        MoonDirectorPoseDecision.Instruction.UP -> getString(R.string.moon_director_assist_up)
+        MoonDirectorPoseDecision.Instruction.DOWN -> getString(R.string.moon_director_assist_down)
+        MoonDirectorPoseDecision.Instruction.NEARER -> getString(R.string.moon_director_assist_nearer)
+        MoonDirectorPoseDecision.Instruction.FARTHER -> getString(R.string.moon_director_assist_farther)
+        MoonDirectorPoseDecision.Instruction.ADJUST_POSE -> getString(R.string.moon_director_assist_pose)
+        MoonDirectorPoseDecision.Instruction.READY -> getString(R.string.moon_director_assist_ready)
+        MoonDirectorPoseDecision.Instruction.UNKNOWN -> null
+    }
+
+    private fun resetDirectorAnalysis() {
+        directorEpoch++
+        directorExposure = null
+        stopDirectorOneShot()
+        directorSpeech?.stop()
+        directorStream?.clearAnalyzer()
+        directorStream = null
+        requestDirectorPose(false, null)
+        directorLivePose?.setRequest(0L)
+        directorLivePose = null
+        directorSignal = MoonDirectorLuma.Signal.UNKNOWN
+        syncDirectorOverlay()
+    }
+
+    private fun syncDirectorOverlay() {
+        val active = directorInPhoto() && isAppResumed && isCameraViewVisible() && cameraStreamReady
+        val guideEnabled = framePrefs.getBoolean("moon_director_show_guide", true)
+        // A director toggle or browsing list alone never puts lines into the take.
+        val template = if (active && guideEnabled && !drawerOpen && !directorSettingsOpen) directorCurrent() else null
+        val p = binding.previewView
+        val fitCenter = p.scaleType == androidx.camera.view.PreviewView.ScaleType.FIT_CENTER
+        val info = previewUseCase?.resolutionInfo
+        val viewBox = MoonDirectorGuideGeometry.Box(p.left.toFloat(),p.top.toFloat(),p.right.toFloat(),p.bottom.toFloat())
+        val content = MoonDirectorGuideGeometry.previewContent(viewBox, fitCenter,
+            info?.resolution?.width, info?.resolution?.height, info?.rotationDegrees)
+        // Live pose rules still use the uncropped View coordinates. In letterbox mode,
+        // show the static guide but do not issue pose instructions against the wrong frame.
+        // The Activity is portrait-locked; the sensor reports physical landscape.
+        val deviceLandscape = cameraTargetRotation == Surface.ROTATION_90 || cameraTargetRotation == Surface.ROTATION_270
+        val pilotLandscape = template != null && content != null &&
+            !MoonDirectorPortraitPilot.allowsViewfinder(template.id, content.width, content.height, deviceLandscape)
+        val live = active && content != null && content == viewBox &&
+            (template == null || !MoonDirectorPortraitPilot.contains(template.id))
+        requestDirectorPose(live, template)
+        syncDirectorReference(template?.id)
+        if (directorOverlay.parent == null && template != null) {
+            binding.viewfinderContainer.addView(directorOverlay, FrameLayout.LayoutParams(-1, -1))
+            p.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> syncDirectorOverlay() }
+        }
+        if (directorOverlay.parent != null) {
+            val previewRect = content?.let { android.graphics.RectF(it.left,it.top,it.right,it.bottom) }
+            directorOverlay.update(template.takeIf { previewRect != null && !pilotLandscape }, previewRect, usingFrontCamera,
+                framePrefs.getString("moon_director_guide", null) == MoonDirectorPanel.Guide.SKELETON.name,
+                directorReferenceBitmap)
+        }
+        if (directorOneShot.armed && !canDirectorOneShot()) stopDirectorOneShot()
+        val armStatus = directorOneShot.visible(SystemClock.elapsedRealtime())
+        directorArmVisual = armStatus
+        val hint = when {
+            !active || content == null || drawerOpen || shutterGate.busy || !guideEnabled || template == null -> null
+            armStatus is MoonDirectorOneShot.Status.Countdown ->
+                getString(R.string.moon_director_assist_countdown, armStatus.seconds)
+            armStatus == MoonDirectorOneShot.Status.Waiting -> getString(R.string.moon_director_assist_waiting)
+            pilotLandscape -> getString(R.string.moon_director_pilot_rotate_hint)
+            directorReferenceRequest.id == template.id && directorReferenceRequest.failed ->
+                getString(R.string.moon_local_ref_unavailable)
+            directorSignal == MoonDirectorLuma.Signal.DARK -> "画面偏暗"
+            directorSignal == MoonDirectorLuma.Signal.CLIPPED -> "亮部可能过曝"
+            else -> directorPoseMessage() ?: template.previewHint(usingFrontCamera).takeIf { it.isNotBlank() }
+        }
+        binding.moonDirectorHint.apply {
+            visibility = if (hint != null) View.VISIBLE else View.GONE
+            val cancelable = directorOneShot.armed && hint != null
+            setOnClickListener(if (cancelable) View.OnClickListener {
+                stopDirectorOneShot()
+                syncDirectorOverlay()
+                showMoonNotice(getString(R.string.moon_director_assist_canceled), Toast.LENGTH_SHORT)
+            } else null)
+            isClickable = cancelable
+            isFocusable = cancelable
+            if (hint != null && text.toString() != hint) text = hint
+            val night = !MoonAppearance.isDay(this@MainActivity)
+            setTextColor(if (night) 0xffedf1f8.toInt() else 0xff202631.toInt())
+            if (hint != null && tag != night) {
+                tag = night
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    if (night) intArrayOf(0xde3a4557.toInt(),0xdf141c28.toInt())
+                    else intArrayOf(0xeef2f3fa.toInt(),0xeed2d9e5.toInt())
+                ).apply { cornerRadius = dp(16f) }
+            }
+        }
+    }
+
+    private fun directorSettings() {
+        directorSettingsOpen = true
+        syncDirectorOverlay()
+        MoonDirectorSettingsDialog.show(this, !MoonAppearance.isDay(this),
+            MoonDirectorSettingsDialog.State(
+                enabled = directorEnabled(),
+                showGuide = framePrefs.getBoolean("moon_director_show_guide", true),
+                guideStyle = MoonDirectorPanel.Guide.entries.firstOrNull {
+                    it.name == framePrefs.getString("moon_director_guide", null)
+                } ?: MoonDirectorPanel.Guide.OUTLINE,
+                recommendations = framePrefs.getBoolean("moon_director_recommend", true),
+                photoSuggestions = framePrefs.getBoolean("moon_director_photo_suggestions",false),
+                speech = framePrefs.getBoolean("moon_director_speech", false)
+            ),
+            onDismiss = {
+                directorSettingsOpen = false
+                syncDirectorOverlay()
+            },
+            onArmOneShot = { binding.root.postDelayed({ armDirectorOneShot() }, 200L) }
+        ) { state ->
+            val rebind = state.enabled != directorEnabled()
+            framePrefs.edit().putBoolean("moon_director_enabled", state.enabled)
+                .putBoolean("moon_director_show_guide", state.showGuide)
+                .putString("moon_director_guide", state.guideStyle.name)
+                .putBoolean("moon_director_recommend", state.recommendations)
+                .putBoolean("moon_director_photo_suggestions",state.photoSuggestions)
+                .putBoolean("moon_director_speech", state.speech)
+                .also { if (!state.enabled) it.remove("moon_director_template") }.apply()
+            if (!state.enabled) resetDirectorAnalysis()
+            if (floatingDirectorZoom != usesFloatingDirectorZoom()) applyAdaptiveFoldLayout()
+            if (rebind) resumeCameraSession(rebind = true)
+            if (drawerOpen && !videoMode && !directCapture) renderCameraDrawer()
+            updateFilterExpandCue()
+            syncDirectorOverlay()
+        }
+    }
+
+    private fun syncCompositionBounds() {
+        val viewfinder = binding.viewfinderContainer
+        binding.compositionOverlay.previewBounds = retroAperture()?.let {
+            android.graphics.RectF(it).apply { offset(-viewfinder.left.toFloat(),-viewfinder.top.toFloat()) }
+        }
+        val info = previewUseCase?.resolutionInfo
+        val aspect = if (binding.previewView.scaleType == androidx.camera.view.PreviewView.ScaleType.FIT_CENTER && info != null) {
+            val size = info.resolution
+            if (info.rotationDegrees % 180 == 0) size.width.toFloat() / size.height
+            else size.height.toFloat() / size.width
+        } else null
+        val (framedW, framedH) = frameSize(binding.viewfinderContainer.width, binding.viewfinderContainer.height)
+        binding.compositionOverlay.previewAspect = if (fixedStill() && framedW > 0 && framedH > 0)
+            framedW.toFloat() / framedH else aspect
+        syncDirectorOverlay()
+    }
+
+    private fun updateCaptureRotation() {
+        val target = sensorTargetRotation ?: binding.previewView.display?.rotation ?: Surface.ROTATION_0
+        if (target != cameraTargetRotation) {
+            cameraTargetRotation = target
+            if (!shutterGate.busy) imageCapture?.targetRotation = target
+            if (directorInPhoto() && directorSelected()?.let(MoonDirectorPortraitPilot::contains) == true) {
+                syncDirectorOverlay()
+            }
+        }
+        updateStillControlOrientation()
+    }
+
+    private val stillRotationControls by lazy {
+        listOf(binding.flashButton, binding.promptQuickButton, binding.qualityButton, binding.gridButton,
+            binding.settingsButton, binding.frontCameraButton, binding.shutterFlip, binding.shutterButton,
+            binding.importIcon, binding.filterHandle, binding.lensUltraWideButton, binding.lensWideButton,
+            binding.lensCropButton, binding.quickPresetButton, binding.quickLocalFilmButton,
+            binding.colorLookButton, binding.blackAndWhiteLookButton, binding.portraitLookButton)
+    }
+    private var stillControlDegrees = Float.NaN
+
+    private fun updateStillControlOrientation() {
+        val display = binding.previewView.display?.rotation ?: Surface.ROTATION_0
+        val degrees = CameraOrientation.controlDegrees(!videoMode, cameraTargetRotation, display)
+        if (stillControlDegrees == degrees) return
+        stillControlDegrees = degrees
+        binding.lookSelector.clipChildren = false
+        stillRotationControls.forEach { it.rotation = degrees }
+        if (retroChrome) retroShell.setControlRotation(degrees)
+    }
+
+    private fun hideSystemBars() {
+        WindowInsetsControllerCompat(window, binding.root).apply {
+            hide(WindowInsetsCompat.Type.statusBars())
+            isAppearanceLightStatusBars = usesLightChrome()
+            isAppearanceLightNavigationBars = usesLightChrome()
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    private fun configureGestures() {
+        gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean {
+                exposureGestureStartIndex = exposureIndex
+                lastHapticExposureIndex = exposureIndex
+                binding.exposureGestureIndicator.animate().cancel()
+                return true
+            }
+
+            override fun onScroll(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                distanceX: Float,
+                distanceY: Float
+            ): Boolean {
+                val start = e1 ?: return false
+                if (!exposureAvailable || scaleDetector.isInProgress) return false
+                val verticalDistance = start.y - e2.y
+                val horizontalDistance = abs(start.x - e2.x)
+                if (abs(verticalDistance) < dp(14f) || abs(verticalDistance) < horizontalDistance * 1.2f) {
+                    return false
+                }
+                val steps = (verticalDistance / dp(52f)).roundToInt()
+                val target = (exposureGestureStartIndex + steps).coerceIn(exposureMin, exposureMax)
+                if (target != exposureIndex) {
+                    applyExposureIndex(target)
+                    if (target != lastHapticExposureIndex) {
+                        playHaptic(HapticCue.TICK)
+                        lastHapticExposureIndex = target
+                    }
+                }
+                showExposureIndicator()
+                return true
+            }
+
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (drawerOpen) { setDrawer(false); return true }
+                focusAt(e.x, e.y, locked = false)
+                return true
+            }
+
+            override fun onLongPress(e: MotionEvent) {
+                focusAt(e.x, e.y, locked = true)
+            }
+        })
+        scaleDetector = ScaleGestureDetector(
+            this,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                private var gestureZoom = 1f
+                private var pinchCamera: Camera? = null
+                override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                    pinchCamera = null
+                    if (ultraSelected || !cameraStreamReady) return false
+                    val active = camera ?: return false
+                    val zoom = active.cameraInfo.zoomState.value ?: return false
+                    if (zoom.maxZoomRatio <= zoom.minZoomRatio) return false
+                    pinchCamera = active
+                    gestureZoom = zoom.zoomRatio
+                    lastHapticZoomStep = (gestureZoom * 4f).roundToInt()
+                    playHaptic(HapticCue.GESTURE_START)
+                    return true
+                }
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val active = pinchCamera ?: return true
+                    if (ultraSelected || !cameraStreamReady || camera !== active) {
+                        pinchCamera = null
+                        return true
+                    }
+                    val zoom = active.cameraInfo.zoomState.value ?: return true
+                    val target = PreviewFrameGate.pinchTarget(
+                        gestureZoom, detector.scaleFactor, zoom.minZoomRatio, zoom.maxZoomRatio
+                    ) ?: return true
+                    gestureZoom = target
+                    lensMode = LensMode.CUSTOM
+                    showZoomGesture(active, target)
+                    queueGestureZoom(active, target)
+                    val hapticStep = (target * 4f).roundToInt()
+                    if (hapticStep != lastHapticZoomStep) {
+                        playHaptic(HapticCue.TICK)
+                        lastHapticZoomStep = hapticStep
+                    }
+                    return true
+                }
+                override fun onScaleEnd(detector: ScaleGestureDetector) {
+                    if (pinchCamera != null) playHaptic(HapticCue.GESTURE_END)
+                    pinchCamera = null
+                }
+            }
+        )
+    }
+
+    private fun configureResultGestures() {
+        resultScaleDetector = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            private var previousX = 0f
+            private var previousY = 0f
+
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                if (binding.resultImage.drawable == null) return false
+                previousX = detector.focusX
+                previousY = detector.focusY
+                return true
+            }
+
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                zoomResultAround(detector.scaleFactor, previousX, previousY, detector.focusX, detector.focusY)
+                previousX = detector.focusX
+                previousY = detector.focusY
+                return true
+            }
+        }).apply {
+            isQuickScaleEnabled = false
+            isStylusScaleEnabled = false
+        }
+        resultGestureDetector = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean = true
+
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean =
+                    binding.resultImage.performClick()
+
+                override fun onDoubleTap(e: MotionEvent): Boolean {
+                    playHaptic(HapticCue.SELECT)
+                    if (resultScale > VIEWER_REST_ZOOM) setResultZoom(1f, animated = true)
+                    else if (binding.resultImage.drawable != null)
+                        zoomResultAround(2.5f / resultScale, e.x, e.y, e.x, e.y, animated = true)
+                    return true
+                }
+
+                override fun onScroll(
+                    e1: MotionEvent?,
+                    e2: MotionEvent,
+                    distanceX: Float,
+                    distanceY: Float
+                ): Boolean {
+                    if (resultScale <= VIEWER_REST_ZOOM) return false
+                    resultTranslationX -= distanceX
+                    resultTranslationY -= distanceY
+                    clampResultTranslation()
+                    applyResultTransform(animated = false)
+                    return true
+                }
+
+                override fun onFling(
+                    e1: MotionEvent?,
+                    e2: MotionEvent,
+                    velocityX: Float,
+                    velocityY: Float
+                ): Boolean {
+                    val start = e1 ?: return false
+                    if (resultScale > VIEWER_REST_ZOOM) return false
+                    val distanceX = e2.x - start.x
+                    val distanceY = e2.y - start.y
+                    if (abs(distanceX) < dp(64f) || abs(distanceX) < abs(distanceY) * 1.25f) {
+                        return false
+                    }
+                    return moveViewerPhoto(if (distanceX < 0f) 1 else -1)
+                }
+            }
+        )
+        installResultAccessibility()
+    }
+
+    private fun moveViewerPhoto(delta: Int): Boolean {
+        val groups = visibleRollGroups()
+        val current = groups.indexOfFirst { group -> group.entries.any { it.value.stableId == viewingId } }
+        if (current < 0) return false
+        val target = groups.getOrNull(current + delta) ?: return false
+        val targetIndex = viewerItems().indexOfFirst { it.stableId == target.cover.value.stableId }
+        if (targetIndex < 0) return false
+        playHaptic(HapticCue.TICK)
+        showPhotoAt(targetIndex)
+        return true
+    }
+
+    private fun installResultAccessibility() {
+        val photo = binding.resultImage
+        photo.setOnClickListener {
+            val item = currentViewerItem() ?: return@setOnClickListener
+            viewerChromeHidden = !viewerChromeHidden
+            refreshViewerPresentation(item)
+        }
+        ViewCompat.replaceAccessibilityAction(photo,
+            androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+            "显示或隐藏工具栏") { view, _ -> view.performClick() }
+        ViewCompat.addAccessibilityAction(photo, "放大照片") { _, _ ->
+            val x = photo.width / 2f
+            val y = photo.height / 2f
+            if (photo.drawable == null || x <= 0 || y <= 0 || resultScale >= VIEWER_MAX_ZOOM) false
+            else {
+                zoomResultAround(1.5f, x, y, x, y, animated = true)
+                true
+            }
+        }
+        ViewCompat.addAccessibilityAction(photo, "还原照片大小") { _, _ ->
+            if (resultScale <= VIEWER_REST_ZOOM) false
+            else { setResultZoom(1f, animated = true); true }
+        }
+        ViewCompat.addAccessibilityAction(photo, "上一张照片") { _, _ -> moveViewerPhoto(-1) }
+        ViewCompat.addAccessibilityAction(photo, "下一张照片") { _, _ -> moveViewerPhoto(1) }
+        binding.resultOverlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitViewerTitle() }
+        binding.resultPosition.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitViewerTitle() }
+    }
+
+    private fun fitViewerTitle() {
+        val host = binding.resultOverlay
+        val width = host.width - host.paddingLeft - host.paddingRight
+        if (width <= 0) return
+        val endControls = if (binding.resultPosition.visibility == View.VISIBLE) {
+            val pos = binding.resultPosition
+            (pos.layoutParams as FrameLayout.LayoutParams).marginEnd + pos.measuredWidth + dp(6f).toInt()
+        } else if (binding.viewerCoverMenu.visibility == View.VISIBLE) dp(54f).toInt() else 0
+        val maxTitle = (width - maxOf(dp(54f).toInt(), endControls) * 2).coerceAtLeast(1)
+        if (binding.resultTypeBadge.maxWidth != maxTitle) binding.resultTypeBadge.maxWidth = maxTitle
+        val row = binding.viewerRecipeRow
+        val margins = row.layoutParams as FrameLayout.LayoutParams
+        val end = maxOf(dp(86f).toInt(), endControls)
+        if (margins.marginEnd != end) { margins.marginEnd = end; row.layoutParams = margins }
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility") // GestureDetector dispatches confirmed taps through performClick().
+    private fun configureResultTouch() {
+        var resultMultiTouch = false
+        binding.resultImage.setOnTouchListener { view, event ->
+            val action = event.actionMasked
+            if (action == MotionEvent.ACTION_DOWN) {
+                resultMultiTouch = false
+                view.animate().cancel()
+                // Capture the live transform if a new gesture interrupts double-tap animation.
+                resultScale = view.scaleX
+                resultTranslationX = view.translationX
+                resultTranslationY = view.translationY
+            }
+            // Android dispatches child-local coordinates through the inverse of its current view
+            // transform. Map back into stable viewport coordinates before tracking either gesture.
+            val stable = MotionEvent.obtain(event).apply { transform(view.matrix) }
+            if (event.pointerCount > 1 && !resultMultiTouch) {
+                resultMultiTouch = true
+                val cancelTap = MotionEvent.obtain(stable).apply { this.action = MotionEvent.ACTION_CANCEL }
+                resultGestureDetector.onTouchEvent(cancelTap)
+                cancelTap.recycle()
+            }
+            resultScaleDetector.onTouchEvent(stable)
+            if (!resultMultiTouch) resultGestureDetector.onTouchEvent(stable)
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                if (resultMultiTouch && resultScale <= VIEWER_REST_ZOOM) setResultZoom(1f, animated = true)
+                resultMultiTouch = false
+            }
+            stable.recycle()
+            true
+        }
+    }
+
+    private fun configureControls() {
+        binding.lookSelector.chooseMode = ::setCameraMode
+        binding.lookSelector.allowDrag = ::canSlideCameraMode
+        listOf(binding.colorLookButton, binding.blackAndWhiteLookButton, binding.portraitLookButton).forEach {
+            it.setBackgroundColor(Color.TRANSPARENT)
+            it.setShadowLayer(dp(3f),0f,dp(1f),0xb5000000.toInt())
+            it.textSize = 15f
+        }
+        binding.previewView.setOnTouchListener { view, event ->
+            scaleDetector.onTouchEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                swipeX = event.x
+                swipeY = event.y
+                swipeSingle = true
+                gestureOriginMode = cameraMode()
+                movingMode = false
+                swipeDrawer = false
+                swipeCanOpenDrawer = recording == null && event.y > view.height * .64f
+            }
+            if (event.pointerCount > 1) {
+                if (swipeSingle) {
+                    val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                    gestureDetector.onTouchEvent(cancel)
+                    cancel.recycle()
+                }
+                swipeSingle = false
+                swipeDrawer = false
+            }
+            val dx = event.x - swipeX
+            val dy = abs(event.y - swipeY)
+            val upward = swipeY - event.y
+            if (swipeCanOpenDrawer && swipeSingle && !movingMode && event.actionMasked == MotionEvent.ACTION_MOVE &&
+                upward > dp(12f) && upward > abs(dx) * 1.35f) swipeDrawer = true
+            if (!swipeDrawer && canSlideCameraMode() && swipeSingle && !scaleDetector.isInProgress &&
+                event.actionMasked == MotionEvent.ACTION_MOVE &&
+                (movingMode || (abs(dx) > dp(12f) && abs(dx) > dy * 1.5f))) {
+                if (!movingMode) {
+                    val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                    gestureDetector.onTouchEvent(cancel)
+                    cancel.recycle()
+                }
+                movingMode = true
+                binding.lookSelector.followFinger(gestureOriginMode, dx)
+            }
+            val finish = event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
+            if (swipeDrawer && finish) {
+                val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                gestureDetector.onTouchEvent(cancel)
+                cancel.recycle()
+                if (event.actionMasked == MotionEvent.ACTION_UP && upward > dp(32f) && upward > abs(dx) * 1.3f) setDrawer(true)
+                swipeDrawer = false
+                hideExposureIndicator()
+                return@setOnTouchListener true
+            }
+            if (swipeSingle && !swipeDrawer && !movingMode && !scaleDetector.isInProgress) gestureDetector.onTouchEvent(event)
+            if (movingMode && finish) {
+                val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL || !swipeSingle ||
+                    !canSlideCameraMode() || abs(dx) < dy * 1.35f
+                val target = binding.lookSelector.released(gestureOriginMode, dx, cancelled)
+                if (!cancelled && target != cameraMode()) setCameraMode(target) else settleModeStrip()
+                movingMode = false
+            }
+            if (event.action == MotionEvent.ACTION_UP || event.action == MotionEvent.ACTION_CANCEL) {
+                view.performClick()
+                hideExposureIndicator()
+            }
+            true
+        }
+        binding.previewView.setOnClickListener { }
+        configureResultTouch()
+        binding.shutterButton.setOnClickListener { runCameraShutter() }
+        listOf(binding.flashButton, binding.promptQuickButton, binding.qualityButton,
+            binding.gridButton, binding.settingsButton, binding.shutterFlip).forEach(::applyControlTouchMotion)
+        // Move the artwork up 4dp without reducing the 48dp target or moving it above the cutout.
+        listOf(binding.flashButton, binding.promptQuickButton, binding.qualityButton,
+            binding.gridButton, binding.settingsButton).forEach { v ->
+            v.setPaddingRelative(v.paddingStart, v.paddingTop, v.paddingEnd, v.paddingBottom + dp(8f).roundToInt())
+        }
+        binding.lensUltraWideButton.setOnClickListener { selectLens(LensMode.ULTRA_WIDE) }
+        binding.lensWideButton.setOnClickListener { selectLens(LensMode.WIDE) }
+        binding.lensCropButton.setOnClickListener { selectLens(LensMode.DETAIL_ZOOM) }
+        binding.frontCameraButton.setOnClickListener { toggleCameraFacing() }
+        binding.shutterFlip.setOnClickListener { toggleCameraFacing() }
+        binding.promptQuickButton.setOnClickListener { openQuickPromptEditor() }
+        binding.qualityButton.setOnClickListener { if (videoMode) showVideoQuality() else showOriginalCaptureOptions() }
+        binding.filterHandle.setOnClickListener {
+            if (drawerOpen) setDrawer(false) else openCameraHandle()
+        }
+        binding.filterHandle.installVerticalExpandCue(
+            onExpand = ::openCameraHandle,
+            onCollapse = { setDrawer(false) },
+            onUpwardDrag = ::previewDirectorDrawerDrag,
+            canStartUpwardDrag = ::canPreviewDirectorDrawerDrag,
+            onUpwardDragEnd = { expand -> if (!expand) cancelDirectorDrawerDrag() }
+        )
+        configureZoomRail()
+        binding.gridButton.setOnClickListener { showCompositionPanel() }
+        settingsUi.director.setOnClickListener { directorSettings() }
+        galleryExecutor.execute {
+            val list = runCatching { directorReferences.list() }.getOrDefault(emptyList())
+            val packs = runCatching { directorPackStore.guides() }.getOrDefault(emptyList())
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    localDirectorReferences = list
+                    installedPackGuides = packs
+                    if (drawerOpen && directorInPhoto()) renderCameraDrawer()
+                    syncDirectorOverlay()
+                }
+            }
+        }
+        binding.flashButton.setOnClickListener { cycleFlash() }
+        binding.settingsButton.setOnClickListener {
+            playHaptic(HapticCue.TAP)
+            showSettings(firstRun = false)
+        }
+        settingsUi.back.setOnClickListener {
+            playHaptic(HapticCue.TAP)
+            settingsBack()
+        }
+        settingsUi.save.setOnClickListener { saveSettings() }
+        settingsUi.look.setOnClickListener {
+            val looks = PhotoLook.entries
+            AlertDialog.Builder(this).setTitle("默认影调")
+                .setSingleChoiceItems(arrayOf("彩色", "黑白", "人像"), looks.indexOf(photoLook)) { dialog, index ->
+                    dialog.dismiss()
+                    setPhotoLook(looks[index], hapticCue = HapticCue.SELECT)
+                    refreshCameraSettingLabels()
+                }.setNegativeButton("关闭", null).show()
+        }
+        settingsUi.launchMode.setOnClickListener { showLaunchModeOptions() }
+        settingsUi.quality.setOnClickListener { showOriginalCaptureOptions() }
+        settingsUi.aiDirectResolution.setOnClickListener { showAiDirectResolutionOptions() }
+        settingsUi.device.setOnClickListener { showDeviceTuning() }
+        settingsUi.ultra.setOnClickListener { show200Options() }
+        settingsUi.film.setOnClickListener { showCaptureFilmPicker() }
+        settingsUi.grid.setOnClickListener {
+            showGridOptions()
+            refreshCameraSettingLabels()
+        }
+        settingsUi.photoDestination.setOnClickListener {
+            settingsUi.showPhotoDestinationOptions { photoFolderLauncher.launch(null) }
+        }
+        settingsUi.provider.setOnClickListener { showImageProviders() }
+        settingsUi.presets.setOnClickListener {
+            gradeDialogs.open(gradePresets.selected().id, temporary = false) { refreshGradeLabels() }
+        }
+        binding.resultProcessingText.setOnClickListener {
+            val job = (currentViewerItem() as? ViewerItem.Pending)?.generation
+            if (job?.status == GenerationStatus.PAUSED) showPausedJob(job)
+        }
+        settingsUi.clear.setOnClickListener { removeImageProfile() }
+        settingsUi.model.setOnClickListener { chooseProfileModel() }
+        settingsUi.newProfile.setOnClickListener { showImageProviders(add = true) }
+        settingsUi.verifyProfile.setOnClickListener { verifyImageProfile() }
+        settingsUi.activateProfile.setOnClickListener { activateImageProfile(settingsProfile) }
+        settingsUi.visionProfile.setOnClickListener { showVisionProfiles() }
+        settingsUi.useLocal.setOnClickListener { activateImageProfile(null) }
+        settingsUi.help.setOnClickListener {
+            playHaptic(HapticCue.TAP)
+            settingsUi.show(MoonSettingsPanel.Page.HELP)
+        }
+        settingsUi.state.isClickable = false
+        settingsUi.modern.setOnClickListener { setCameraStyle(false) }
+        settingsUi.retro.setOnClickListener { setCameraStyle(true) }
+        settingsUi.shoot.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.SHOOT) }
+        settingsUi.develop.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.DEVELOP) }
+        settingsUi.appearance.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.APPEARANCE) }
+        settingsUi.usage.setOnClickListener { updateCostSummary(); settingsUi.show(MoonSettingsPanel.Page.USAGE) }
+        settingsUi.service.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.SERVICE) }
+        settingsUi.privacyShortcut.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.STORAGE) }
+        settingsUi.videoPage.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.VIDEO) }
+        settingsUi.retroSound.setOnClickListener {
+            val next = !retroSoundsEnabled()
+            framePrefs.edit().putBoolean("moon_retro_sounds", next).apply()
+            settingsUi.retroSound.value(if (next) "开启" else "关闭")
+        }
+        settingsUi.retroBodyPage.setOnClickListener {
+            settingsUi.selectedRetroBody(retroBody)
+            settingsUi.show(MoonSettingsPanel.Page.RETRO_BODY)
+        }
+        settingsUi.retroBodyRows.forEach { (model, row) -> row.setOnClickListener { chooseRetroBody(model) } }
+        settingsUi.videoQuality.setOnClickListener { showVideoQuality() }
+        settingsUi.videoMic.setOnClickListener {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package",packageName,null))) }
+                .onFailure { showError("无法打开系统设置","请在系统应用设置中检查 Moon 的麦克风权限。") }
+        }
+        settingsUi.recoverOriginals.setOnClickListener { retryRecoveredOriginals() }
+        settingsUi.github.setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/kinggoer2088"))) }
+                .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
+        }
+        settingsUi.day.setOnClickListener { applyAppearance(MoonAppearance.Choice.DAY) }
+        settingsUi.night.setOnClickListener { applyAppearance(MoonAppearance.Choice.NIGHT) }
+        settingsUi.system.setOnClickListener { applyAppearance(MoonAppearance.Choice.SYSTEM) }
+
+        binding.colorLookButton.setOnClickListener {
+            setPhotoLook(PhotoLook.COLOR, hapticCue = HapticCue.SELECT)
+        }
+        binding.blackAndWhiteLookButton.setOnClickListener {
+            setPhotoLook(PhotoLook.BLACK_AND_WHITE, hapticCue = HapticCue.SELECT)
+        }
+        binding.portraitLookButton.setOnClickListener {
+            setPhotoLook(PhotoLook.PORTRAIT, hapticCue = HapticCue.SELECT)
+        }
+        binding.importButton.setOnClickListener {
+            playHaptic(HapticCue.TAP)
+            openPhotoLibrary()
+        }
+        binding.foldPreviewPanel.setOnClickListener {
+            playHaptic(HapticCue.TAP)
+            openPhotoLibrary()
+        }
+        binding.closeResultButton.setOnClickListener {
+            playHaptic(HapticCue.TAP)
+            closePhotoViewer()
+        }
+        binding.quickPresetButton.setOnClickListener { setDrawer(!drawerOpen) }
+        binding.quickLocalFilmButton.setOnClickListener { setDrawer(!drawerOpen) }
+        binding.videoMic.setOnClickListener {
+            if (recording == null) { silentNextVideo = false; renderCameraChrome() }
+        }
+        binding.viewerVersionsButton.setOnClickListener { showRollVersions() }
+        binding.resultTypeBadge.setOnClickListener { showRollVersions() }
+        binding.viewerOriginalVersion.setOnClickListener { selectViewerOriginal() }
+        binding.viewerLocalVersion.setOnClickListener { activeRollGroup()?.local?.firstOrNull()?.let(::selectViewerVersion) }
+        binding.viewerAiVersion.setOnClickListener { activeRollGroup()?.completed?.firstOrNull()?.let(::selectViewerVersion) }
+        binding.viewerDevelopButton.setOnClickListener {
+            if (showingImportedOriginal) return@setOnClickListener
+            val item = currentViewerItem() as? ViewerItem.Saved ?: return@setOnClickListener
+            if (isViewerAiResult(item)) {
+                showViewerOriginalDevelop(item)
+            } else {
+                val shown = displayedPhotoUri ?: return@setOnClickListener
+                val project = activeRollGroup()?.source?.let(Uri::parse) ?: shown
+                showAgentPanel(shown, project, browseAll = true)
+            }
+        }
+        binding.viewerTextEditButton.setOnClickListener { showViewerTextEdit() }
+        binding.viewerSourceOriginalAction.setOnClickListener {
+            val item = currentViewerItem() as? ViewerItem.Saved ?: return@setOnClickListener
+            if (isViewerAiResult(item)) showViewerOriginalDevelop(item)
+        }
+        binding.viewerSourceCurrentAction.setOnClickListener { showViewerTextEdit() }
+        val photoActionIcons = listOf(
+            binding.viewerTextEditButton to "text_edit", binding.viewerDevelopButton to "spark",
+            binding.compareResultButton to "layers",
+            binding.viewerFilmButton to "tones", binding.shareResultButton to "share",
+            binding.deleteResultButton to "trash"
+        )
+        photoActionIcons.forEach { (action, glyph) ->
+            val size = dp(22f).toInt()
+            val color = getColor(R.color.chrome_fg)
+            val icon = (if (glyph == "text_edit") {
+                checkNotNull(ContextCompat.getDrawable(this, R.drawable.moon_viewer_text_edit)).mutate().apply { setTint(color) }
+            } else MoonLineIcon(glyph, color)).apply { setBounds(0, 0, size, size) }
+            action.setCompoundDrawables(null, icon, null, null)
+            action.compoundDrawablePadding = dp(2f).toInt()
+            action.setPadding(action.paddingLeft, dp(5f).toInt(), action.paddingRight, dp(4f).toInt())
+        }
+        binding.viewerCoverMenu.setImageDrawable(MoonLineIcon("more", getColor(R.color.chrome_fg)))
+        binding.viewerCoverMenu.contentDescription = getString(R.string.moon_photo_param_options)
+        binding.viewerCoverMenu.setOnClickListener { showRecipeCoverMenu() }
+        binding.viewerRecipeTitle.setOnClickListener { showRollVersions() }
+        binding.viewerRecipeFavorite.setOnClickListener { toggleCurrentRecipeFavorite() }
+        binding.closeResultButton.setImageDrawable(MoonLineIcon("back", getColor(R.color.chrome_fg)))
+        binding.viewerFilmButton.setOnClickListener { applyViewerLocalFilm() }
+        binding.shareResultButton.setOnClickListener { shareResult() }
+        binding.deleteResultButton.setOnClickListener { confirmDeleteCurrentPhoto() }
+        binding.timelineSwipeSurface.enabledForTabSwipe = {
+            binding.rollTimelineOverlay.visibility == View.VISIBLE &&
+                binding.resultOverlay.visibility != View.VISIBLE &&
+                binding.importEditorOverlay.visibility != View.VISIBLE &&
+                (timelineMedia == null || timelineMedia == "video")
+        }
+        binding.timelineSwipeSurface.onTabSwipe = { direction ->
+            val tabs = albumTabs()
+            val current = albumTabIndex(tabs)
+            AlbumSwipeMotion.adjacent(current, tabs.size, direction)?.let { target ->
+                selectAlbumTab(tabs[target], direction)
+            }
+        }
+        binding.timelineCloseButton.setOnClickListener {
+            playHaptic(HapticCue.TAP)
+            when(timelineMedia) {
+                "player" -> showVideoRoll()
+                null -> closeRollTimeline()
+                else -> { setTimelineMedia(null); renderRollTimeline() }
+            }
+        }
+        binding.timelineSelectButton.setOnClickListener {
+            if (timelineMedia != null || rollFilter.kind != RollFilter.Kind.ORIGINAL) return@setOnClickListener
+            if (rollSelecting) {
+                finishBurstReview()
+            } else {
+                AlertDialog.Builder(this).setTitle(R.string.moon_burst_title)
+                    .setMessage(R.string.moon_burst_tip)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.moon_burst_start) { _, _ ->
+                        if (timelineMedia == null && rollFilter.kind == RollFilter.Kind.ORIGINAL) {
+                            selectedSources.clear()
+                            rollSelecting = true
+                            refreshSelectionControls()
+                        }
+                    }.showMoonConfirmation(this, forceModern = true)
+            }
+        }
+        binding.timelineDevelopButton.setOnClickListener { confirmBurstReview() }
+        binding.timelineImportButton.setOnClickListener {
+            if (timelineMedia == "device") choosePhotoToImport()
+            else openDeviceGallery()
+        }
+        binding.importEditorCloseButton.setOnClickListener { cancelImportEditor() }
+        binding.importEditorCloseButton.setImageDrawable(MoonLineIcon("back", getColor(R.color.chrome_fg)))
+        binding.importFilmButton.setOnClickListener { editDevicePhotoLocally() }
+        binding.importPhotoDetails.setOnClickListener { showDevicePhotoDetails() }
+        configureImportPhotoGestures()
+        binding.importDevelopButton.setOnClickListener { enqueueImportedPhoto() }
+        binding.compareResultButton.setOnClickListener { toggleImportedComparison() }
+        binding.timelineQueueButton.setOnClickListener { showQueueOverview() }
+        timelineRecycler
+        binding.timelineScroll.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+            override fun onScrolled(view: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
+                updateStickyMonthHeader()
+            }
+        })
+
+        refreshGradeLabels()
+        setPhotoLook(photoLook)
+        updateQualityButton()
+        updateGridButton()
+        updateFlashButton()
+        updateSettingsButton()
+        updateBudgetIndicator()
+    }
+
+    private fun zoomLayoutPx(value: Int) = dp(value.toFloat()).roundToInt()
+
+    private var floatingDirectorZoom = false
+
+    private fun usesFloatingDirectorZoom() =
+        directorInPhoto() && !retroChrome && !usesLandscapeControlRail
+
+    private fun applyAdaptiveFoldLayout() {
+        val layout = resources.configuration
+        val shouldUseFoldLayout = CameraOrientation.wideSplit(layout.screenWidthDp, layout.smallestScreenWidthDp)
+        val usePhoneRail = CameraOrientation.phoneRail(layout.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            layout.screenWidthDp, layout.screenHeightDp, layout.smallestScreenWidthDp)
+        usesLandscapeControlRail = usePhoneRail
+        compactRetroDock = retroChrome && RetroFaceGeometry.compactPortrait(layout.screenHeightDp,
+            layout.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        isFoldLayout = shouldUseFoldLayout
+        val constraints = ConstraintSet().apply { clone(baseViewConstraints) }
+        val cameraStart = if (shouldUseFoldLayout) R.id.foldDivider else ConstraintSet.PARENT_ID
+        listOf(
+            R.id.viewfinderContainer,
+            R.id.cameraPreviewOverlay,
+            R.id.compositionOverlay,
+            R.id.captureFlash
+        ).forEach { id ->
+            constraints.connect(id, ConstraintSet.START, cameraStart, ConstraintSet.END.takeIf {
+                shouldUseFoldLayout
+            } ?: ConstraintSet.START)
+            constraints.connect(id, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
+        }
+        listOf(
+            R.id.retroFaceHost,
+            R.id.toolbarContrast,
+            R.id.toolRow,
+            R.id.captureRow,
+            R.id.toolCaptureDivider,
+            R.id.captureModeDivider,
+            R.id.focusLockBadge,
+            R.id.zoomGestureHUD
+        ).forEach { id ->
+            constraints.connect(id, ConstraintSet.START, cameraStart, ConstraintSet.END.takeIf {
+                shouldUseFoldLayout
+            } ?: ConstraintSet.START)
+            constraints.connect(id, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END)
+        }
+
+        constraints.clear(R.id.lensSelector, ConstraintSet.START)
+        constraints.clear(R.id.lensSelector, ConstraintSet.END)
+        listOf(R.id.lensSelector).forEach { id ->
+            constraints.clear(id, ConstraintSet.START)
+            constraints.connect(
+                id,
+                ConstraintSet.END,
+                ConstraintSet.PARENT_ID,
+                ConstraintSet.END,
+                0
+            )
+        }
+        constraints.clear(R.id.lookSelector, ConstraintSet.START)
+        constraints.clear(R.id.lookSelector, ConstraintSet.END)
+        constraints.connect(
+            R.id.lookSelector,
+            ConstraintSet.START,
+            cameraStart,
+            if (shouldUseFoldLayout) ConstraintSet.END else ConstraintSet.START,
+            0
+        )
+        constraints.connect(
+            R.id.lookSelector,
+            ConstraintSet.END,
+            R.id.lensSelector,
+            ConstraintSet.START,
+            0
+        )
+        if (usePhoneRail) {
+            val rail = R.id.phoneLandscapeDivider
+            val parent = ConstraintSet.PARENT_ID
+            val start = ConstraintSet.START
+            val end = ConstraintSet.END
+            val top = ConstraintSet.TOP
+            val bottom = ConstraintSet.BOTTOM
+            // Two 68dp side controls and a full-width shutter must fit before insets.
+            constraints.setGuidelineEnd(rail, dp(210f).roundToInt() + cameraSafe.right)
+            constraints.constrainHeight(R.id.toolRow, dp(48f).roundToInt())
+            listOf(R.id.viewfinderContainer, R.id.cameraPreviewOverlay, R.id.compositionOverlay, R.id.captureFlash).forEach {
+                constraints.clear(it, top)
+                constraints.clear(it, bottom)
+                constraints.connect(it, top, R.id.toolRow, bottom)
+                constraints.connect(it, bottom, parent, bottom)
+                constraints.connect(it, end, rail, start)
+            }
+            listOf(R.id.lensSelector, R.id.lookSelector, R.id.captureRow).forEach {
+                constraints.connect(it, start, rail, end)
+                constraints.connect(it, end, parent, end)
+                constraints.constrainWidth(it, ConstraintSet.MATCH_CONSTRAINT)
+            }
+            constraints.connect(R.id.focusLockBadge, end, rail, start)
+            constraints.connect(R.id.zoomGestureHUD, end, rail, start)
+            constraints.clear(R.id.zoomGestureHUD, bottom)
+            constraints.connect(R.id.zoomGestureHUD, bottom, parent, bottom, cameraSafe.bottom + dp(14f).roundToInt())
+        }
+        val top = ConstraintSet.TOP
+        val bottom = ConstraintSet.BOTTOM
+        val start = ConstraintSet.START
+        val end = ConstraintSet.END
+        val parent = ConstraintSet.PARENT_ID
+        constraints.setMargin(R.id.toolRow, top, cameraSafe.top)
+        constraints.setMargin(R.id.toolRow, start, cameraSafe.left)
+        constraints.setMargin(R.id.toolRow, end, cameraSafe.right)
+        constraints.constrainHeight(R.id.toolbarContrast, cameraSafe.top + dp(104f).roundToInt())
+        if (!usePhoneRail) {
+            constraints.connect(R.id.lensSelector, start, cameraStart, if (shouldUseFoldLayout) end else start)
+            constraints.connect(R.id.lensSelector, end, parent, end, cameraSafe.right)
+            constraints.constrainWidth(R.id.lensSelector, ConstraintSet.WRAP_CONTENT)
+            constraints.constrainHeight(R.id.lensSelector, dp(44f).roundToInt())
+            constraints.connect(R.id.lookSelector, end, parent, end, cameraSafe.right)
+            constraints.setMargin(R.id.lookSelector, start, cameraSafe.left)
+            constraints.setMargin(R.id.captureRow, start, cameraSafe.left + dp(28f).roundToInt())
+            constraints.setMargin(R.id.captureRow, end, cameraSafe.right + dp(28f).roundToInt())
+        } else {
+            listOf(R.id.lensSelector,R.id.lookSelector,R.id.captureRow).forEach { constraints.setMargin(it, end, cameraSafe.right) }
+        }
+        // The live view, zoom and mode rail are above the shutter, with the thumb dock
+        // on the bottom safe edge. Clear base constraints so no branch reverses this order.
+        val dockGap = dp(4f).roundToInt()
+        val wasFloating = floatingDirectorZoom
+        floatingDirectorZoom = usesFloatingDirectorZoom()
+        if (wasFloating != floatingDirectorZoom) {
+            listOf(binding.lensUltraWideButton, binding.lensWideButton, binding.lensCropButton).forEach { lens ->
+                lensPaint.remove(lens.id)
+                setLensSelected(lens, lens.isSelected)
+            }
+        }
+        constraints.clear(R.id.captureRow, bottom)
+        constraints.clear(R.id.lookSelector, bottom)
+        constraints.clear(R.id.lensSelector, bottom)
+        constraints.connect(R.id.captureRow, bottom, parent, bottom, max(cameraSafe.bottom, dp(7f).roundToInt()))
+        constraints.connect(R.id.lookSelector, bottom, R.id.captureRow, top, dockGap)
+        constraints.connect(R.id.lensSelector, bottom, R.id.lookSelector, top, dockGap)
+        if (compactRetroDock) {
+            constraints.clear(R.id.filterHandle,start)
+            constraints.connect(R.id.filterHandle,end,parent,end,cameraSafe.right+dp(8f).roundToInt())
+            constraints.connect(R.id.filterHandle,bottom,R.id.lensSelector,bottom)
+            constraints.constrainWidth(R.id.filterHandle,dp(48f).roundToInt())
+            constraints.constrainHeight(R.id.filterHandle,dp(44f).roundToInt())
+        }
+        constraints.clear(R.id.cameraDrawer, bottom)
+        constraints.connect(R.id.cameraDrawer, bottom, if (usePhoneRail) R.id.captureRow else R.id.lensSelector, top, dp(6f).roundToInt())
+        if (floatingDirectorZoom) {
+            val cameraPaneDp = if (shouldUseFoldLayout) layout.screenWidthDp / 2 else layout.screenWidthDp
+            val cueWidth = if (cameraPaneDp < 340) 56 else 72
+            constraints.connect(R.id.lensSelector, start, R.id.viewfinderContainer, start, cameraSafe.left)
+            constraints.connect(R.id.lensSelector, end, R.id.viewfinderContainer, end, cameraSafe.right)
+            constraints.connect(R.id.lensSelector, bottom, R.id.lookSelector, top, zoomLayoutPx(18))
+            constraints.constrainHeight(R.id.lensSelector, zoomLayoutPx(48))
+
+            constraints.clear(R.id.filterHandle, start)
+            constraints.connect(R.id.filterHandle, end, R.id.viewfinderContainer, end, cameraSafe.right + zoomLayoutPx(8))
+            constraints.connect(R.id.filterHandle, bottom, R.id.lensSelector, bottom)
+            constraints.constrainWidth(R.id.filterHandle, zoomLayoutPx(cueWidth))
+            constraints.constrainHeight(R.id.filterHandle, zoomLayoutPx(48))
+
+            constraints.connect(R.id.zoomGestureHUD, bottom, R.id.lensSelector, top, zoomLayoutPx(4))
+            constraints.connect(R.id.cameraDrawer, start, R.id.viewfinderContainer, start, cameraSafe.left + zoomLayoutPx(8))
+            constraints.connect(R.id.cameraDrawer, end, R.id.viewfinderContainer, end, cameraSafe.right + zoomLayoutPx(8))
+            constraints.connect(R.id.cameraDrawer, bottom, R.id.lookSelector, top, dockGap)
+        }
+        updateDirectorZoomChrome()
+        if (usePhoneRail) {
+            constraints.connect(R.id.cameraDrawer,start,R.id.viewfinderContainer,start,cameraSafe.left + dp(8f).roundToInt())
+            constraints.connect(R.id.cameraDrawer,end,R.id.viewfinderContainer,end,dp(8f).roundToInt())
+            constraints.connect(R.id.cameraDrawer,bottom,parent,bottom,max(cameraSafe.bottom,dp(8f).roundToInt()))
+        }
+        binding.previewView.scaleType = if (usePhoneRail && !retroChrome) androidx.camera.view.PreviewView.ScaleType.FIT_CENTER
+            else androidx.camera.view.PreviewView.ScaleType.FILL_CENTER
+        syncCompositionBounds()
+        // Do not unbind a working camera (or reset zoom) just because its preview surface changed size.
+        for (i in 0 until binding.root.childCount) {
+            val child = binding.root.getChildAt(i)
+            if (child.id != View.NO_ID) constraints.setVisibilityMode(child.id, ConstraintSet.VISIBILITY_MODE_IGNORE)
+        }
+        constraints.applyTo(binding.root)
+        updateRetroControls()
+        binding.foldPreviewPanel.visibility = if (shouldUseFoldLayout) View.VISIBLE else View.GONE
+        binding.toolCaptureDivider.visibility = View.GONE
+        binding.captureModeDivider.visibility = View.GONE
+        updateFoldPreviewPanel()
+    }
+
+    private fun configureBackNavigation() {
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    when {
+                        drawerOpen -> setDrawer(false)
+                        recording != null -> stopVideoRecording()
+                        binding.importEditorOverlay.visibility == View.VISIBLE -> cancelImportEditor()
+                        binding.resultOverlay.visibility == View.VISIBLE && showingImportedOriginal -> {
+                            showingImportedOriginal = false
+                            currentViewerItem()?.let(::refreshViewerPresentation)
+                        }
+                        binding.resultOverlay.visibility == View.VISIBLE -> closePhotoViewer()
+                        binding.rollTimelineOverlay.visibility == View.VISIBLE && timelineMedia == "player" -> showVideoRoll()
+                        binding.rollTimelineOverlay.visibility == View.VISIBLE && timelineMedia != null -> { setTimelineMedia(null); renderRollTimeline() }
+                        binding.rollTimelineOverlay.visibility == View.VISIBLE -> closeRollTimeline()
+                        settingsOpen -> settingsBack()
+                        else -> {
+                            isEnabled = false
+                            onBackPressedDispatcher.onBackPressed()
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    private fun setPhotoLook(
+        look: PhotoLook,
+        hapticCue: HapticCue? = null
+    ) {
+        hapticCue?.let(::playHaptic)
+        photoLook = look
+        getSharedPreferences(CAMERA_PREFERENCES, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_PHOTO_LOOK, look.name)
+            .apply()
+        applyStillPreviewLook()
+    }
+
+    private val lensPaint = mutableMapOf<Int, Boolean>()
+    private fun setLensSelected(view: TextView, selected: Boolean) {
+        if (lensPaint.put(view.id, selected) == selected) return
+        view.setTextColor(Color.WHITE)
+        view.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+        view.setShadowLayer(dp(2f), 0f, dp(1f), 0xa0000000.toInt())
+        view.setBackgroundResource(when {
+            !selected -> android.R.color.transparent
+            floatingDirectorZoom -> R.drawable.moon_director_zoom_selected
+            else -> R.drawable.moon103_zoom_ring
+        })
+        view.isSelected = selected
+    }
+
+
+
+    private fun applyPreviewLook(look: PhotoLook) {
+        val saturation = when (look) {
+            PhotoLook.BLACK_AND_WHITE -> 0f
+            PhotoLook.COLOR -> 1.08f
+            PhotoLook.PORTRAIT -> 1.02f
+        }
+        val matrix = ColorMatrix().apply { setSaturation(saturation) }
+        val contrast = when (look) {
+            PhotoLook.BLACK_AND_WHITE -> 1.12f
+            PhotoLook.COLOR -> 1.08f
+            PhotoLook.PORTRAIT -> 1.045f
+        }
+        val offset = 128f * (1f - contrast)
+        val redScale = when (look) {
+            PhotoLook.PORTRAIT -> 1f
+            else -> 1.015f
+        }
+        val blueScale = when (look) {
+            PhotoLook.PORTRAIT -> 1f
+            else -> 0.985f
+        }
+        val warmOffset = when (look) {
+            PhotoLook.PORTRAIT -> 0f
+            else -> 1.5f
+        }
+        matrix.postConcat(
+            ColorMatrix(
+                floatArrayOf(
+                    contrast * redScale, 0f, 0f, 0f, offset + warmOffset,
+                    0f, contrast, 0f, 0f, offset,
+                    0f, 0f, contrast * blueScale, 0f, offset - warmOffset,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+        val paint = Paint().apply {
+            colorFilter = ColorMatrixColorFilter(matrix)
+        }
+        binding.previewView.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
+        binding.previewView.setLayerPaint(paint)
+        binding.cameraPreviewOverlay.strength = when (look) {
+            PhotoLook.BLACK_AND_WHITE -> 0.78f
+            PhotoLook.COLOR -> 0.62f
+            PhotoLook.PORTRAIT -> 0.34f
+        }
+        binding.previewView.invalidate()
+    }
+
+    private fun updateQualityButton() {
+        val control = binding.qualityButton
+        control.contentDescription = if (ultraSelected) "200 MP 原片" else "原片模式：${captureProfile.label}" +
+            if (captureProfile.requestsHighResolution && standardResolutionOnly) "，当前回退标准分辨率" else ""
+        control.imageTintList = ColorStateList.valueOf(retroPaletteOrNull()?.ink ?: Color.WHITE)
+        control.setBackgroundResource(android.R.color.transparent)
+    }
+
+    private fun showOriginalCaptureOptions() {
+        if (!binding.shutterButton.isEnabled) return
+        if (ultraSelected) { show200Options(); return }
+        val options = OriginalCaptureProfile.entries
+        val notes = listOf(
+            "日常使用，弱光时尝试系统夜景",
+            "静态、光线足时优先尝试更高像素",
+            "优先系统夜景；不支持就用标准拍摄",
+            "动作、街拍；减少快门等待"
+        )
+        val fallback = when {
+            captureProfile.requestsHighResolution && standardResolutionOnly -> " · 当前标准分辨率"
+            captureProfile == OriginalCaptureProfile.LOW_LIGHT && activeExtensionMode != ExtensionMode.NIGHT &&
+                camera != null -> " · 系统夜景未启用"
+            else -> ""
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("原片拍摄$fallback")
+            .setSingleChoiceItems(options.mapIndexed { i, item -> "${item.label} · ${notes[i]}" }.toTypedArray(),
+                options.indexOf(captureProfile)) { picker, index ->
+                picker.dismiss()
+                val chosen = options[index]
+                val changed = captureProfile != chosen
+                if (!changed && !(chosen.requestsHighResolution && standardResolutionOnly)) return@setSingleChoiceItems
+                captureProfile = chosen
+                getSharedPreferences(CAMERA_PREFERENCES, Context.MODE_PRIVATE)
+                    .edit().putString(KEY_ORIGINAL_CAPTURE, chosen.name).apply()
+                standardResolutionOnly = false
+                suppressExtensionsForRecovery = false
+                previewRecoveryAttempts = 0
+                pendingNightExtension = null
+                binding.root.removeCallbacks(applyPendingNightExtension)
+                updateQualityButton()
+                refreshCameraSettingLabels()
+                if (isCameraViewVisible()) {
+                    holdLivePreview()
+                    resumeCameraSession(rebind = true)
+                }
+            }.setNegativeButton("关闭", null)
+        lastOriginalInfo?.let { image ->
+            dialog.setNeutralButton("最近原片") { _, _ ->
+                AlertDialog.Builder(this).setTitle("最近一张原片")
+                    .setMessage("${image.width} × ${image.height} 像素\n" +
+                        "JPEG · ${String.format(Locale.US, "%.2f", image.bytes / 1048576.0)} MB\n\n" +
+                        "这是手机保存的原片尺寸，不是 AI 输出尺寸。")
+                    .setPositiveButton("知道了", null).showMoonConfirmation(this, forceModern = settingsOpen)
+            }
+        }
+        dialog.showMoonConfirmation(this, forceModern = settingsOpen)
+    }
+
+    private fun disableHighResolutionForSession() {
+        if (standardResolutionOnly) return
+        standardResolutionOnly = true
+        activeHighResolutionRequest = false
+        updateQualityButton()
+        refreshCameraSettingLabels()
+        showMoonNotice("当前镜头的高分辨率模式不稳定，已回退标准分辨率", Toast.LENGTH_LONG)
+    }
+
+    private fun showGridOptions() {
+        val choices = CompositionGrid.entries
+        val builder = AlertDialog.Builder(this).setTitle("构图网格")
+            .setSingleChoiceItems(choices.map { it.label }.toTypedArray(), choices.indexOf(compositionGrid)) { dialog, i ->
+                setCameraGrid(choices[i])
+                dialog.dismiss()
+            }.setNegativeButton("关闭", null)
+        builder.showMoonConfirmation(this, forceModern = settingsOpen)
+    }
+
+    private fun setCameraGrid(grid: CompositionGrid) {
+        compositionGrid = grid
+        framePrefs.edit().putString("composition_grid", grid.name)
+            .putBoolean(KEY_GRID_ENABLED, overlayEnabled).apply()
+        binding.compositionOverlay.grid = grid
+        updateGridButton()
+        refreshCameraSettingLabels()
+    }
+
+    private fun updateGridButton() {
+        binding.gridButton.setBackgroundResource(android.R.color.transparent)
+        binding.gridButton.imageTintList = ColorStateList.valueOf(retroPaletteOrNull()?.ink ?: Color.WHITE)
+        binding.gridButton.contentDescription = "构图，网格：${compositionGrid.label}" + if (videoMode || retroChrome) "" else "，画幅：${stillFrame.label}"
+    }
+
+    private fun showCaptureFilmPicker() {
+        showCaptureFilmSelector(photoFilm(), filmExecutor) { choice ->
+            rememberCameraFilm(video = false, film = choice)
+            applyStillPreviewLook()
+            refreshCameraSettingLabels()
+            refreshGradeLabels()
+            updateBudgetIndicator()
+            val note = if (photoFilm() == null) "本地滤镜已关闭，使用原有冲洗模式"
+                else "普通拍摄保存原片和本地副本，不自动上传"
+            showMoonNotice(note, Toast.LENGTH_SHORT)
+        }
+    }
+
+    private fun enqueueLocalFilm(source: Uri, film: LocalFilmRecipe, strength: Int, dateImprint: String? = null) {
+        if (pendingFilmSaves.get() >= 3) {
+            showMoonNotice("滤镜队列已满，本张只保存原片，可到相册再处理", Toast.LENGTH_LONG)
+            return
+        }
+        pendingFilmSaves.incrementAndGet()
+        filmExecutor.execute {
+            val result = runCatching { LocalFilmRenderer.save(applicationContext, source, film, strength, dateImprint) }
+            pendingFilmSaves.decrementAndGet()
+            runOnUiThread {
+                if (!isDestroyed) {
+                    if (result.isSuccess) loadPhotoLibrary()
+                    else showMoonNotice("滤镜副本未保存，原片仍在", Toast.LENGTH_LONG)
+                }
+            }
+        }
+    }
+
+    private fun refreshUltraSettingsRow() {
+        val show = ultraSupport != null && !ultraFailedThisSession
+        settingsUi.ultra.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            settingsUi.ultra.value(if (ultraSelected) "已开启 · 仅原片" else "关闭")
+        }
+    }
+
+    private fun disable200(reason: String? = null) {
+        if (reason != null) ultraFailedThisSession = true
+        ultraSelected = false
+        activeUltraCameraX = false
+        updateQualityButton()
+        refreshCameraSettingLabels()
+        updateBudgetIndicator()
+        if (reason != null && !isDestroyed) showMoonNotice(reason, Toast.LENGTH_LONG)
+    }
+
+    private fun show200Options() {
+        if (maxPixelShot != null || !binding.shutterButton.isEnabled || ultraFailedThisSession) return
+        val support = ultraSupport ?: return
+        val note = "系统报告 ${support.jpeg.width} × ${support.jpeg.height}。仅用后置 1×，默认关闭；本次会话开启时只存原片，不自动冲洗。文件更大、拍摄可能更慢。"
+        val latest = lastOriginalInfo?.let { "\n\n最近原片：${it.width} × ${it.height}" }.orEmpty()
+        val dialog = AlertDialog.Builder(this).setTitle("2 亿像素 · 200 MP").setMessage(note + latest)
+            .setNeutralButton("查看检测") { _, _ ->
+                AlertDialog.Builder(this).setTitle("200 MP 能力检测")
+                    .setMessage("${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n\n" +
+                        (ultraInspection?.summary() ?: "未检测到可读的后置主摄能力，请先回到取景页。"))
+                    .setPositiveButton("关闭", null).show()
+            }.setNegativeButton("关闭", null)
+        if (ultraSelected) dialog.setPositiveButton("关闭 200 MP") { _, _ ->
+            disable200()
+            if (isCameraViewVisible()) bindCamera()
+        } else dialog.setPositiveButton("本次开启") { _, _ ->
+            ultraSelected = true
+            pendingRearLens = LensMode.WIDE
+            usingFrontCamera = false
+            forceStandardCamera = false
+            flashMode = ImageCapture.FLASH_MODE_OFF
+            updateFlashButton()
+            updateQualityButton()
+            refreshCameraSettingLabels()
+            updateBudgetIndicator()
+            if (isCameraViewVisible()) bindCamera()
+        }
+        dialog.show()
+    }
+
+    private fun showDeviceTuning() {
+        val options = DeviceTuning.entries
+        val rows = listOf("自动识别") + options.map { it.label }
+        val active = manualTuning?.let { options.indexOf(it) + 1 } ?: 0
+        AlertDialog.Builder(this).setTitle("设备适配")
+            .setSingleChoiceItems(rows.toTypedArray(), active) { dialog, index ->
+                dialog.dismiss()
+                val choice = options.getOrNull(index - 1)
+                if (choice == manualTuning) return@setSingleChoiceItems
+                val edit = getSharedPreferences(CAMERA_PREFERENCES, Context.MODE_PRIVATE).edit()
+                if (choice == null) edit.remove(KEY_DEVICE_TUNING) else edit.putString(KEY_DEVICE_TUNING, choice.name)
+                if (!edit.commit()) {
+                    showMoonNotice("未能保存设备适配", Toast.LENGTH_SHORT)
+                    return@setSingleChoiceItems
+                }
+                manualTuning = choice
+                deviceTuning = choice ?: detectedTuning
+                suspendDeviceSizes = false
+                standardResolutionOnly = false
+                suppressExtensionsForRecovery = false
+                previewRecoveryAttempts = 0
+                pendingRearLens = LensMode.WIDE
+                forceStandardCamera = false
+                cameraProvider?.let(::updateRearCameraCapabilities)
+                refreshCameraSettingLabels()
+            }
+            .setNeutralButton("查看说明") { _, _ ->
+                AlertDialog.Builder(this).setTitle("设备适配说明")
+                    .setMessage("系统型号：${Build.MODEL}\n当前：${deviceTuning.label}\n\n" +
+                        "三星档优先 2×；魅族 20 和 vivo X300 档优先识别系统可调用的 3×，摄像头及画质仍按系统实际能力。vivo X300 支持国行 V2509A 和国际版 V2515 的自动识别，不包含 X300 Pro。仅在系统开放 200 MP 时显示对应选项。")
+                    .setPositiveButton("知道了", null).showMoonConfirmation(this, forceModern = true)
+            }.setNegativeButton("关闭", null).showMoonConfirmation(this, forceModern = true)
+    }
+
+    private fun restoreCameraPreferences() {
+        val preferences = getSharedPreferences(CAMERA_PREFERENCES, Context.MODE_PRIVATE)
+        compositionGrid = CompositionGrid.fromSaved(preferences.getString("composition_grid", null),
+            preferences.getBoolean(KEY_GRID_ENABLED, false))
+        val savedDevice = preferences.getString(KEY_DEVICE_TUNING, null)
+        manualTuning = DeviceTuning.entries.firstOrNull { it.name == savedDevice }
+        deviceTuning = DeviceTuning.selected(savedDevice, detectedTuning)
+        captureProfile = OriginalCaptureProfile.fromSaved(preferences.getString(KEY_ORIGINAL_CAPTURE, null))
+        captureFilm = LocalFilmRecipe.entries.firstOrNull { it.name == preferences.getString("capture_local_film", null) }
+        videoFilm = LocalFilmRecipe.entries.firstOrNull { it.name == preferences.getString("moon20_video_film", null) }
+        photoLook = when (val savedLook = preferences.getString(KEY_PHOTO_LOOK, null)) {
+            "STUDIO" -> PhotoLook.PORTRAIT
+            "TATTOO", "FILM" -> PhotoLook.COLOR
+            else -> runCatching {
+                PhotoLook.valueOf(savedLook ?: PhotoLook.COLOR.name)
+            }.getOrDefault(PhotoLook.COLOR)
+        }
+        binding.compositionOverlay.grid = compositionGrid
+        captureTimerSec = framePrefs.getInt("moon_camera_countdown", 0).takeIf { it in listOf(0, 3, 10) } ?: 0
+        levelEnabled = framePrefs.getBoolean("moon_camera_level", false)
+        binding.shutterLevel.enabledLevel = true
+        updateCameraLevel()
+    }
+
+    private fun updateRotationSensorRegistration() {
+        sensorManager.unregisterListener(this)
+        if (!isAppResumed || !isCameraViewVisible()) return
+        rotationSensor?.takeIf { levelEnabled }?.let {
+            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+        }
+        lightSensor?.let {
+            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
+        }
+    }
+
+    private fun cycleFlash() {
+        if (ultraSelected || maxPixelShot != null) {
+            showMoonNotice("200 MP 模式不使用闪光灯", Toast.LENGTH_SHORT)
+            return
+        }
+        val activeCamera = camera
+        val hasFlash = activeCamera?.cameraInfo?.hasFlashUnit() == true
+        if (!hasFlash) {
+            playHaptic(HapticCue.REJECT)
+            showMoonNotice("当前镜头不支持闪光灯。", Toast.LENGTH_SHORT)
+            return
+        }
+        if (videoMode) {
+            val turnOn = activeCamera.cameraInfo.torchState.value != androidx.camera.core.TorchState.ON
+            val request = activeCamera.cameraControl.enableTorch(turnOn)
+            request.addListener({
+                if (camera !== activeCamera || !videoMode) return@addListener
+                if (runCatching { request.get() }.isSuccess) {
+                    updateFlashButton(torchOn = turnOn)
+                } else showMoonNotice("本镜头无法切换补光", Toast.LENGTH_SHORT)
+            }, ContextCompat.getMainExecutor(this))
+            return
+        }
+        flashMode = when (flashMode) {
+            ImageCapture.FLASH_MODE_OFF -> ImageCapture.FLASH_MODE_AUTO
+            ImageCapture.FLASH_MODE_AUTO -> ImageCapture.FLASH_MODE_ON
+            else -> ImageCapture.FLASH_MODE_OFF
+        }
+        playHaptic(
+            if (flashMode == ImageCapture.FLASH_MODE_OFF) {
+                HapticCue.TOGGLE_OFF
+            } else {
+                HapticCue.TOGGLE_ON
+            }
+        )
+        imageCapture?.flashMode = flashMode
+        updateFlashButton()
+        updateRetroControls()
+    }
+
+    private fun updateFlashButton(torchOn: Boolean? = null) {
+        if (videoMode) {
+            val active = torchOn ?: (camera?.cameraInfo?.torchState?.value == androidx.camera.core.TorchState.ON)
+            binding.flashButton.apply {
+                setImageResource(if (active) R.drawable.ph_lightning else R.drawable.ph_lightning_slash)
+                setBackgroundColor(Color.TRANSPARENT)
+                contentDescription = if (active) "补光已开启" else "补光已关闭"
+                imageTintList = ColorStateList.valueOf(retroPaletteOrNull()?.ink ?: Color.WHITE)
+                imageAlpha = 255
+            }
+            return
+        }
+        binding.flashButton.setImageResource(
+            when (flashMode) {
+                ImageCapture.FLASH_MODE_AUTO -> R.drawable.ph_lightning_a
+                ImageCapture.FLASH_MODE_ON -> R.drawable.ph_lightning
+                else -> R.drawable.ph_lightning_slash
+            }
+        )
+        binding.flashButton.setBackgroundResource(android.R.color.transparent)
+        binding.flashButton.imageTintList = ColorStateList.valueOf(retroPaletteOrNull()?.ink ?: Color.WHITE)
+        binding.flashButton.imageAlpha = 255
+        binding.flashButton.contentDescription = when (flashMode) {
+            ImageCapture.FLASH_MODE_AUTO -> "自动闪光"
+            ImageCapture.FLASH_MODE_ON -> "开启闪光"
+            else -> "关闭闪光"
+        }
+    }
+
+    private fun requestCameraIfNeeded() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startCamera()
+            requestNotificationPermissionIfNeeded()
+        } else {
+            if (framePrefs.getBoolean("camera_permission_returned", false) &&
+                !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) showCameraPermissionError()
+            else permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun startCamera() {
+        if (cameraProvider != null) {
+            resumeCameraSession()
+            return
+        }
+        if (cameraInitializationInProgress) return
+        cameraInitializationInProgress = true
+        firstCameraFrameStartedAt = SystemClock.elapsedRealtime()
+        val mainExecutor = ContextCompat.getMainExecutor(this)
+        val providerFuture = ProcessCameraProvider.getInstance(this)
+        providerFuture.addListener({
+            val provider = runCatching { providerFuture.get() }
+                .onFailure {
+                    cameraInitializationInProgress = false
+                    Log.e(CAMERA_LOG_TAG, "Camera provider initialization failed", it)
+                    if (isAppResumed) {
+                        showError("相机不可用", "无法启动相机，请确认相机权限，并关闭其他占用相机的应用。")
+                    }
+                }
+                .getOrNull() ?: return@addListener
+            if (isDestroyed || isFinishing) return@addListener
+            cameraProvider = provider
+            updateRearCameraCapabilities(provider)
+            cameraInitializationInProgress = false
+            updateRotationSensorRegistration()
+            resumeCameraSession()
+            binding.previewView.post {
+                if (isDestroyed || isFinishing) return@post
+                val extensionsFuture = runCatching { ExtensionsManager.getInstanceAsync(this, provider) }
+                    .getOrNull() ?: return@post
+                extensionsFuture.addListener({
+                    extensionsManager = runCatching { extensionsFuture.get() }
+                        .onFailure { Log.w(CAMERA_LOG_TAG, "OEM extensions unavailable", it) }
+                        .getOrNull()
+                    if (!isDestroyed && !isFinishing) logExtensionSupport()
+                }, mainExecutor)
+            }
+        }, mainExecutor)
+    }
+
+    private fun syncScreenOrientation() {
+        // Keep the whole Activity portrait; rotate the still controls in place separately.
+        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
+    private val cameraResumeBatch = MoonCameraResumeBatch()
+    private val applyPendingCameraResume = Runnable {
+        val rebind = cameraResumeBatch.take() ?: return@Runnable
+        if (!isAppResumed || !isCameraViewVisible() || shutterGate.busy || maxPixelShot != null) return@Runnable
+        if (cameraProvider == null) startCamera()
+        else if (rebind || camera == null || (if (videoMode) videoCapture == null else imageCapture == null)) bindCamera()
+    }
+
+    private fun resumeCameraSession(rebind: Boolean = false) {
+        syncScreenOrientation()
+        if (!isAppResumed || !isCameraViewVisible() || maxPixelShot != null) return
+        if (cameraInitializationInProgress) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        if (cameraResumeBatch.offer(rebind) && !binding.previewView.post(applyPendingCameraResume)) {
+            cameraResumeBatch.clear()
+        }
+    }
+
+    private fun stopCameraSession() {
+        binding.previewView.removeCallbacks(applyPendingCameraResume)
+        cameraResumeBatch.clear()
+        clearFocusFeedback()
+        clearPendingRecordingStart()
+        resetDirectorAnalysis()
+        binding.previewView.removeCallbacks(applyChangedStillViewport)
+        awaitingAspectFrame = null
+        boundStillViewport = null
+        stopVideoRecording()
+        cameraStreamReady = false
+        previewRecoveryEpoch++
+        cancelPreviewRecovery()
+        binding.previewView.animate().cancel()
+        binding.previewView.alpha = 0f
+        clearHeldPreview()
+        camera?.cameraInfo?.zoomState?.removeObservers(this)
+        camera?.cameraInfo?.cameraState?.removeObservers(this)
+        binding.previewView.previewStreamState.removeObservers(this)
+        previewUseCase?.setSurfaceProvider(null)
+        cameraProvider?.unbindAll()
+        videoEffect?.close()
+        videoEffect = null
+        videoCapture = null
+        previewUseCase = null
+        imageCapture = null
+        camera = null
+    }
+
+    private fun isCameraViewVisible(): Boolean =
+        binding.resultOverlay.visibility != View.VISIBLE &&
+            binding.rollTimelineOverlay.visibility != View.VISIBLE &&
+            binding.importEditorOverlay.visibility != View.VISIBLE &&
+            binding.settingsOverlay.visibility != View.VISIBLE
+
+    private fun schedulePreviewRecovery(delayMs: Long, reason: String) {
+        if (!isAppResumed || videoMode || !isCameraViewVisible() ||
+            previewRecoveryAttempts >= MAX_PREVIEW_RECOVERY_ATTEMPTS) return
+        val dueAt = SystemClock.elapsedRealtime() + delayMs
+        val current = pendingPreviewRetry
+        if (current != null && current.epoch == previewRecoveryEpoch && current.camera === camera &&
+            current.preview === previewUseCase && current.dueAt <= dueAt) return
+        Log.w(CAMERA_LOG_TAG, "Scheduling preview recovery: $reason")
+        pendingPreviewRetry = PreviewRetry(previewRecoveryEpoch, camera, previewUseCase, dueAt)
+        binding.root.removeCallbacks(recoverPreview)
+        binding.root.postDelayed(recoverPreview, delayMs)
+    }
+
+    private var previewHold: ImageView? = null
+    private var awaitingAspectFrame: PreviewFrameGate.Stamp? = null
+
+    private fun currentPreviewStamp(): PreviewFrameGate.Stamp? {
+        val view = binding.previewView
+        val texture = (0 until view.childCount).asSequence().map(view::getChildAt)
+            .filterIsInstance<android.view.TextureView>().firstOrNull()?.surfaceTexture ?: return null
+        val timestamp = texture.timestamp
+        return timestamp.takeIf { it > 0L }?.let { PreviewFrameGate.Stamp(texture, it) }
+    }
+
+    private val expirePreviewHold = Runnable { clearHeldPreview() }
+
+    private fun holdLivePreview(holdMs: Long = 1_000L, captureDisplayed: Boolean = false) {
+        if (!cameraStreamReady || previewHold != null || !isCameraViewVisible()) return
+        val preview = binding.previewView
+        val longEdge = max(preview.width, preview.height)
+        if (longEdge < 1) return
+        val bitmap = runCatching {
+            if (captureDisplayed) {
+                // PreviewView's public snapshot includes its rotation and crop, unlike a raw texture.
+                val displayed = preview.bitmap ?: return@runCatching null
+                val scale = minOf(1f, 720f / max(displayed.width, displayed.height))
+                if (scale == 1f) displayed else try {
+                    android.graphics.Bitmap.createScaledBitmap(displayed,
+                        max(1, (displayed.width * scale).toInt()),
+                        max(1, (displayed.height * scale).toInt()), true)
+                } finally {
+                    displayed.recycle()
+                }
+            } else {
+                val texture = (0 until preview.childCount).map(preview::getChildAt)
+                    .filterIsInstance<android.view.TextureView>().firstOrNull()
+                if (texture?.isAvailable != true) return@runCatching null
+                val scale = minOf(1f, 720f / longEdge)
+                texture.getBitmap(max(1, (texture.width * scale).toInt()), max(1, (texture.height * scale).toInt()))
+            }
+        }.getOrNull() ?: return
+        val hold = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setImageBitmap(bitmap)
+        }
+        previewHold = hold
+        val source = preview.layoutParams as FrameLayout.LayoutParams
+        binding.viewfinderContainer.addView(hold, FrameLayout.LayoutParams(source))
+        binding.root.postDelayed(expirePreviewHold, holdMs)
+    }
+
+    private fun clearHeldPreview(current: Camera? = null) {
+        val hold = previewHold ?: return
+        if (current != null) {
+            binding.root.postDelayed({
+                if (camera === current && cameraStreamReady && previewHold === hold) clearHeldPreview()
+            }, 64L)
+            return
+        }
+        binding.root.removeCallbacks(expirePreviewHold)
+        binding.viewfinderContainer.removeView(hold)
+        hold.setImageDrawable(null)
+        previewHold = null
+    }
+
+    private fun bindCamera() {
+        if (!isAppResumed || !isCameraViewVisible() || maxPixelShot != null || shutterGate.busy || recording != null) return
+        val provider = cameraProvider ?: return
+        clearFocusFeedback()
+        holdLivePreview()
+        updateStillFraming()
+        applyStillPreviewLook()
+        previewRecoveryEpoch++
+        cancelPreviewRecovery()
+        resetDirectorAnalysis()
+        if (videoMode) { bindVideoCamera(provider); return }
+        videoCapture = null
+        val oldEffect = videoEffect
+        videoEffect = null
+        binding.previewView.animate().cancel()
+        binding.previewView.alpha = 0f
+        // Include any last queued old-aspect buffer before detaching its use case.
+        awaitingAspectFrame?.let { previous -> awaitingAspectFrame = currentPreviewStamp() ?: previous }
+        camera?.cameraInfo?.zoomState?.removeObservers(this)
+        camera?.cameraInfo?.cameraState?.removeObservers(this)
+        binding.previewView.previewStreamState.removeObservers(this)
+        previewUseCase?.setSurfaceProvider(null)
+        cameraStreamReady = false
+        activeUltraCameraX = ultraSelected && ultraSupport?.maxPixelMode == false
+        activeHighResolutionRequest = !ultraSelected && captureProfile.requestsHighResolution && !standardResolutionOnly
+        activeDeviceSizes = !suspendDeviceSizes && deviceTuning != DeviceTuning.GENERIC
+        val config = OriginalCameraConfig(captureProfile, activeHighResolutionRequest,
+            if (activeDeviceSizes) deviceTuning else DeviceTuning.GENERIC, activeUltraCameraX)
+        val preview = config.preview(binding.previewView.display?.rotation ?: Surface.ROTATION_0).also {
+            it.surfaceProvider = binding.previewView.surfaceProvider
+        }
+        previewUseCase = preview
+        imageCapture = null
+
+        val accessory = if (usingFrontCamera) null else accessoryFor(pendingRearLens)
+        activeAccessory = accessory
+        val baseSelector = if (usingFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA
+            else accessory?.selector ?: CameraSelector.DEFAULT_BACK_CAMERA
+        val (preferredSelector, preferredMode) = resolveOemCameraSelector(baseSelector)
+        var newCapture = config.capture(cameraTargetRotation, flashMode, withExtension = preferredMode != ExtensionMode.NONE)
+
+        val requestedStillViewport = currentStillViewport()
+        fun bindStill(selector: CameraSelector, allowDirector: Boolean): Camera {
+            val frame = requestedStillViewport
+            fun bind(analysis: androidx.camera.core.ImageAnalysis?): Camera {
+                if (frame == null) return if (analysis == null) provider.bindToLifecycle(this, selector, preview, newCapture)
+                    else provider.bindToLifecycle(this, selector, preview, newCapture, analysis)
+                val viewport = androidx.camera.core.ViewPort.Builder(
+                    android.util.Rational(frame.width, frame.height), frame.rotation
+                ).setScaleType(androidx.camera.core.ViewPort.FILL_CENTER).build()
+                val group = androidx.camera.core.UseCaseGroup.Builder().setViewPort(viewport)
+                    .addUseCase(preview).addUseCase(newCapture)
+                if (analysis != null) group.addUseCase(analysis)
+                return provider.bindToLifecycle(this, selector, group.build())
+            }
+            if (!allowDirector || !directorInPhoto() || ultraSelected || activeHighResolutionRequest) return bind(null)
+            val ticket = directorEpoch
+            val analyzer = androidx.camera.core.ImageAnalysis.Builder()
+                .setBackpressureStrategy(androidx.camera.core.ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setResolutionSelector(androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
+                    .setResolutionStrategy(androidx.camera.core.resolutionselector.ResolutionStrategy(
+                        android.util.Size(640,480),
+                        androidx.camera.core.resolutionselector.ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER
+                    )).build())
+                .build()
+            val livePose = if (DirectorPoseFactory.available) {
+                MoonDirectorLivePose(directorExecutor, { DirectorPoseFactory.create(applicationContext) }) { request, frame ->
+                    binding.root.post { if (ticket == directorEpoch) acceptDirectorPose(request, frame) }
+                }
+            } else null
+            analyzer.setAnalyzer(directorExecutor, MoonDirectorAnalysis(
+                analyzePose = { livePose?.onFrame(it) },
+                observeSample = { signal, sampled -> directorExposure = DirectorExposure(ticket, signal, sampled) }
+            ) { signal ->
+                binding.root.post {
+                    if (ticket == directorEpoch && directorInPhoto() && isAppResumed && isCameraViewVisible()) {
+                        directorSignal = signal
+                        syncDirectorOverlay()
+                    }
+                }
+            })
+            return try {
+                bind(analyzer).also {
+                    directorStream = analyzer
+                    directorLivePose = livePose
+                }
+            } catch (cannotShare: IllegalArgumentException) {
+                analyzer.clearAnalyzer()
+                provider.unbind(preview, newCapture, analyzer)
+                Log.i(CAMERA_LOG_TAG, "Director analysis unavailable for this stream combination; static guides remain")
+                bind(null)
+            }
+        }
+        try {
+            provider.unbindAll()
+            oldEffect?.close()
+            val boundCamera = try {
+                bindStill(preferredSelector, preferredMode == ExtensionMode.NONE).also {
+                    activeExtensionMode = preferredMode
+                }
+            } catch (extensionError: Exception) {
+                if (preferredMode == ExtensionMode.NONE) throw extensionError
+                Log.w(
+                    CAMERA_LOG_TAG,
+                    "OEM ${extensionModeName(preferredMode)} bind failed; using standard pipeline",
+                    extensionError
+                )
+                provider.unbindAll()
+                newCapture = config.capture(cameraTargetRotation, flashMode, withExtension = false)
+                bindStill(baseSelector, true).also { activeExtensionMode = ExtensionMode.NONE }
+            }
+            boundStillViewport = requestedStillViewport
+            imageCapture = newCapture
+            camera = boundCamera
+            boundCamera.let { boundCamera ->
+                Log.i(
+                    CAMERA_LOG_TAG,
+                    "Bound ${if (usingFrontCamera) "front" else "rear"} camera with " +
+                        extensionModeName(activeExtensionMode)
+                )
+                configureExposure(boundCamera)
+                boundCamera.cameraInfo.cameraState.observe(this) { state ->
+                    state.error?.takeIf { camera === boundCamera && previewUseCase === preview }?.let { error ->
+                        schedulePreviewRecovery(
+                            CAMERA_ERROR_RECOVERY_DELAY_MS,
+                            "CameraX error ${error.code}"
+                        )
+                    }
+                }
+                boundCamera.cameraInfo.zoomState.observe(this) { state ->
+                    minZoomRatio = state.minZoomRatio
+                    maxZoomRatio = state.maxZoomRatio
+                    if (usingFrontCamera) {
+                        updateFrontCameraSelection()
+                    } else {
+                        updateLensSelection(state.zoomRatio)
+                    }
+                }
+                if (usingFrontCamera) {
+                    updateFrontCameraSelection()
+                } else {
+                    boundCamera.cameraInfo.zoomState.value?.let { state ->
+                        minZoomRatio = state.minZoomRatio
+                        maxZoomRatio = state.maxZoomRatio
+                    }
+                    applyRearLens(boundCamera, pendingRearLens)
+                }
+            }
+            val previewGateStarted = SystemClock.elapsedRealtime()
+            val verifyStillFrame = object : Runnable {
+                override fun run() {
+                    val view = binding.previewView
+                    if (camera !== boundCamera || previewUseCase !== preview || !isCameraViewVisible() ||
+                        view.previewStreamState.value != androidx.camera.view.PreviewView.StreamState.STREAMING) return
+                    if (boundCamera.cameraInfo.cameraState.value?.error != null) {
+                        schedulePreviewRecovery(CAMERA_ERROR_RECOVERY_DELAY_MS, "active CameraX error during stream notification")
+                        return
+                    }
+                    if (!PreviewFrameGate.isFresh(awaitingAspectFrame, currentPreviewStamp())) {
+                        // Allow CameraX and TextureView to replace the previous session image.
+                        if (SystemClock.elapsedRealtime() - previewGateStarted < PREVIEW_RECOVERY_DELAY_MS)
+                            view.postDelayed(this, 32L)
+                        return
+                    }
+                    if (awaitingAspectFrame != null) {
+                        awaitingAspectFrame = null
+                        Log.i(CAMERA_LOG_TAG, "Still aspect frame accepted: ${stillFrame.label}")
+                    }
+                    cameraStreamReady = true
+                    val covered = previewHold != null
+                    if (covered) {
+                        // The first new aspect-correct buffer goes behind the snapshot. Avoid
+                        // revealing a partly transparent preview when the hold is removed.
+                        binding.previewView.animate().cancel()
+                        binding.previewView.alpha = 1f
+                    }
+                    clearHeldPreview(boundCamera)
+                    firstCameraFrameStartedAt?.let {
+                        Log.i(CAMERA_LOG_TAG, "Camera provider request to first frame: ${SystemClock.elapsedRealtime() - it} ms")
+                        firstCameraFrameStartedAt = null
+                    }
+                    syncCompositionBounds()
+                    updateRetroControls()
+                    cancelPreviewRecovery()
+                    previewRecoveryAttempts = 0
+                    if (!covered) binding.previewView.animate()
+                        .alpha(1f)
+                        .setDuration(if (motionEnabled()) 140L else 0L)
+                        .start()
+                }
+            }
+            binding.previewView.previewStreamState.observe(this) { state ->
+                if (camera !== boundCamera || previewUseCase !== preview) return@observe
+                binding.previewView.removeCallbacks(verifyStillFrame)
+                when (state) {
+                    androidx.camera.view.PreviewView.StreamState.STREAMING -> verifyStillFrame.run()
+                    androidx.camera.view.PreviewView.StreamState.IDLE -> {
+                        cameraStreamReady = false
+                        schedulePreviewRecovery(PREVIEW_RECOVERY_DELAY_MS, "stream remained idle")
+                    }
+                }
+            }
+            schedulePreviewRecovery(PREVIEW_RECOVERY_DELAY_MS, "waiting for first frame")
+        } catch (error: Exception) {
+            if (activeUltraCameraX) {
+                disable200("当前系统不能同时开启 200 MP 和预览，已回到常规拍摄")
+                bindCamera()
+                return
+            }
+            if (activeHighResolutionRequest) {
+                disableHighResolutionForSession()
+                bindCamera()
+                return
+            }
+            if (activeDeviceSizes) {
+                suspendDeviceSizes = true
+                bindCamera()
+                return
+            }
+            if (accessory != null) {
+                if (pendingRearLens == LensMode.ULTRA_WIDE) rearAuxUltra = null else rearAuxDetail = null
+                rearUltraWideAvailable = rearAuxUltra != null || RearZoom.isUltra(standardRearMinZoomRatio)
+                rearDetailZoomAvailable = deviceTuning.hasShortcut(rearAuxDetail != null, standardRearMaxZoomRatio)
+                syncZoomShortcuts()
+                if ((pendingRearLens == LensMode.ULTRA_WIDE && !rearUltraWideAvailable) ||
+                    (pendingRearLens == LensMode.DETAIL_ZOOM && !rearDetailZoomAvailable)) {
+                    pendingRearLens = LensMode.WIDE
+                    forceStandardCamera = false
+                    showMoonNotice("该镜头无法打开，已返回广角", Toast.LENGTH_SHORT)
+                }
+                bindCamera()
+                return
+            }
+            schedulePreviewRecovery(CAMERA_ERROR_RECOVERY_DELAY_MS, error.message ?: "bind failure")
+            if (previewRecoveryAttempts >= MAX_PREVIEW_RECOVERY_ATTEMPTS) {
+                showError("相机不可用", "无法打开该镜头，请重试或切换镜头。")
+            }
+        }
+    }
+
+    private fun resolveOemCameraSelector(
+        baseSelector: CameraSelector
+    ): Pair<CameraSelector, Int> {
+        if (ultraSelected || forceStandardCamera || suppressExtensionsForRecovery || !captureProfile.usesDeviceExtensions) {
+            return baseSelector to ExtensionMode.NONE
+        }
+        val manager = extensionsManager ?: return baseSelector to ExtensionMode.NONE
+        val preferredModes = buildList {
+            if (captureProfile.wantsNight(nightExtensionRequested)) add(ExtensionMode.NIGHT)
+            add(ExtensionMode.AUTO)
+            add(ExtensionMode.HDR)
+        }
+        preferredModes.forEach { mode ->
+            if (runCatching { manager.isExtensionAvailable(baseSelector, mode) }.getOrDefault(false)) {
+                return manager.getExtensionEnabledCameraSelector(baseSelector, mode) to mode
+            }
+        }
+        return baseSelector to ExtensionMode.NONE
+    }
+
+    private fun updateRearCameraCapabilities(provider: ProcessCameraProvider) {
+        val rearCameraInfo = runCatching {
+            CameraSelector.DEFAULT_BACK_CAMERA
+                .filter(provider.availableCameraInfos)
+                .firstOrNull()
+        }.getOrNull()
+        val zoomState = rearCameraInfo?.zoomState?.value
+        ultraInspection = rearCameraInfo?.let { info ->
+            runCatching { Camera2CameraInfo.from(info).cameraId }.getOrNull()?.let { UltraCaptureSupport.inspect(this, it) }
+        }
+        ultraSupport = ultraInspection?.support
+        if (ultraSelected && ultraSupport == null) disable200()
+        refreshUltraSettingsRow()
+
+        standardRearMinZoomRatio = zoomState?.minZoomRatio ?: 1f
+        standardRearMaxZoomRatio = zoomState?.maxZoomRatio ?: 1f
+        fun focalToSensorWidth(info: androidx.camera.core.CameraInfo): Float? = runCatching {
+            val camera2 = Camera2CameraInfo.from(info)
+            val focal = camera2.getCameraCharacteristic(android.hardware.camera2.CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
+                ?.filter { it.isFinite() && it > 0f }?.minOrNull() ?: return@runCatching null
+            val width = camera2.getCameraCharacteristic(android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)?.width
+                ?.takeIf { it.isFinite() && it > 0f } ?: return@runCatching null
+            focal / width
+        }.getOrNull()
+        val baseline = rearCameraInfo?.let(::focalToSensorWidth)
+        val candidates = provider.availableCameraInfos.mapNotNull { info ->
+            runCatching {
+                if (info === rearCameraInfo || info.lensFacing != CameraSelector.LENS_FACING_BACK) null
+                else {
+                    val native = info.intrinsicZoomRatio
+                    val optical = baseline?.let { primary -> focalToSensorWidth(info)?.div(primary) }
+                    val ratio = if (!native.isFinite() || native <= 0f || abs(native - 1f) < .001f) optical ?: native else native
+                    AccessoryLens(info.cameraSelector, ratio)
+                }
+            }.getOrNull()
+        }
+        rearAuxUltra = if (RearZoom.isUltra(standardRearMinZoomRatio)) null
+            else candidates.filter { RearZoom.isUltra(it.intrinsic) }.minByOrNull { it.intrinsic }
+        rearAuxDetail = candidates.filter { deviceTuning.isNearbyLens(it.intrinsic) }
+            .minByOrNull { abs(deviceTuning.zoomShortcut - it.intrinsic) }
+        rearUltraWideAvailable = rearAuxUltra != null || RearZoom.isUltra(standardRearMinZoomRatio)
+        rearDetailZoomAvailable = deviceTuning.hasShortcut(rearAuxDetail != null, standardRearMaxZoomRatio)
+        syncZoomShortcuts()
+        if (!rearUltraWideAvailable && pendingRearLens == LensMode.ULTRA_WIDE ||
+            !rearDetailZoomAvailable && pendingRearLens == LensMode.DETAIL_ZOOM) pendingRearLens = LensMode.WIDE
+    }
+
+    private fun syncZoomShortcuts() {
+        ultraShortcut = rearAuxUltra?.intrinsic ?: standardRearMinZoomRatio
+        binding.lensUltraWideButton.text = String.format(Locale.US, "%.1f×", ultraShortcut)
+        binding.lensUltraWideButton.contentDescription = "超广角 ${binding.lensUltraWideButton.text}"
+        val canShowUltra = rearUltraWideAvailable && !(videoMode && videoAuxUltraFailed && rearAuxUltra != null)
+        binding.lensUltraWideButton.visibility = if (canShowUltra) View.VISIBLE else View.GONE
+        binding.lensUltraDivider.visibility = binding.lensUltraWideButton.visibility
+        binding.lensCropButton.visibility = if (rearDetailZoomAvailable) View.VISIBLE else View.GONE
+        binding.lensThreeDivider.visibility = binding.lensCropButton.visibility
+        binding.lensWideButton.contentDescription = "广角 1 倍"
+        binding.lensCropButton.text = deviceTuning.shortcutLabel()
+        binding.lensCropButton.contentDescription = if (rearAuxDetail != null) "${deviceTuning.shortcutLabel()}，优先使用可用镜头"
+            else "${deviceTuning.shortcutLabel()} 系统变焦"
+    }
+
+    private fun logExtensionSupport() {
+        val manager = extensionsManager ?: return
+        listOf(
+            "rear" to CameraSelector.DEFAULT_BACK_CAMERA,
+            "front" to CameraSelector.DEFAULT_FRONT_CAMERA
+        ).forEach { (label, selector) ->
+            val supported = listOf(
+                ExtensionMode.AUTO,
+                ExtensionMode.HDR,
+                ExtensionMode.NIGHT,
+                ExtensionMode.BOKEH,
+                ExtensionMode.FACE_RETOUCH
+            ).filter { mode ->
+                runCatching { manager.isExtensionAvailable(selector, mode) }.getOrDefault(false)
+            }.joinToString { extensionModeName(it) }
+            Log.i(CAMERA_LOG_TAG, "OEM extensions $label: ${supported.ifBlank { "none" }}")
+        }
+    }
+
+    private fun extensionModeName(mode: Int): String = when (mode) {
+        ExtensionMode.AUTO -> "AUTO"
+        ExtensionMode.HDR -> "HDR"
+        ExtensionMode.NIGHT -> "NIGHT"
+        ExtensionMode.BOKEH -> "BOKEH"
+        ExtensionMode.FACE_RETOUCH -> "FACE_RETOUCH"
+        else -> "STANDARD"
+    }
+
+    private fun configureExposure(boundCamera: Camera) {
+        val state = boundCamera.cameraInfo.exposureState
+        exposureMin = state.exposureCompensationRange.lower
+        exposureMax = state.exposureCompensationRange.upper
+        exposureIndex = state.exposureCompensationIndex.coerceIn(exposureMin, exposureMax)
+        exposureStep = state.exposureCompensationStep.toFloat()
+        exposureAvailable = exposureMax > exposureMin && exposureStep > 0f
+        updateExposureLabel()
+    }
+
+    private fun applyExposureIndex(index: Int) {
+        exposureIndex = index.coerceIn(exposureMin, exposureMax)
+        camera?.cameraControl?.setExposureCompensationIndex(exposureIndex)
+        updateExposureLabel()
+    }
+
+    private fun updateExposureLabel() {
+        val ev = exposureIndex * exposureStep
+        val value = if (abs(ev) < 0.05f) "0.0" else String.format(Locale.US, "%+.1f", ev)
+        binding.exposureGestureIndicator.text = "EV  $value"
+    }
+
+    private fun showExposureIndicator() {
+        binding.exposureGestureIndicator.apply {
+            animate().cancel()
+            visibility = View.VISIBLE
+            alpha = 1f
+        }
+    }
+
+    private fun hideExposureIndicator() {
+        if (binding.exposureGestureIndicator.visibility != View.VISIBLE) return
+        binding.exposureGestureIndicator.animate()
+            .alpha(0f)
+            .setStartDelay(450)
+            .setDuration(180)
+            .withEndAction { binding.exposureGestureIndicator.visibility = View.GONE }
+            .start()
+    }
+
+    private fun dp(value: Float): Float = value * resources.displayMetrics.density
+
+    private fun playHaptic(cue: HapticCue, target: View = binding.root) {
+        val feedback = when (cue) {
+            HapticCue.TAP -> HapticFeedbackConstants.VIRTUAL_KEY
+            HapticCue.SELECT -> HapticFeedbackConstants.CONTEXT_CLICK
+            HapticCue.TICK -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
+            } else {
+                HapticFeedbackConstants.CLOCK_TICK
+            }
+            HapticCue.TOGGLE_ON -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                HapticFeedbackConstants.TOGGLE_ON
+            } else {
+                HapticFeedbackConstants.CONTEXT_CLICK
+            }
+            HapticCue.TOGGLE_OFF -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                HapticFeedbackConstants.TOGGLE_OFF
+            } else {
+                HapticFeedbackConstants.CLOCK_TICK
+            }
+            HapticCue.CONFIRM -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.VIRTUAL_KEY
+            }
+            HapticCue.REJECT -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.REJECT
+            } else {
+                HapticFeedbackConstants.LONG_PRESS
+            }
+            HapticCue.FOCUS -> HapticFeedbackConstants.CLOCK_TICK
+            HapticCue.LOCK -> HapticFeedbackConstants.LONG_PRESS
+            HapticCue.GESTURE_START -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.GESTURE_START
+            } else {
+                HapticFeedbackConstants.CLOCK_TICK
+            }
+            HapticCue.GESTURE_END -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.GESTURE_END
+            } else {
+                HapticFeedbackConstants.CLOCK_TICK
+            }
+            HapticCue.SHUTTER -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.VIRTUAL_KEY
+            }
+        }
+        target.performHapticFeedback(feedback)
+        if (cue == HapticCue.SHUTTER) {
+            target.postDelayed(
+                { target.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) },
+                42L
+            )
+        }
+    }
+
+    private fun selectLens(mode: LensMode) {
+        if (recording != null) return
+        if (maxPixelShot != null || !binding.shutterButton.isEnabled) return
+        if (ultraSelected && mode != LensMode.WIDE) {
+            showMoonNotice("200 MP 仅使用 1× 主摄，关闭后可切换镜头", Toast.LENGTH_SHORT)
+            return
+        }
+        if (mode == LensMode.ULTRA_WIDE && (!rearUltraWideAvailable || videoMode && videoAuxUltraFailed && rearAuxUltra != null)) return
+        if (mode == LensMode.DETAIL_ZOOM && !rearDetailZoomAvailable) return
+        playHaptic(HapticCue.SELECT)
+        pendingRearLens = mode
+        // A vendor extension can restrict a real logical ultra-wide advertised by its stock Android route.
+        val wasLogicalFallback = logicalUltraUsesStandard
+        logicalUltraUsesStandard = !videoMode && mode == LensMode.ULTRA_WIDE &&
+            (wasLogicalFallback || RearZoom.needsNativeUltraWhenExtensionLimits(
+                standardRearMinZoomRatio, minZoomRatio, activeExtensionMode != ExtensionMode.NONE
+            ))
+        val requiresStandardPipeline = when {
+            accessoryFor(mode) != null -> true
+            logicalUltraUsesStandard -> true
+            activeAccessory != null || wasLogicalFallback -> false
+            else -> forceStandardCamera
+        }
+        if (usingFrontCamera || forceStandardCamera != requiresStandardPipeline || activeAccessory != accessoryFor(mode)) {
+            usingFrontCamera = false
+            forceStandardCamera = requiresStandardPipeline
+            flashMode = ImageCapture.FLASH_MODE_OFF
+            updateFlashButton()
+            bindCamera()
+            return
+        }
+        applyRearLens(camera ?: return, mode)
+    }
+
+    private fun applyRearLens(activeCamera: Camera, mode: LensMode) {
+        val intrinsic = activeAccessory?.intrinsic ?: 1f
+        val zoom = when (mode) {
+            LensMode.ULTRA_WIDE -> if (rearUltraWideAvailable)
+                RearZoom.cameraRatio(ultraShortcut, intrinsic, minZoomRatio, maxZoomRatio) else null
+            LensMode.WIDE -> RearZoom.WIDE.coerceIn(minZoomRatio, maxZoomRatio)
+            LensMode.DETAIL_ZOOM -> if (rearDetailZoomAvailable)
+                RearZoom.cameraRatio(deviceTuning.zoomShortcut, intrinsic, minZoomRatio, maxZoomRatio)
+                    ?: activeAccessory?.let {
+                        val minimum = minZoomRatio * it.intrinsic
+                        if (deviceTuning.isNearbyLens(minimum)) minZoomRatio else null
+                    } else null
+            LensMode.CUSTOM -> return
+        } ?: return
+        lensMode = mode
+        activeCamera.cameraControl.setZoomRatio(zoom)
+    }
+
+    private fun toggleCameraFacing() {
+        if (recording != null) return
+        if (maxPixelShot != null || !binding.shutterButton.isEnabled) return
+        if (ultraSelected) {
+            showMoonNotice("200 MP 仅使用后置 1×，关闭后可切换前摄", Toast.LENGTH_SHORT)
+            return
+        }
+        playHaptic(HapticCue.SELECT)
+        usingFrontCamera = !usingFrontCamera
+        forceStandardCamera = false
+        pendingRearLens = LensMode.WIDE
+        lensMode = if (usingFrontCamera) LensMode.CUSTOM else LensMode.WIDE
+        flashMode = ImageCapture.FLASH_MODE_OFF
+        updateFlashButton()
+        if (usingFrontCamera) updateFrontCameraSelection()
+        else updateLensSelection(1f)
+        bindCamera()
+    }
+
+    private fun updateFrontCameraSelection() {
+        setLensSelected(binding.lensUltraWideButton, false)
+        setLensSelected(binding.lensWideButton, false)
+        setLensSelected(binding.lensCropButton, false)
+        binding.frontCameraButton.setBackgroundColor(Color.TRANSPARENT)
+        binding.frontCameraButton.imageTintList = ColorStateList.valueOf(getColor(R.color.chrome_fg))
+        binding.frontCameraButton.alpha = 1f
+        binding.frontCameraButton.contentDescription = "切换后置相机"
+    }
+
+    private fun updateLensSelection(zoom: Float) {
+        val effective = zoom * (activeAccessory?.intrinsic ?: 1f)
+        val mode = when {
+            rearUltraWideAvailable && abs(effective - ultraShortcut) < 0.08f -> LensMode.ULTRA_WIDE
+            abs(effective - RearZoom.WIDE) < 0.08f -> LensMode.WIDE
+            abs(effective - deviceTuning.zoomShortcut) < 0.12f ||
+                activeAccessory == rearAuxDetail && activeAccessory != null && deviceTuning.isNearbyLens(effective) -> LensMode.DETAIL_ZOOM
+            else -> LensMode.CUSTOM
+        }
+        lensMode = mode
+        setLensSelected(binding.lensUltraWideButton, mode == LensMode.ULTRA_WIDE)
+        setLensSelected(binding.lensWideButton, mode == LensMode.WIDE)
+        setLensSelected(binding.lensCropButton, mode == LensMode.DETAIL_ZOOM)
+        binding.frontCameraButton.setBackgroundColor(Color.TRANSPARENT)
+        binding.frontCameraButton.imageTintList = ColorStateList.valueOf(getColor(R.color.chrome_fg))
+        binding.frontCameraButton.alpha = 0.72f
+        binding.frontCameraButton.contentDescription = "切换前置相机"
+        binding.lensUltraWideButton.isEnabled = rearUltraWideAvailable
+        binding.lensUltraWideButton.alpha = if (rearUltraWideAvailable) 1f else 0f
+        binding.lensCropButton.isEnabled = rearDetailZoomAvailable
+        binding.lensCropButton.alpha = if (rearDetailZoomAvailable) 1f else 0f
+    }
+
+    @ExperimentalCamera2Interop
+    private fun focusAt(x: Float, y: Float, locked: Boolean) {
+        val activeCamera = camera ?: return
+        playHaptic(if (locked) HapticCue.LOCK else HapticCue.FOCUS)
+        if (!locked) setAeLock(false)
+        val pointFactory = binding.previewView.meteringPointFactory
+        val focusPoint = pointFactory.createPoint(x, y, FOCUS_METERING_SIZE)
+        val exposurePoint = pointFactory.createPoint(x, y, EXPOSURE_METERING_SIZE)
+        val builder = FocusMeteringAction.Builder(focusPoint, FocusMeteringAction.FLAG_AF)
+            .addPoint(exposurePoint, FocusMeteringAction.FLAG_AE)
+        if (locked) builder.disableAutoCancel() else builder.setAutoCancelDuration(3, TimeUnit.SECONDS)
+        val focusAttempt = ++focusEpoch
+        val focusFuture = activeCamera.cameraControl.startFocusAndMetering(builder.build())
+        focusLocked = locked
+        binding.focusLockBadge.visibility = View.GONE
+        showFocusRing(x, y, locked)
+        if (locked) {
+            focusFuture.addListener({
+                if (camera !== activeCamera || !focusLocked || focusAttempt != focusEpoch) return@addListener
+                val success = runCatching { focusFuture.get().isFocusSuccessful }.getOrDefault(false)
+                if (success) {
+                    binding.focusLockBadge.setText(R.string.camera_focus_locked)
+                    binding.focusLockBadge.visibility = View.VISIBLE
+                    val exposureLock = setAeLock(true)
+                    exposureLock?.addListener({
+                        if (camera === activeCamera && focusLocked && focusAttempt == focusEpoch &&
+                            runCatching { exposureLock.get() }.isSuccess) {
+                            binding.focusLockBadge.setText(R.string.camera_focus_ae_locked)
+                        }
+                    }, ContextCompat.getMainExecutor(this))
+                } else {
+                    focusLocked = false
+                    showFocusRing(x, y, false)
+                }
+            }, ContextCompat.getMainExecutor(this))
+        }
+    }
+
+    @ExperimentalCamera2Interop
+    private fun setAeLock(locked: Boolean): com.google.common.util.concurrent.ListenableFuture<Void?>? {
+        val active = camera ?: return null
+        if (locked && runCatching {
+                Camera2CameraInfo.from(active.cameraInfo)
+                    .getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE)
+            }.getOrNull() != true) return null
+        val control = active.cameraControl
+        val options = CaptureRequestOptions.Builder()
+            .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, locked)
+            .build()
+        return runCatching {
+            Camera2CameraControl.from(control).addCaptureRequestOptions(options)
+        }.onFailure {
+            Log.d(CAMERA_LOG_TAG, "AE lock not exposed by active OEM extension", it)
+        }.getOrNull()
+    }
+
+    private fun clearFocusFeedback() {
+        ++focusEpoch
+        focusLocked = false
+        binding.focusLockBadge.visibility = View.GONE
+        binding.focusRing.animate().cancel()
+        binding.focusRing.visibility = View.GONE
+        binding.exposureGestureIndicator.animate().cancel()
+        binding.exposureGestureIndicator.visibility = View.GONE
+    }
+
+    private fun showFocusRing(x: Float, y: Float, locked: Boolean) {
+        binding.focusRing.apply {
+            animate().cancel()
+            visibility = View.VISIBLE
+            alpha = 1f
+            scaleX = 1.3f
+            scaleY = 1.3f
+            this.x = binding.viewfinderContainer.x + binding.previewView.x + x - width / 2f
+            this.y = binding.viewfinderContainer.y + binding.previewView.y + y - height / 2f
+            animate().scaleX(1f).scaleY(1f).setStartDelay(0L).setDuration(180).withEndAction {
+                if (!locked) {
+                    animate().alpha(0f).setStartDelay(850).setDuration(300)
+                        .withEndAction { visibility = View.GONE }.start()
+                }
+            }.start()
+        }
+    }
+
+    private fun motionEnabled() = android.animation.ValueAnimator.areAnimatorsEnabled()
+
+    private fun settleModeStrip() {
+        binding.lookSelector.setMode(cameraMode(), animate = motionEnabled())
+    }
+
+    private var timelineMedia: String? = null
+    private var albumPlayer: android.widget.VideoView? = null
+    private data class VideoTile(val uri: Uri, val name: String, val ms: Long)
+    private fun setTimelineMedia(mode: String?) {
+        if (mode != null) pendingSavedCopyFocus = null
+        if (mode != "device") {
+            deviceGalleryAnchor = null
+            deviceGalleryAccessOnLoad = null
+            devicePhotoNavigation = emptyList()
+        }
+        albumPlayer?.stopPlayback(); albumPlayer = null
+        timelineMedia = mode
+        if (mode != null && rollSelecting) finishBurstReview() else refreshSelectionControls()
+        binding.timelineAlternate.removeAllViews()
+        binding.timelineAlternate.visibility = if (mode == null) View.GONE else View.VISIBLE
+        binding.timelineScroll.visibility = if (mode == null) View.VISIBLE else View.INVISIBLE
+        timelineRecycler.activateImages(mode == null && binding.rollTimelineOverlay.visibility == View.VISIBLE && isAppResumed)
+        binding.timelineTitle.text = when (mode) { "device" -> "本机相册"; "video", "player" -> "录像"; else -> "Moon" }
+        binding.timelineImportButton.text = if (mode == "device") "选片" else "本机"
+        binding.timelineCategories.visibility = if (mode == "device") View.GONE else View.VISIBLE
+        binding.timelineImportButton.contentDescription = if (mode == "device") "使用系统选片" else "浏览本机相册"
+        binding.timelineCloseButton.contentDescription = when (mode) {
+            "player" -> "返回录像"
+            "device", "video" -> "返回 Moon 相册"
+            else -> "关闭相册"
+        }
+        if (mode != null) binding.stickyMonthHeader.visibility = View.INVISIBLE
+    }
+
+    private fun showVideoRoll() {
+        setTimelineMedia("video")
+        renderTimelineFilterChips()
+        val host = binding.timelineAlternate
+        val status = TextView(this).apply { gravity = Gravity.CENTER; text = "正在读取录像…" }
+        host.addView(status,FrameLayout.LayoutParams(-1,-1))
+        galleryExecutor.execute {
+            val rows = mutableListOf<VideoTile>()
+            runCatching {
+                val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                val cols = arrayOf(MediaStore.Video.Media._ID,MediaStore.Video.Media.DISPLAY_NAME,MediaStore.Video.Media.DURATION)
+                val query = "${MediaStore.Video.Media.RELATIVE_PATH} = ? AND ${MediaStore.Video.Media.IS_PENDING} = 0"
+                contentResolver.query(collection,cols,query,arrayOf("DCIM/Moon-Cam-Test/Video/"),
+                    "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use {
+                    while (rows.size < 150 && it.moveToNext()) rows += VideoTile(
+                        android.content.ContentUris.withAppendedId(collection,it.getLong(0)),it.getString(1),it.getLong(2))
+                }
+            }
+            runOnUiThread {
+                if (isDestroyed || isFinishing || timelineMedia != "video" || status.parent !== host) return@runOnUiThread
+                if (rows.isEmpty()) { status.text = "还没有录像"; return@runOnUiThread }
+                host.removeAllViews()
+                val grid = android.widget.GridView(this).apply {
+                    numColumns = 3; horizontalSpacing = dp(2f).toInt(); verticalSpacing = dp(2f).toInt()
+                }
+                grid.adapter = object : android.widget.BaseAdapter() {
+                    override fun getCount() = rows.size
+                    override fun getItem(index: Int) = rows[index]
+                    override fun getItemId(index: Int) = rows[index].uri.lastPathSegment?.toLongOrNull() ?: index.toLong()
+                    override fun getView(index: Int,recycled: View?,parent: ViewGroup): View {
+                        val current = rows[index]
+                        val n = (parent.width/3).coerceAtLeast(dp(72f).toInt())
+                        val frame = (recycled as? FrameLayout) ?: FrameLayout(this@MainActivity).apply {
+                            background = android.graphics.drawable.ColorDrawable(getColor(R.color.surface_container_high))
+                            val thumb = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+                            addView(thumb,FrameLayout.LayoutParams(-1,-1))
+                            val stamp = TextView(context).apply {
+                                gravity = Gravity.CENTER; textSize = 12f; setTextColor(Color.WHITE)
+                                setPadding(dp(7f).toInt(),0,dp(7f).toInt(),0)
+                                setBackgroundResource(R.drawable.photo_type_badge)
+                            }
+                            addView(stamp,FrameLayout.LayoutParams(-2,dp(24f).toInt(),Gravity.BOTTOM or Gravity.END))
+                        }
+                        frame.layoutParams = android.widget.AbsListView.LayoutParams(-1,n)
+                        val thumb = frame.getChildAt(0) as ImageView
+                        val stamp = frame.getChildAt(1) as TextView
+                        val total = current.ms.coerceAtLeast(0)/1000
+                        stamp.text = String.format(Locale.US,"%d:%02d",total/60,total%60)
+                        frame.contentDescription = "播放录像 ${index+1}，时长 ${stamp.text}"
+                        thumb.tag = current.uri
+                        thumb.setImageDrawable(null)
+                        galleryExecutor.execute {
+                            val cover = runCatching { contentResolver.loadThumbnail(current.uri,android.util.Size(240,240),null) }.getOrNull()
+                            runOnUiThread {
+                                if (thumb.tag == current.uri && timelineMedia == "video") thumb.setImageBitmap(cover)
+                                else cover?.recycle()
+                            }
+                        }
+                        return frame
+                    }
+                }
+                grid.setOnItemClickListener { _,_,index,_ -> rows.getOrNull(index)?.let(::showAlbumVideo) }
+                host.addView(grid,FrameLayout.LayoutParams(-1,-1))
+            }
+        }
+    }
+
+    private fun showAlbumVideo(tile: VideoTile) {
+        setTimelineMedia("player")
+        val host = binding.timelineAlternate
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val video = android.widget.VideoView(this)
+        albumPlayer = video
+        column.addView(video,LinearLayout.LayoutParams(-1,0,1f))
+        val toolbar = LinearLayout(this)
+        fun action(name:String, icon:String, click: () -> Unit) {
+            toolbar.addView(TextView(this).apply {
+                text = name; textSize = 12f; gravity = Gravity.CENTER; isFocusable = true
+                val art = MoonLineIcon(icon,getColor(R.color.chrome_fg))
+                val n = dp(21f).toInt(); art.setBounds(0,0,n,n)
+                setCompoundDrawables(null,art,null,null)
+                setOnClickListener { click() }
+            },LinearLayout.LayoutParams(0,dp(54f).toInt(),1f))
+        }
+        action("返回录像","back",::showVideoRoll)
+        action("分享","share") {
+            val intent = Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM,tile.uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            runCatching { startActivity(Intent.createChooser(intent,"分享录像")) }
+                .onFailure { showError("无法分享","录像仍保存在相册。") }
+        }
+        action("删除","trash") {
+            AlertDialog.Builder(this).setTitle("删除当前录像？").setMessage("只删除这段录像。")
+                .setNegativeButton("取消",null).setPositiveButton("删除") { _,_ ->
+                    val wasPlaying = video.isPlaying
+                    if (wasPlaying) video.pause()
+                    galleryExecutor.execute {
+                        val removed = runCatching { contentResolver.delete(tile.uri,null,null)>0 }.getOrDefault(false)
+                        runOnUiThread {
+                            if (!isDestroyed && albumPlayer === video) {
+                                if (removed) showVideoRoll() else {
+                                    if (wasPlaying) video.start()
+                                    showError("无法删除","录像仍保存在相册。")
+                                }
+                            }
+                        }
+                    }
+                }.showMoonConfirmation(this, destructive = true, forceModern = settingsOpen)
+        }
+        column.addView(toolbar,LinearLayout.LayoutParams(-1,-2))
+        host.addView(column,FrameLayout.LayoutParams(-1,-1))
+        val controls = android.widget.MediaController(this).apply { setAnchorView(video) }
+        video.setVideoURI(tile.uri)
+        video.setMediaController(controls)
+        video.setOnPreparedListener { if (albumPlayer === video) video.start() }
+        video.setOnErrorListener { _,_,_ ->
+            if (albumPlayer === video) showError("无法播放","文件可能还没保存完整。")
+            true
+        }
+    }
+
+    private fun openCameraHandle() {
+        if (normalPhotoMode() && !directorEnabled()) setDirectorFromCamera(true) else setDrawer(true)
+    }
+
+    private fun setDirectorFromCamera(enable: Boolean) {
+        if (!normalPhotoMode() || !isCameraViewVisible() || recording != null || shutterGate.busy) return
+        val changed = directorEnabled() != enable
+        if (changed) framePrefs.edit().putBoolean("moon_director_enabled", enable)
+            .putBoolean("moon_director_show_guide", true).remove("moon_director_template").apply()
+        if (!enable) {
+            setDrawer(false)
+            resetDirectorAnalysis()
+        }
+        if (floatingDirectorZoom != usesFloatingDirectorZoom()) applyAdaptiveFoldLayout()
+        if (changed) resumeCameraSession(rebind = true)
+        if (enable) setDrawer(true)
+        updateFilterExpandCue()
+        syncDirectorOverlay()
+    }
+
+    private fun canPreviewDirectorDrawerDrag() = !drawerOpen && directorInPhoto() &&
+        !directCapture && recording == null && isCameraViewVisible() && motionEnabled()
+
+    private fun previewDirectorDrawerDrag(up: Float) {
+        if (!canPreviewDirectorDrawerDrag()) return
+        val tray = binding.cameraDrawer
+        if (!directorDrawerDragPreview) {
+            tray.animate().cancel()
+            renderCameraDrawer()
+            directorDrawerDragPreview = true
+            tray.visibility = View.VISIBLE
+        }
+        // Finger only affects the lightweight tray properties. No preview sampling or blur.
+        val travel = dp(154f)
+        val progress = (up / travel).coerceIn(0f, 1f)
+        tray.translationY = travel * (1f - progress)
+        tray.alpha = .34f + .66f * progress
+    }
+
+    private fun cancelDirectorDrawerDrag() {
+        if (!directorDrawerDragPreview) return
+        directorDrawerDragPreview = false
+        val tray = binding.cameraDrawer
+        fun clear() {
+            if (drawerOpen || directorDrawerDragPreview) return
+            tray.visibility = View.GONE
+            tray.alpha = 1f
+            tray.translationY = 0f
+            tray.removeAllViews()
+            updateFilterExpandCue()
+        }
+        if (motionEnabled()) {
+            tray.animate().translationY(dp(154f)).alpha(0f).setDuration(105L)
+                .setInterpolator(android.view.animation.AccelerateInterpolator())
+                .withEndAction { clear() }.start()
+        } else clear()
+    }
+
+    private fun setDrawer(open: Boolean) {
+        val drawer = binding.cameraDrawer
+        if (open == drawerOpen || open && (recording != null || !isCameraViewVisible())) {
+            if (!drawerOpen) cancelDirectorDrawerDrag()
+            return
+        }
+        val followedFinger = open && directorDrawerDragPreview && directorInPhoto() && !directCapture
+        if (directorDrawerDragPreview && !followedFinger) cancelDirectorDrawerDrag()
+        directorDrawerDragPreview = false
+        val opticalDirector = directorInPhoto() && !directorLocalFilters && !directCapture
+        if (open && directCapture) {
+            drawerOpen = true
+            updateFilterExpandCue()
+            openCaptureArchive()
+            return
+        }
+        drawerOpen = open
+        if (!open) directorLocalFilters = false
+        updateFilterExpandCue()
+        syncDirectorOverlay()
+        if (!open) refreshVideoDrawerSelection = null
+        if (!open && captureRecipeSheet != null) {
+            val sheet = captureRecipeSheet
+            captureRecipeSheet = null
+            sheet?.dismiss()
+        }
+        drawer.animate().cancel()
+        fun dismissLocalDrawer() {
+            if (drawerOpen) return
+            drawer.visibility = View.GONE
+            drawer.alpha = 1f
+            drawer.translationY = 0f
+            drawer.removeAllViews()
+            updateFilterExpandCue()
+        }
+        if (open) {
+            if (!followedFinger) renderCameraDrawer()
+            drawer.visibility = View.VISIBLE
+            if (motionEnabled()) {
+                if (!followedFinger) {
+                    drawer.alpha = if (opticalDirector) .82f else .78f
+                    drawer.translationY = dp(if (opticalDirector) 20f else 8f)
+                }
+                drawer.animate().translationY(0f).alpha(1f)
+                    .setDuration(if (opticalDirector) 180L else 130L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.55f)).start()
+            } else {
+                drawer.alpha = 1f
+                drawer.translationY = 0f
+            }
+        } else if (drawer.visibility == View.VISIBLE && motionEnabled()) {
+            drawer.animate().translationY(dp(if (opticalDirector) 14f else 6f)).alpha(0f)
+                .setDuration(if (opticalDirector) 125L else 100L)
+                .setInterpolator(android.view.animation.AccelerateInterpolator())
+                .withEndAction { dismissLocalDrawer() }.start()
+        } else {
+            dismissLocalDrawer()
+        }
+    }
+
+    private fun updateDirectorZoomChrome() {
+        fun pill(edge: Boolean) = android.graphics.drawable.InsetDrawable(
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xB31A1C21.toInt())
+                cornerRadius = dp(20f)
+                if (edge) setStroke(zoomLayoutPx(1), 0x44FFFFFF)
+            }, 0, zoomLayoutPx(8), 0, zoomLayoutPx(8)
+        )
+        binding.lensSelector.background = if (floatingDirectorZoom) pill(false) else null
+        binding.filterHandle.apply {
+            background = if (floatingDirectorZoom) pill(true) else null
+            minimumWidth = zoomLayoutPx(if (floatingDirectorZoom || compactRetroDock) 48 else 104)
+            val inset = zoomLayoutPx(if (floatingDirectorZoom) 5 else 10)
+            setPaddingRelative(inset, 0, inset, 0)
+        }
+        updateFilterExpandCue()
+    }
+
+    private fun updateFilterExpandCue() {
+        val coversZoom = floatingDirectorZoom && (drawerOpen || binding.cameraDrawer.visibility == View.VISIBLE)
+        binding.lensSelector.visibility = if (coversZoom) View.INVISIBLE else View.VISIBLE
+        if (coversZoom && binding.zoomGestureHUD.visibility == View.VISIBLE) {
+            binding.zoomGestureHUD.removeCallbacks(hideZoomGesture)
+            binding.zoomGestureHUD.animate().cancel()
+            binding.zoomGestureHUD.visibility = View.GONE
+        }
+        binding.filterHandle.apply {
+            // The open surfaces have their own downward cue, over the same region.
+            visibility = if (recording == null && !drawerOpen && !coversZoom) View.VISIBLE else View.GONE
+            text = when {
+                compactRetroDock -> ""
+                floatingDirectorZoom -> "构图"
+                directCapture -> "上滑选方案"
+                directorInPhoto() -> "上滑选构图"
+                normalPhotoMode() -> getString(R.string.moon_director_off)
+                else -> "上滑选滤镜"
+            }
+            contentDescription = when {
+                directCapture -> "打开 AI 冲洗方案"
+                directorInPhoto() -> "打开构图与滤镜"
+                normalPhotoMode() -> getString(R.string.moon_director_open_off)
+                else -> "打开本地滤镜"
+            }
+        }
+    }
+
+    private fun openCaptureArchive() {
+        captureRecipeSheet = showPresetLibrary(gradePresets, recipeCopy("AI 冲洗"), gradePresets.selected().id, onSelect = { preset ->
+            if (gradePresets.select(preset.id)) refreshGradeLabels()
+            updateRetroControls()
+        }, bindActualPreview = ::bindRecipePreview, captureSheet = true, onClosed = {
+            drawerOpen = false
+            updateFilterExpandCue()
+            captureRecipeSheet = null
+        })
+    }
+
+    private fun renderCameraDrawer() {
+        val root = binding.cameraDrawer
+        root.removeAllViews()
+        refreshVideoDrawerSelection = null
+        if (directorInPhoto() && !directorLocalFilters) {
+            root.background = null
+            root.setPadding(0,0,0,0)
+            val recommended = if (framePrefs.getBoolean("moon_director_recommend",true))
+                MoonDirectorTemplate.recommended(null).map { it.id }.toSet() else emptySet()
+            val options = listOf(MoonDirectorPanel.Template("moon_director_clear","自由拍摄","清除模板","全部",
+                recommended = true)) + MoonDirectorTemplate.builtIns.map {
+                MoonDirectorPanel.Template(it.id, it.title, it.hint, it.category, recommended = it.id in recommended,
+                    guide = if (it.category.contains("人像")) MoonDirectorPanel.Guide.OUTLINE else MoonDirectorPanel.Guide.COMPOSITION)
+            }
+            val referenceOptions = localDirectorReferences.map {
+                MoonDirectorPanel.Template(it.id, it.title, getString(R.string.moon_local_ref_description), "自定义", recommended = false)
+            } + MoonDirectorPanel.Template("moon_director_import",getString(R.string.moon_local_ref_import_title),getString(R.string.moon_local_ref_local_only),"自定义",recommended = false)
+            val previewPack = MoonDirectorPanel.Template(MoonDirectorLibraryIndex.PACK_PREVIEW,
+                getString(R.string.moon_pack_preview_title), getString(R.string.moon_local_ref_local_only),
+                "自定义", recommended = false)
+            val packOptions = installedPackGuides.map {
+                MoonDirectorPanel.Template(it.id, it.title, it.hint, "自定义", recommended = false, customGuide = it)
+            }
+            root.addView(MoonDirectorPanel(this, !MoonAppearance.isDay(this), options + referenceOptions + previewPack + packOptions,
+                directorCurrent()?.id, { selected ->
+                    if (selected == MoonDirectorLibraryIndex.PACK_PREVIEW) {
+                        setDrawer(false)
+                        if (!inspectingDirectorPack) {
+                            inspectingDirectorPack = true
+                            runCatching {
+                                directorPackPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                            }.onFailure {
+                                inspectingDirectorPack = false
+                                showMoonNotice(getString(R.string.moon_pack_preview_failed), Toast.LENGTH_LONG)
+                            }
+                        }
+                        return@MoonDirectorPanel
+                    }
+                    if (selected == "moon_director_import") {
+                        setDrawer(false)
+                        directorReferencePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        return@MoonDirectorPanel
+                    }
+                    val edit = framePrefs.edit()
+                    if (selected == "moon_director_clear") edit.remove("moon_director_template")
+                    else if (MoonDirectorTemplate.find(selected) != null || localDirectorReferences.any { it.id == selected } ||
+                        installedPackGuides.any { it.id == selected }) {
+                        edit.putString("moon_director_template",selected).putBoolean("moon_director_show_guide",true)
+                        MoonDirectorWaterfall.noteUsed(this, selected)
+                    }
+                    edit.apply()
+                    setDrawer(false)
+                    syncDirectorOverlay()
+                }, { setDrawer(false) }, {
+                    directorLocalFilters = true
+                    renderCameraDrawer()
+                }, onDisable = { setDirectorFromCamera(false) }), LinearLayout.LayoutParams(-1,-2))
+            return
+        }
+        val retro = retroPaletteOrNull()
+        val ink = retro?.ink ?: getColor(R.color.chrome_fg)
+        val surface = retro?.panel ?: getColor(R.color.chrome_bg)
+        val accentInk = retro?.accent ?: if (MoonAppearance.isDay(this)) 0xff805627.toInt() else 0xffe9bf85.toInt()
+        val inset = retro?.plateStart ?: if (MoonAppearance.isDay(this)) 0xffeeeef1.toInt() else 0xff2a2b2e.toInt()
+        fun px(n: Int) = dp(n.toFloat()).toInt()
+        fun shade(color: Int, radius: Int = 14) = android.graphics.drawable.GradientDrawable().apply {
+            setColor(color); cornerRadius = px(radius).toFloat()
+        }
+        fun label(value: String, size: Float, color: Int = ink) = TextView(this).apply {
+            text = value; textSize = size; gravity = Gravity.CENTER; setTextColor(color)
+        }
+        val prefs = getSharedPreferences(CAMERA_PREFERENCES, Context.MODE_PRIVATE)
+        val favoritesKey = "moon20_local_favorites"
+        val favorites = prefs.getStringSet(favoritesKey, emptySet()).orEmpty()
+        root.background = shade(surface, 21)
+        root.setPadding(px(12), px(3), px(12), px(8))
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(label("本地滤镜", 16f).apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setTypeface(null, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, px(48), 1f))
+        header.addView(label("下滑收起", 13f).apply {
+            minWidth = px(95)
+            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_chevron_down, 0, 0, 0)
+            compoundDrawableTintList = ColorStateList.valueOf(ink)
+            contentDescription = "收起滤镜"
+            setOnClickListener { setDrawer(false) }
+            installVerticalExpandCue(onExpand = {}, onCollapse = { setDrawer(false) })
+        }, LinearLayout.LayoutParams(-2, px(48)))
+        if (directorInPhoto()) header.addView(label("构图",14f).apply {
+            minWidth = px(48)
+            setOnClickListener { directorLocalFilters = false; renderCameraDrawer() }
+        },1,LinearLayout.LayoutParams(-2,px(48)))
+        header.installVerticalExpandCue(onExpand = {}, onCollapse = { setDrawer(false) })
+        root.addView(header)
+        val chips = LinearLayout(this)
+        listOf("收藏", "胶片", "风景", "黑白").forEach { title ->
+            chips.addView(label(title, 13f).apply {
+                isSelected = localDrawerGroup == title
+                if (isSelected) background = shade(inset)
+                setOnClickListener { localDrawerGroup = title; localDrawerX = 0; renderCameraDrawer() }
+            }, LinearLayout.LayoutParams(0, px(48), 1f).apply { marginEnd = px(5) })
+        }
+        root.addView(chips, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(9) })
+        val scroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val row = LinearLayout(this); scroll.addView(row)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, -2))
+        val cards = mutableListOf<Triple<LocalFilmRecipe, LinearLayout, TextView>>()
+        val videoStatus = label("", 12f, retro?.muted ?: getColor(R.color.muted_white)).also {
+            if (videoMode) root.addView(it, LinearLayout.LayoutParams(-1, px(28)))
+        }
+        fun drawSelection() {
+            val failed = videoMode && boundVideoFilterRoute?.let(videoFilterRecovery::canUseEffect) == false
+            val active = if (videoMode) activeVideoFilm().takeIf {
+                cameraStreamReady && !failed && videoEffect?.unavailable == false
+            } else photoFilm()
+            if (videoMode) {
+                val text = when {
+                    failed && activeVideoFilm() != null -> "当前规格：已回退原色"
+                    !cameraStreamReady -> "正在切换录像预览…"
+                    active != null -> "当前录像：${active.label}"
+                    else -> "当前录像：原色"
+                }
+                if (videoStatus.text.toString() != text) videoStatus.text = text
+            }
+            cards.forEach { (film, card, title) ->
+                val selected = film == active
+                if (card.isSelected == selected) return@forEach
+                card.isSelected = selected
+                card.background = if (selected) shade(inset) else null
+                title.text = film.label + if (selected) " ✓" else ""
+                title.setTextColor(if (selected) accentInk else ink)
+            }
+        }
+        fun select(film: LocalFilmRecipe?) {
+            if (videoMode) {
+                val effect = videoEffect
+                if (!cameraStreamReady || recording != null || recordingStopping) return
+                if (film != null && (effect?.unavailable == true ||
+                        boundVideoFilterRoute?.let(videoFilterRecovery::canUseEffect) == false)) {
+                    showMoonNotice("当前录像组合不支持此滤镜", Toast.LENGTH_SHORT)
+                    return
+                }
+                val was = activeVideoFilm()
+                if (was == film && (film == null) == (effect == null)) return
+                rememberCameraFilm(video = true, film = film)
+                updateFilmForCamera(was)
+            } else {
+                rememberCameraFilm(video = false, film = film)
+                applyStillPreviewLook()
+                refreshCameraSettingLabels()
+                updateBudgetIndicator()
+            }
+            drawSelection()
+        }
+        val shown = LocalFilmRecipe.entries.filter {
+            when (localDrawerGroup) {
+                "收藏" -> it.name in favorites
+                "黑白" -> it == LocalFilmRecipe.MONO
+                "风景" -> it in setOf(LocalFilmRecipe.DAY_SCENE, LocalFilmRecipe.NIGHT_SCENE)
+                else -> it in setOf(LocalFilmRecipe.CCD, LocalFilmRecipe.WARM, LocalFilmRecipe.DISPOSABLE, LocalFilmRecipe.INSTANT, LocalFilmRecipe.CINE8)
+            }
+        }
+        if (shown.isEmpty()) row.addView(label("暂无收藏 · 去分类长按滤镜收藏", 13f).apply {
+            setOnClickListener { localDrawerGroup = "胶片"; localDrawerX = 0; renderCameraDrawer() }
+        }, LinearLayout.LayoutParams(-2, px(88)))
+        shown.forEach { film ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                setPadding(px(5), px(5), px(5), 0)
+                contentDescription = film.label + if (film.name in favorites) "，已收藏" else "，长按收藏"
+                isFocusable = true
+                setOnClickListener { select(film) }
+                setOnLongClickListener {
+                    val updated = favorites.toMutableSet()
+                    val added = updated.add(film.name)
+                    if (!added) updated.remove(film.name)
+                    prefs.edit().putStringSet(favoritesKey, updated).apply()
+                    showMoonNotice(if (added) "已收藏" else "已取消收藏", Toast.LENGTH_SHORT)
+                    localDrawerX = scroll.scrollX; renderCameraDrawer(); true
+                }
+            }
+            val image = makeLocalFilmTile(film).apply { background = shade(0xff303237.toInt(), 6); clipToOutline = true }
+            card.addView(image, LinearLayout.LayoutParams(px(67), px(67)))
+            val title = label(film.label, 12f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+            card.addView(title, LinearLayout.LayoutParams(-1, px(31)))
+            row.addView(card, LinearLayout.LayoutParams(px(88), -2).apply { marginEnd = px(9) })
+            cards.add(Triple(film, card, title))
+        }
+        if (videoMode) refreshVideoDrawerSelection = ::drawSelection
+        drawSelection()
+        val footer = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = shade(inset) }
+        if (retroChrome) footer.addView(label("机身", 13f).apply {
+            contentDescription = "恢复机身默认滤镜"
+            setOnClickListener { select(retroBody.recipe(videoMode, null)) }
+        }, LinearLayout.LayoutParams(px(48), px(48)))
+        footer.addView(label("原色", 13f).apply { setOnClickListener { select(null) } }, LinearLayout.LayoutParams(px(58), px(48)))
+        footer.addView(label("强度", 12f), LinearLayout.LayoutParams(px(42), px(48)))
+        footer.addView(android.widget.SeekBar(this).apply {
+            max = 100; progress = cameraFilmStrength(); contentDescription = "滤镜强度"
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: android.widget.SeekBar, value: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    captureFilmPreviewStrength = value
+                    if (videoMode) videoEffect?.strength(value) else applyStillPreviewLook()
+                }
+                override fun onStartTrackingTouch(bar: android.widget.SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: android.widget.SeekBar) {
+                    rememberCameraFilmStrength(bar.progress)
+                    captureFilmPreviewStrength = null
+                }
+            })
+        }, LinearLayout.LayoutParams(0, px(48), 1f))
+        root.addView(footer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10) })
+        scroll.post { scroll.scrollTo(localDrawerX, 0) }
+    }
+
+    private fun makeLocalFilmTile(film: LocalFilmRecipe) = ImageView(this).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        setImageResource(R.drawable.moon_film_sample_scenic)
+        val tone = ColorMatrix().apply { setSaturation(film.saturation) }
+        val c = film.contrast
+        val offset = 128f * (1f - c)
+        tone.postConcat(ColorMatrix(floatArrayOf(
+            c, 0f, 0f, 0f, offset + film.red, 0f, c, 0f, 0f, offset + film.green,
+            0f, 0f, c, 0f, offset + film.blue, 0f, 0f, 0f, 1f, 0f)))
+        colorFilter = android.graphics.ColorMatrixColorFilter(tone)
+    }
+
+    private fun cameraMode() = if (videoMode) -1 else if (directCapture) 1 else 0
+
+    private fun canSlideCameraMode() = !drawerOpen && !shutterGate.busy &&
+        recording == null && !recordingStopping && !cuePending && isCameraViewVisible()
+
+    private fun setCameraMode(mode: Int) {
+        if (mode !in -1..1 || shutterGate.busy || recording != null || recordingStopping || cuePending) { settleModeStrip(); return }
+        val from = cameraMode()
+        if (mode != from) {
+            cancelCameraCountdown()
+            val transition = MoonCameraModeTransition.resolve(from, mode, directorEnabled())
+            val leavingUltra = ultraSelected && mode != 0
+            setDrawer(false)
+            if(leavingUltra) disable200()
+            clearPendingRecordingStart()
+            videoMode = mode == -1
+            directCapture = mode == 1
+            if (transition.clearDirectorBeforeRebind) resetDirectorAnalysis()
+            syncZoomShortcuts()
+            if (!videoMode) silentNextVideo = false
+            framePrefs.edit().putInt(MoonLaunchMode.LAST_MODE, mode).apply()
+            playHaptic(HapticCue.SELECT)
+            renderCameraChrome()
+            if (transition.rebind || leavingUltra) resumeCameraSession(rebind = true)
+        } else settleModeStrip()
+    }
+
+    private fun setCameraStyle(retro: Boolean) {
+        if (retro && !RetroCameraBody.available) return
+        if (recording != null || shutterGate.busy || cuePending) return
+        if (retroChrome == retro) return
+        val previousVideoFilm = activeVideoFilm()
+        setDrawer(false)
+        captureFilmPreviewStrength = null
+        retroChrome = retro
+        clearPendingRecordingStart()
+        if (retro && ultraSelected) disable200()
+        getSharedPreferences(CAMERA_PREFERENCES, Context.MODE_PRIVATE).edit().putBoolean("retro_chrome", retro).apply()
+        settingsUi.cameraStyle(retro)
+        applyAdaptiveFoldLayout()
+        renderCameraChrome()
+        updateFilmForCamera(previousVideoFilm)
+        if (!videoMode && isCameraViewVisible()) resumeCameraSession(rebind = true)
+        refreshCameraSettingLabels()
+        refreshGradeLabels()
+    }
+
+    private var displayedShutter = 0
+    private fun showModeShutter(drawableId: Int) {
+        if (displayedShutter == drawableId) return
+        val old = displayedShutter
+        displayedShutter = drawableId
+        if (old != 0 && binding.shutterButton.isLaidOut && motionEnabled()) {
+            val before = getDrawable(old)?.mutate()
+            val after = getDrawable(drawableId)?.mutate()
+            if (before != null && after != null) {
+                val morph = android.graphics.drawable.TransitionDrawable(arrayOf(before, after))
+                morph.isCrossFadeEnabled = true
+                binding.shutterButton.background = morph
+                morph.startTransition(130)
+                return
+            }
+        }
+        binding.shutterButton.setBackgroundResource(drawableId)
+    }
+
+    private fun renderCameraChrome() {
+        showModeShutter(when {
+            videoMode -> if (recording != null) R.drawable.moon20_video_stop else R.drawable.moon20_video_rec
+            retroChrome -> R.drawable.moon_retro_back_shutter
+            directCapture -> R.drawable.moon108_shutter_ai
+            else -> R.drawable.moon103_shutter
+        })
+        binding.lookSelector.setBackgroundColor(Color.TRANSPARENT)
+        binding.lookSelector.contentDescription = "拍摄模式"
+        if (floatingDirectorZoom != usesFloatingDirectorZoom()) applyAdaptiveFoldLayout()
+        updateCameraLevel()
+        binding.shutterFlip.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        binding.quickLocalFilmButton.setBackgroundColor(Color.TRANSPARENT)
+        binding.quickPresetButton.setBackgroundColor(Color.TRANSPARENT)
+        binding.quickLocalFilmButton.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        binding.quickPresetButton.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        binding.settingsButton.imageTintList = ColorStateList.valueOf(Color.WHITE)
+        binding.settingsButton.setImageResource(R.drawable.ph_gear_six)
+        binding.cameraPreviewOverlay.visibility = View.GONE
+        binding.qualityButton.visibility = View.VISIBLE
+        if (!videoMode) updateQualityButton()
+        else if (videoCapture == null) binding.qualityButton.contentDescription = "录像规格"
+        binding.gridButton.visibility = View.VISIBLE
+        binding.settingsButton.contentDescription = getString(R.string.settings_description)
+        binding.promptQuickButton.visibility = View.VISIBLE
+        updateGridButton()
+        updateFilterExpandCue()
+        updateStillFraming()
+        applyStillPreviewLook()
+        binding.toolRow.setBackgroundColor(Color.TRANSPARENT)
+        binding.frontCameraButton.visibility = View.GONE
+        binding.shutterFlip.visibility = View.VISIBLE
+        if (!retroChrome) {
+            binding.toolCaptureDivider.visibility = View.GONE
+            binding.captureModeDivider.visibility = View.GONE
+        }
+        binding.colorLookButton.setText(R.string.moon_camera_video)
+        binding.blackAndWhiteLookButton.setText(R.string.moon_camera_photo)
+        binding.portraitLookButton.setText(R.string.moon_camera_ai)
+        binding.colorLookButton.setOnClickListener { setCameraMode(-1) }
+        binding.blackAndWhiteLookButton.setOnClickListener { setCameraMode(0) }
+        binding.portraitLookButton.setOnClickListener { setCameraMode(1) }
+        binding.lookSelector.setPalette(if (retroChrome) MoonRetroMaterial.palette(this) else null)
+        binding.lookSelector.setMode(cameraMode(), animate = motionEnabled())
+        binding.quickPresetButton.visibility = View.GONE
+        binding.quickLocalFilmButton.visibility = View.GONE
+        updateDirectSummary()
+        binding.videoMic.visibility = if (videoMode && silentNextVideo) View.VISIBLE else View.GONE
+        binding.videoMic.text = "本次静音"
+        binding.videoTimer.visibility = if (videoMode && recording != null) View.VISIBLE else View.GONE
+        if (usesCameraSounds() && !cameraSoundsDelegate.isInitialized()) { cameraSounds }
+        binding.retroFaceHost.visibility = if (retroChrome) View.VISIBLE else View.GONE
+        listOf(binding.toolRow,binding.captureRow,binding.lookSelector).forEach {
+            it.visibility = View.VISIBLE
+        }
+        binding.toolCaptureDivider.visibility = View.GONE
+        binding.captureModeDivider.visibility = View.GONE
+        binding.frontCameraButton.visibility = View.GONE
+        updateStillControlOrientation()
+        updateRetroControls()
+        applyCameraControlInk()
+        binding.shutterButton.contentDescription = when {
+            videoMode && recording != null -> "结束录像并保存"
+            videoMode -> "开始本地录像"
+            directCapture -> "拍摄并生成，先保存原片"
+            else -> "拍照，只保存到本机"
+        }
+    }
+
+    private val recipeArtCache = object : android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.allocationByteCount
+    }
+    private val recipeArtFiles by lazy {
+        runCatching { assets.list("recipe_art").orEmpty().toHashSet() }.getOrDefault(emptySet<String>())
+    }
+    private fun recipeReferenceArt(id: String): android.graphics.drawable.Drawable? {
+        if (gradePresets.archive.find(id)?.hasCurrentBundledCover == false) return null
+        val filename = "$id.webp"
+        if (filename !in recipeArtFiles) return null
+        val bitmap = recipeArtCache.get(id) ?: runCatching {
+            assets.open("recipe_art/$filename").use { android.graphics.BitmapFactory.decodeStream(it) }
+        }.getOrNull()?.also { recipeArtCache.put(id,it) } ?: return null
+        return android.graphics.drawable.BitmapDrawable(resources, bitmap)
+    }
+
+    private fun updateDirectSummary() {
+        if (!directCapture) return
+        binding.quickPresetButton.contentDescription = "冲洗配方：${gradePresets.selected().recipe.title}"
+    }
+
+    private fun applyStillPreviewLook() {
+        val film = photoFilm().takeIf { !videoMode && !directCapture && !ultraSelected }
+        if (film == null) {
+            if (!videoMode && retroChrome) applyPreviewLook(photoLook)
+            else binding.previewView.setLayerType(View.LAYER_TYPE_NONE, null)
+            return
+        }
+        val amount = (captureFilmPreviewStrength ?: cameraFilmStrength()).coerceIn(0, 100) / 100f
+        val tone = ColorMatrix().apply { setSaturation(1f + (film.saturation - 1f) * amount) }
+        val c = 1f + (film.contrast - 1f) * amount
+        val o = 128f * (1f - c)
+        tone.postConcat(ColorMatrix(floatArrayOf(c,0f,0f,0f,o+film.red*amount, 0f,c,0f,0f,o+film.green*amount,
+            0f,0f,c,0f,o+film.blue*amount, 0f,0f,0f,1f,0f)))
+        val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(tone) }
+        binding.previewView.setLayerType(View.LAYER_TYPE_HARDWARE, paint)
+        binding.previewView.setLayerPaint(paint)
+        binding.previewView.invalidate()
+    }
+
+    private val videoFilterRecovery = VideoFilterRecovery()
+    private data class VideoSpec(val quality: androidx.camera.video.Quality, val fps: Int?, val stable: Boolean = false)
+    private val videoQualities = linkedMapOf(androidx.camera.video.Quality.UHD to "2160p",
+        androidx.camera.video.Quality.FHD to "1080p", androidx.camera.video.Quality.HD to "720p", androidx.camera.video.Quality.SD to "标准")
+    private var selectedVideoSpec: VideoSpec? = null
+    private var selectedVideoSpecKey: String? = null
+    private var videoAuxUltraFailed = false
+    private fun videoCapabilityKey(info: androidx.camera.core.CameraInfo) = runCatching {
+        Camera2CameraInfo.from(info).cameraId
+    }.getOrDefault(if (usingFrontCamera) "front" else "rear")
+    private fun videoPreferenceKey(base: String) =
+        if(retroChrome) "retro_${retroBody.name}_$base" else base
+
+    private fun preferredVideoEntries(info: androidx.camera.core.CameraInfo): Triple<String?,Int,Boolean> {
+        val base = videoCapabilityKey(info)
+        val key = videoPreferenceKey(base)
+        return Triple(
+            framePrefs.getString("moon_video_quality_"+key,framePrefs.getString("moon_video_quality_"+base,null)),
+            framePrefs.getInt("moon_video_fps_"+key,framePrefs.getInt("moon_video_fps_"+base,30)),
+            framePrefs.getBoolean("moon_video_stable_"+key,framePrefs.getBoolean("moon_video_stable_"+base,false))
+        )
+    }
+
+    private fun strictVideo(quality: androidx.camera.video.Quality): androidx.camera.video.VideoCapture<androidx.camera.video.Recorder> =
+        androidx.camera.video.VideoCapture.withOutput(androidx.camera.video.Recorder.Builder()
+            .setQualitySelector(androidx.camera.video.QualitySelector.from(quality)).build())
+    private fun applyVideoSpec(builder: androidx.camera.core.SessionConfig.Builder, spec: VideoSpec) = builder.apply {
+        spec.fps?.let { setFrameRateRange(android.util.Range(it,it)) }
+        if (spec.stable) setRequiredFeatureGroup(androidx.camera.core.featuregroup.GroupableFeature.PREVIEW_STABILIZATION)
+    }
+    private data class VideoCapabilityCacheKey(
+        val cameraId: String, val filtered: Boolean, val quality: androidx.camera.video.Quality
+    )
+    // Activity-scoped and keyed by physical route; never persist device capability guesses.
+    private val videoCapabilityCache = object : LinkedHashMap<VideoCapabilityCacheKey, List<VideoSpec>>(24, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<VideoCapabilityCacheKey, List<VideoSpec>>?) = size > 48
+    }
+
+    private fun supportedVideoSpecs(info: androidx.camera.core.CameraInfo, effect: androidx.camera.core.CameraEffect?,
+        onlyQuality: androidx.camera.video.Quality? = null): List<VideoSpec> {
+        val id = runCatching { Camera2CameraInfo.from(info).cameraId }.getOrNull()
+        val caps = androidx.camera.video.Recorder.getVideoCapabilities(info)
+        val supportedQualities = caps.getSupportedQualities(androidx.camera.core.DynamicRange.SDR)
+        return videoQualities.keys.filter { it in supportedQualities && (onlyQuality == null || it == onlyQuality) }.flatMap { quality ->
+            val key = id?.let { VideoCapabilityCacheKey(it, effect != null, quality) }
+            key?.let { videoCapabilityCache[it] }?.let { return@flatMap it }
+            val preview = Preview.Builder().build()
+            val video = strictVideo(quality)
+            var healthyProbe = true
+            fun session() = androidx.camera.core.SessionConfig.Builder(preview, video).apply { effect?.let(::addEffect) }
+            val ranges = runCatching { info.getSupportedFrameRateRanges(session().build()) }
+                .onFailure { healthyProbe = false }.getOrDefault(emptySet())
+            fun can(spec: VideoSpec) = runCatching { info.isSessionConfigSupported(applyVideoSpec(session(), spec).build()) }
+                .onFailure { healthyProbe = false }.getOrDefault(false)
+            val base = VideoSpec(quality, null)
+            val auto = can(base)
+            val known = VideoLowRatePolicy.fixedRates(
+                reportsFixed = { android.util.Range(it, it) in ranges },
+                supportsConfig = { can(VideoSpec(quality, it)) },
+            )
+            buildList {
+                if (auto || (quality != androidx.camera.video.Quality.SD && ranges.isEmpty())) add(base)
+                known.forEach { add(VideoSpec(quality, it)) }
+                if (caps.isStabilizationSupported) {
+                    if (auto && can(base.copy(stable = true))) add(base.copy(stable = true))
+                    known.forEach { VideoSpec(quality, it, true).takeIf(::can)?.let(::add) }
+                }
+            }.also { if (key != null && healthyProbe && it.isNotEmpty()) videoCapabilityCache[key] = it }
+        }
+    }
+
+    private var boundVideoFilterRoute: VideoFilterRecovery.Route? = null
+    private fun bindVideoCamera(provider: ProcessCameraProvider, forceAuto: Boolean = false) {
+        clearFocusFeedback()
+        val old = videoEffect
+        videoEffect = null
+        cameraStreamReady = false
+        val active = camera
+        active?.cameraInfo?.zoomState?.removeObservers(this)
+        active?.cameraInfo?.cameraState?.removeObservers(this)
+        binding.previewView.previewStreamState.removeObservers(this)
+        binding.root.removeCallbacks(recoverPreview)
+        previewUseCase?.setSurfaceProvider(null)
+        provider.unbindAll()
+        old?.close()
+        camera = null
+        imageCapture = null
+        videoCapture = null
+        val preview = Preview.Builder().build().apply { surfaceProvider = binding.previewView.surfaceProvider }
+        val accessory = if (usingFrontCamera || videoAuxUltraFailed && pendingRearLens == LensMode.ULTRA_WIDE) null
+            else accessoryFor(pendingRearLens)
+        val selector = if (usingFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else accessory?.selector ?: CameraSelector.DEFAULT_BACK_CAMERA
+        val info = runCatching { selector.filter(provider.availableCameraInfos).firstOrNull() }.getOrNull()
+        val key = info?.let { videoPreferenceKey(videoCapabilityKey(it)) }
+        val preferred = info?.let(::preferredVideoEntries)
+        val preferredLabel = preferred?.first ?: framePrefs.getString("moon_video_quality","1080p")
+        val preferredFps = (preferred?.second ?: 30).takeIf { it>0 }
+        val stable = preferred?.third ?: false
+        val route = VideoFilterRecovery.Route(key ?: if (usingFrontCamera) "front" else pendingRearLens.name,
+            preferredLabel, preferredFps, stable, false)
+        boundVideoFilterRoute = route
+        val requestedFilm = activeVideoFilm()
+        val tryingEffect = requestedFilm != null && videoFilterRecovery.canUseEffect(route)
+        var filtered: MoonVideoEffect? = null
+        try {
+            if (requestedFilm != null && tryingEffect) {
+                val processor = MoonVideoEffect(requestedFilm) {
+                    runOnUiThread {
+                        if (!isDestroyed && videoMode && videoEffect != null && videoEffect === filtered) {
+                            val hadFilm = activeVideoFilm() != null
+                            val wasRecording = recording != null
+                            videoFilterRecovery.markFailed(route, wasRecording)
+                            refreshVideoDrawerSelection?.invoke()
+                            if (wasRecording) stopVideoRecording() else resumeCameraSession(rebind = true)
+                            if (hadFilm) showMoonNotice("当前镜头和规格暂不支持录像滤镜，已切回原片", Toast.LENGTH_LONG)
+                        }
+                    }
+                }
+                processor.strength(cameraFilmStrength())
+                filtered = processor
+                videoEffect = processor
+            }
+            val preferredQuality = videoQualities.entries.firstOrNull { it.value == preferredLabel }?.key ?: androidx.camera.video.Quality.FHD
+            val exact = if (forceAuto || info == null) emptyList() else supportedVideoSpecs(info,filtered?.effect,preferredQuality)
+            val spec = exact.firstOrNull { it.fps == preferredFps && it.stable == stable }
+                ?: exact.firstOrNull { it.fps == preferredFps && !it.stable }
+                ?: exact.firstOrNull { it.fps == null && !it.stable }
+            val safe = androidx.camera.video.QualitySelector.fromOrderedList(listOf(preferredQuality,
+                androidx.camera.video.Quality.FHD, androidx.camera.video.Quality.HD, androidx.camera.video.Quality.SD).distinct())
+            val video = spec?.let { strictVideo(it.quality) } ?: androidx.camera.video.VideoCapture.withOutput(
+                androidx.camera.video.Recorder.Builder().setQualitySelector(safe).build())
+            video.targetRotation = cameraTargetRotation
+            val group = androidx.camera.core.SessionConfig.Builder(preview,video).apply {
+                filtered?.effect?.let(::addEffect)
+                spec?.let { applyVideoSpec(this,it) }
+            }
+            val bound = provider.bindToLifecycle(this,selector,group.build())
+            camera = bound
+            previewUseCase = preview
+            videoCapture = video
+            selectedVideoSpec = spec
+            selectedVideoSpecKey = videoPreferenceKey(videoCapabilityKey(bound.cameraInfo))
+            activeAccessory = accessory
+            if (!usingFrontCamera) {
+                bound.cameraInfo.zoomState.value?.let { minZoomRatio = it.minZoomRatio; maxZoomRatio = it.maxZoomRatio }
+                applyRearLens(bound,pendingRearLens)
+            }
+            binding.previewView.alpha = 1f
+            configureExposure(bound)
+            bound.cameraInfo.zoomState.observe(this) { zoom ->
+                minZoomRatio = zoom.minZoomRatio
+                maxZoomRatio = zoom.maxZoomRatio
+                if (usingFrontCamera) updateFrontCameraSelection() else updateLensSelection(zoom.zoomRatio)
+            }
+            binding.previewView.previewStreamState.observe(this) {
+                if (camera !== bound) return@observe
+                cameraStreamReady = it == androidx.camera.view.PreviewView.StreamState.STREAMING
+                refreshVideoDrawerSelection?.invoke()
+                if (cameraStreamReady) {
+                    clearHeldPreview(bound)
+                    if (recordStartPendingUntil != 0L) {
+                        binding.previewView.post { consumePendingRecordingStart(bound) }
+                    }
+                }
+                val size = video.resolutionInfo?.resolution
+                if (size != null && cameraStreamReady) {
+                    val resolutionLabel = "${minOf(size.width,size.height)}p"
+                    Log.i(CAMERA_LOG_TAG, "MOON_VIDEO_PROFILE resolution=${size.width}x${size.height} fixedFps=${spec?.fps ?: 0} filtered=${filtered != null}")
+                    binding.qualityButton.contentDescription = "录像规格，$resolutionLabel" +
+                        (spec?.fps?.let { " · $it 帧" } ?: " · 自动帧率")
+                }
+                updateRetroControls()
+            }
+        } catch (error: Exception) {
+            provider.unbindAll()
+            filtered?.close()
+            videoEffect = null
+            Log.w(CAMERA_LOG_TAG, "Unable to bind video", error)
+            if (!forceAuto) { bindVideoCamera(provider, forceAuto = true); return }
+            if (tryingEffect && videoFilterRecovery.canUseEffect(route)) {
+                videoFilterRecovery.markFailed(route, recording = false)
+                refreshVideoDrawerSelection?.invoke()
+                if (activeVideoFilm() != null)
+                    showMoonNotice("当前录像规格已回退到原片；其他规格仍可使用滤镜", Toast.LENGTH_LONG)
+                bindVideoCamera(provider)
+                return
+            }
+            if (accessory != null) {
+                if (pendingRearLens == LensMode.ULTRA_WIDE) videoAuxUltraFailed = true
+                pendingRearLens = LensMode.WIDE
+                syncZoomShortcuts()
+                showMoonNotice("该辅摄无法用于当前录像，已返回主摄", Toast.LENGTH_SHORT)
+                bindVideoCamera(provider,forceAuto = true)
+                return
+            }
+            showError("录像暂不可用", "请尝试关闭本地滤镜、切换镜头，或返回拍照。")
+        }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun toggleVideoRecording(cuePlayed: Boolean = false) {
+        if (cuePending || drawerOpen) return
+        if (recording != null) { stopVideoRecording(); return }
+        if (!isAppResumed || !isCameraViewVisible() || !videoMode || recordingStopping || awaitingAudioPermission) return
+        if (recordStartPendingUntil != 0L) {
+            clearPendingRecordingStart()
+            showMoonNotice("已取消开始录像", Toast.LENGTH_SHORT)
+            return
+        }
+        val capture = videoCapture
+        if (capture == null || !cameraStreamReady) {
+            queueRecordingStart()
+            return
+        }
+        val preference = camera?.cameraInfo?.let(::preferredVideoEntries)
+        val actual = selectedVideoSpec
+        if (VideoLowRatePolicy.needsReselection(preference?.first, preference?.second,
+                actual?.quality == androidx.camera.video.Quality.SD, actual?.fps)) {
+            showMoonNotice("当前镜头无法按所选规格录像，请重新选择录像规格。", Toast.LENGTH_LONG)
+            return
+        }
+        val silent = silentNextVideo
+        if (!silent && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            awaitingAudioPermission = true
+            audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        val soundBody = retroBody.takeIf { retroChrome }
+        if (!cuePlayed && usesCameraSounds()) {
+            val delay = (cameraSounds?.beforeRecording(soundBody, retroSoundsEnabled()) ?: 0L)
+            if (delay > 0) {
+                val ticket = ++cueTicket
+                cuePending = true
+                updateRetroControls()
+                binding.root.postDelayed({
+                    if (ticket == cueTicket) {
+                        cuePending = false
+                        updateRetroControls()
+                        if (!isFinishing && !isDestroyed && isAppResumed && isCameraViewVisible() &&
+                            videoMode && videoCapture === capture) toggleVideoRecording(cuePlayed = true)
+                    }
+                }, delay)
+                return
+            }
+        }
+        setDrawer(false)
+        updateCaptureRotation()
+        capture.targetRotation = cameraTargetRotation
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, "MOONCAM_VIDEO_${System.currentTimeMillis()}.mp4")
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "DCIM/Moon-Cam-Test/Video")
+        }
+        val options = androidx.camera.video.MediaStoreOutputOptions.Builder(contentResolver,
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI).setContentValues(values).build()
+        runCatching {
+            var draft = capture.output.prepareRecording(this, options)
+            if (!silent) draft = draft.withAudioEnabled()
+            recording = draft.start(ContextCompat.getMainExecutor(this)) { event ->
+                if (isDestroyed || isFinishing) return@start
+                when (event) {
+                    is androidx.camera.video.VideoRecordEvent.Start -> {
+                        Log.i(CAMERA_LOG_TAG, "MOON_RECORD_START")
+                        retroRecordingStarted = true
+                        binding.videoTimer.text = "● 00:00"
+                        updateRetroControls()
+                    }
+                    is androidx.camera.video.VideoRecordEvent.Status -> {
+                        val seconds = event.recordingStats.recordedDurationNanos / 1_000_000_000L
+                        binding.videoTimer.text = "● %02d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
+                    }
+                    is androidx.camera.video.VideoRecordEvent.Finalize -> {
+                        recording = null
+                        retroRecordingStarted = false
+                        recordingStopping = false
+                        silentNextVideo = false
+                        renderCameraChrome()
+                        val saved = !event.hasError() && event.outputResults.outputUri != Uri.EMPTY
+                        Log.i(CAMERA_LOG_TAG, "MOON_RECORD_FINALIZE saved=$saved error=${event.error} durationNs=${event.recordingStats.recordedDurationNanos}")
+                        if (saved) {
+                            if (isAppResumed && soundBody != null) cameraSounds?.afterRecording(soundBody, retroSoundsEnabled())
+                            showMoonNotice("录像已保存到相册", Toast.LENGTH_SHORT)
+                        } else if (event.outputResults.outputUri == Uri.EMPTY) {
+                            showMoonNotice("录像中断，未生成文件", Toast.LENGTH_LONG)
+                        } else inspectInterruptedVideo(event.outputResults.outputUri)
+                        if (videoFilterRecovery.consumeAfterFinalize() && videoMode && isCameraViewVisible()) {
+                            resumeCameraSession(rebind = true)
+                        }
+                    }
+                }
+            }
+            renderCameraChrome()
+        }.onFailure {
+            // A synchronous preparation failure never sends Finalize. Do not leak
+            // the explicit one-shot mute into the next recording attempt.
+            if (recording == null && silent) {
+                silentNextVideo = false
+                renderCameraChrome()
+            }
+            Log.w(CAMERA_LOG_TAG, "MOON_RECORD_PREPARE_FAILED", it)
+            showError("无法开始录像", "请检查空间、镜头和麦克风设置。")
+        }
+    }
+
+    private var localDrawerGroup = "收藏"
+    private var captureFilmPreviewStrength: Int? = null
+    private var localDrawerX = 0
+
+    private fun inspectInterruptedVideo(uri: Uri) {
+        galleryExecutor.execute {
+            val retriever = android.media.MediaMetadataRetriever()
+            val playback = try {
+                retriever.setDataSource(this, uri)
+                (retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) > 0L &&
+                    retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes"
+            } catch (_: Exception) { false } finally { runCatching { retriever.release() } }
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing) showMoonNotice(if (playback) "录像已中断，保留了可读的片段" else "录像已中断，未确认有可播放的文件", Toast.LENGTH_LONG)
+            }
+        }
+    }
+
+    private fun showVideoQuality() {
+        if (recording != null || recordingStopping) return
+        val info = if (videoMode && camera != null) camera?.cameraInfo else runCatching {
+            val selector = if (usingFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA
+                else {
+                    val accessory = accessoryFor(pendingRearLens).takeUnless {
+                        videoAuxUltraFailed && pendingRearLens == LensMode.ULTRA_WIDE
+                    }
+                    accessory?.selector ?: CameraSelector.DEFAULT_BACK_CAMERA
+                }
+            cameraProvider?.availableCameraInfos?.let { selector.filter(it).firstOrNull() }
+        }.getOrNull()
+        if (info == null) { showError("录像规格未就绪", "请先打开相机，再进入录像规格。"); return }
+        val specs = runCatching { supportedVideoSpecs(info, if (videoMode) videoEffect?.effect else null) }.getOrDefault(emptyList())
+        if (specs.isEmpty()) { showError("录像规格未就绪", "此镜头暂未报告可选组合。"); return }
+        val key = videoPreferenceKey(videoCapabilityKey(info))
+        val (preferred, fpsValue, stable) = preferredVideoEntries(info)
+        val fps = fpsValue.takeIf { it > 0 }
+        var selected = selectedVideoSpec?.takeIf { selectedVideoSpecKey == key && videoMode && camera != null && it in specs }
+            ?: specs.firstOrNull { videoQualities[it.quality] == preferred && it.fps == fps && it.stable == stable }
+            ?: specs.firstOrNull { videoQualities[it.quality] == preferred && !it.stable }
+            ?: specs.firstOrNull {
+            it.quality == androidx.camera.video.Quality.FHD && it.fps == 30 && !it.stable
+        } ?: specs.firstOrNull { it.quality == androidx.camera.video.Quality.FHD && !it.stable } ?: specs.first()
+        val retro = if (settingsOpen) null else retroPaletteOrNull()
+        val ink = retro?.ink ?: getColor(R.color.chrome_fg)
+        val muted = retro?.muted ?: getColor(R.color.muted_white)
+        val accent = retro?.accent ?: if (MoonAppearance.isDay(this)) 0xff765022.toInt() else 0xffe9bf85.toInt()
+        val line = retro?.outline ?: getColor(R.color.chrome_line)
+        fun px(value: Int) = dp(value.toFloat()).roundToInt()
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(22), 0, px(22), px(12))
+        }
+        fun render() {
+            body.removeAllViews()
+            fun row(title: String, labels: List<String>, index: Int, choose: (Int) -> Unit) {
+                if (body.childCount != 0) body.addView(View(this).apply { setBackgroundColor(line) },
+                    LinearLayout.LayoutParams(-1, px(1)).apply { topMargin = px(3) })
+                body.addView(TextView(this).apply {
+                    text = title; textSize = 13f; setTextColor(muted)
+                    setPadding(0, px(10), 0, 0)
+                })
+                val group = LinearLayout(this)
+                labels.forEachIndexed { j, label ->
+                    val selectedHere = index == j
+                    val option = LinearLayout(this).apply {
+                        gravity = Gravity.CENTER; orientation = LinearLayout.VERTICAL
+                        isSelected = selectedHere; isFocusable = true
+                        contentDescription = "$title，$label" + if (selectedHere) "，已选中" else ""
+                        setOnClickListener { if (!selectedHere) { choose(j); render() } }
+                    }
+                    option.addView(TextView(this).apply {
+                        text = label; textSize = 14f; gravity = Gravity.CENTER
+                        setTextColor(if (selectedHere) accent else ink)
+                        if (selectedHere) setTypeface(null, Typeface.BOLD)
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(-1, px(36)))
+                    option.addView(View(this).apply {
+                        if (selectedHere) background = android.graphics.drawable.GradientDrawable().apply {
+                            cornerRadius = px(2).toFloat(); setColor(accent)
+                        }
+                    }, LinearLayout.LayoutParams(px(19), px(2)))
+                    group.addView(option, LinearLayout.LayoutParams(0, px(48), 1f))
+                }
+                body.addView(group, LinearLayout.LayoutParams(-1, -2))
+            }
+            val qualities = specs.map { it.quality }.distinct()
+            row("清晰度", qualities.map { VideoLowRatePolicy.displayQuality(videoQualities.getValue(it)) }, qualities.indexOf(selected.quality)) { i ->
+                val options = specs.filter { it.quality == qualities[i] }
+                selected = options.firstOrNull { it.fps == selected.fps && it.stable == selected.stable }
+                    ?: options.firstOrNull { it.fps == 30 && !it.stable }
+                    ?: options.firstOrNull { it.fps == null && !it.stable } ?: options.first()
+            }
+            val rates = specs.filter { it.quality == selected.quality }.map { it.fps }.distinct().sortedBy { it ?: 0 }
+            row("帧率", rates.map { it?.let { fps -> "$fps fps" } ?: "自动" }, rates.indexOf(selected.fps)) { i ->
+                val options = specs.filter { it.quality == selected.quality && it.fps == rates[i] }
+                selected = options.firstOrNull { it.stable == selected.stable } ?: options.first()
+            }
+            val st = specs.filter { it.quality == selected.quality && it.fps == selected.fps }.map { it.stable }.distinct()
+            if (true in st) row("防抖", st.map { if (it) "开启" else "关闭" }, st.indexOf(selected.stable)) { selected = selected.copy(stable = st[it]) }
+        }
+        render()
+        val scroll = ScrollView(this).apply { addView(body) }
+        val sheet = AlertDialog.Builder(this).setTitle("录像规格").setView(scroll).setNegativeButton("取消", null)
+            .setPositiveButton("应用") { _, _ ->
+                if (recording != null || recordingStopping) return@setPositiveButton
+                framePrefs.edit().putString("moon_video_quality_" + key, videoQualities.getValue(selected.quality))
+                    .putInt("moon_video_fps_" + key, selected.fps ?: 0).putBoolean("moon_video_stable_" + key, selected.stable).apply()
+                settingsUi.videoQuality.value(VideoLowRatePolicy.displayQuality(videoQualities.getValue(selected.quality)) +
+                    (selected.fps?.let { " · $it 帧" } ?: ""))
+                if (videoMode && !settingsOpen && (selectedVideoSpecKey != key || selectedVideoSpec != selected))
+                    resumeCameraSession(rebind = true)
+            }.showMoonConfirmation(this, forceModern = settingsOpen)
+        sheet.window?.apply {
+            setLayout(min(resources.displayMetrics.widthPixels - px(20), px(480)), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+            attributes = attributes.apply { y = max(cameraSafe.bottom, px(12)) }
+        }
+    }
+
+    private var zoomRequest: Pair<Camera, Float>? = null
+    private var zoomScheduled = false
+    private fun queueGestureZoom(active: Camera, target: Float) {
+        zoomRequest = active to target
+        if (zoomScheduled) return
+        zoomScheduled = true
+        binding.previewView.postOnAnimation {
+            zoomScheduled = false
+            val latest = zoomRequest.also { zoomRequest = null } ?: return@postOnAnimation
+            if (camera === latest.first && cameraStreamReady && !ultraSelected) {
+                val zoom = latest.first.cameraInfo.zoomState.value ?: return@postOnAnimation
+                val target = PreviewFrameGate.nextZoom(zoom.zoomRatio, latest.second, zoom.minZoomRatio, zoom.maxZoomRatio)
+                    ?: return@postOnAnimation
+                latest.first.cameraControl.setZoomRatio(target)
+            }
+        }
+    }
+
+    private val hideZoomGesture = Runnable {
+        val hud = binding.zoomGestureHUD
+        hud.animate().cancel()
+        if (!motionEnabled()) {
+            hud.visibility = View.GONE
+        } else {
+            hud.animate().alpha(0f).setDuration(100L).withEndAction {
+                hud.visibility = View.GONE
+            }.start()
+        }
+    }
+
+    private fun showZoomGesture(active: Camera, requested: Float) {
+        if (floatingDirectorZoom && (drawerOpen || binding.cameraDrawer.visibility == View.VISIBLE)) return
+        val zoom = active.cameraInfo.zoomState.value ?: return
+        val hud = binding.zoomGestureHUD
+        hud.removeCallbacks(hideZoomGesture)
+        hud.animate().cancel()
+        hud.alpha = 1f
+        hud.visibility = View.VISIBLE
+        val intrinsic = activeAccessory?.intrinsic ?: 1f
+        val effective = requested * intrinsic
+        binding.zoomGestureValue.text = String.format(Locale.US, "%.2f×", effective).replace(Regex("0+×$"), "×").replace(".×", "×")
+        val fraction = if (zoom.maxZoomRatio > zoom.minZoomRatio && zoom.minZoomRatio > 0f)
+            kotlin.math.ln(requested / zoom.minZoomRatio) / kotlin.math.ln(zoom.maxZoomRatio / zoom.minZoomRatio) else 0f
+        binding.zoomGestureProgress.progress = (fraction.coerceIn(0f, 1f) * 1000f).roundToInt()
+        hud.postDelayed(hideZoomGesture, 850L)
+    }
+
+    private fun configureZoomRail() {
+        val row = binding.lensSelector
+        val keys = listOf<View>(binding.lensUltraWideButton, binding.lensWideButton, binding.lensCropButton)
+        var down = 0f
+        var start = 1f
+        var dragged = false
+        var gestureCamera: Camera? = null
+        val touch = View.OnTouchListener { view, e ->
+            val active = camera
+            val available = active != null && cameraStreamReady && minZoomRatio < maxZoomRatio && !ultraSelected
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                gestureCamera = if (available) active else null
+                down = e.rawX
+                start = active?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
+                dragged = false
+                // Blank/divider space has no default click handler to retain this gesture.
+                return@OnTouchListener available && view === row
+            }
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+                val consume = dragged || (view === row && gestureCamera != null)
+                row.parent?.requestDisallowInterceptTouchEvent(false)
+                dragged = false
+                gestureCamera = null
+                return@OnTouchListener consume
+            }
+            if (!available || active == null || active !== gestureCamera) {
+                // Do not apply the old anchor ratio to a newly bound lens.
+                return@OnTouchListener dragged || view === row
+            }
+            if (e.actionMasked == MotionEvent.ACTION_MOVE) {
+                val dx = e.rawX - down
+                if (abs(dx) > dp(8f)) dragged = true
+                if (dragged) {
+                    lensMode = LensMode.CUSTOM
+                    val target = (start * kotlin.math.exp(dx / dp(145f))).coerceIn(minZoomRatio, maxZoomRatio)
+                    row.parent?.requestDisallowInterceptTouchEvent(true)
+                    showZoomGesture(active, target)
+                    queueGestureZoom(active, target)
+                }
+            }
+            dragged || view === row
+        }
+        keys.forEach { it.setOnTouchListener(touch) }
+        row.setOnTouchListener(touch)
+    }
+
+    private fun stopVideoRecording() {
+        val active = recording ?: return
+        if (!recordingStopping) {
+            recordingStopping = true
+            active.stop()
+        }
+    }
+
+    private fun currentCaptureFlow(): CaptureFlow =
+        CaptureFlow.resolve(ultraSelected, photoFilm().takeUnless { directCapture }, { null }, { false }) {
+            budgetStore.canReserve(photoQuality, it)
+        }
+
+    private fun finishShutter() {
+        val exit = shutterGate.finish()
+        directorLivePose?.suspendFrames(false)
+        if (directorPoseKey != null && !isDestroyed && !isFinishing) syncDirectorOverlay()
+        if (exit == null && camera != null && framedStill()) scheduleStillViewportUpdate()
+        if (isDestroyed || isFinishing) return
+        binding.shutterButton.isEnabled = true
+        updateRetroControls()
+        imageCapture?.targetRotation = cameraTargetRotation
+        if (!isAppResumed || !isCameraViewVisible()) return
+        if (exit != null) exit()
+        else if (camera == null || imageCapture == null) resumeCameraSession()
+        else if (!cameraStreamReady || camera?.cameraInfo?.cameraState?.value?.error != null)
+            schedulePreviewRecovery(CAMERA_ERROR_RECOVERY_DELAY_MS, "preview interrupted during shutter")
+    }
+
+    private fun deferCameraExit(action: () -> Unit): Boolean {
+        if (!shutterGate.deferExit(action)) return false
+        showMoonNotice("正在保存原片，稍后打开", Toast.LENGTH_SHORT)
+        return true
+    }
+
+    private fun capturePhoto(localOnly: Boolean = false) {
+        if (directorOneShot.armed) {
+            stopDirectorOneShot()
+            syncDirectorOverlay()
+        }
+        if (drawerOpen || !isCameraViewVisible() || !binding.shutterButton.isEnabled || camera == null || !cameraStreamReady || shutterGate.busy) return
+        val shutterTappedAt = SystemClock.elapsedRealtime()
+        val flow = currentCaptureFlow()
+        val preparedProvider = if (directCapture && !localOnly) editingProvider() else null
+        val authorizedRevision = preparedProvider?.let(::imageConfigRevision)
+        val skipAiReason = when {
+            !directCapture || localOnly -> null
+            preparedProvider == null -> "尚未配置图像服务"
+            !budgetAllows(activeImageQuality(preparedProvider), preparedProvider) -> "冲洗额度不足或无法核验"
+            else -> null
+        }
+        val directProvider = preparedProvider.takeIf { skipAiReason == null }
+        if (directProvider != null && authorizedRevision != null) {
+            val acknowledged = "charge_consent_revision_" + directProvider.name
+            if (framePrefs.getString(acknowledged, null) != authorizedRevision) {
+                AlertDialog.Builder(this).setTitle("启用 AI 直出")
+                    .setMessage("按下快门会先保存原片，再向 ${directProvider.displayName} · ${activeImageModel(directProvider)} 发送一份图片副本。服务可能收费，实际以服务商账单为准。")
+                    .setPositiveButton("确认并拍摄") { _, _ ->
+                        if (editingProvider() == directProvider &&
+                            imageConfigRevision(directProvider) == authorizedRevision && directCapture) {
+                            framePrefs.edit().putString(acknowledged, authorizedRevision).apply()
+                            // This is the shoot-and-send action named on the confirmed button.
+                            capturePhoto()
+                        } else showMoonNotice("服务配置或拍摄模式已变化，请重试", Toast.LENGTH_SHORT)
+                    }.setNeutralButton("仅拍原片") { _, _ -> capturePhoto(localOnly = true) }
+                    .setNegativeButton("取消", null).showMoonConfirmation(this, forceModern = settingsOpen)
+                return
+            }
+        }
+        val requested200 = !directCapture && flow.kind == CaptureFlow.Kind.ULTRA
+        val capture = imageCapture ?: return
+        // Freeze the physical direction at the shutter; no saved-photo callback reads a newer bearing.
+        updateCaptureRotation()
+        val stillTargetRotation = cameraTargetRotation
+        val lensRotation = if (stillTargetRotation == Surface.ROTATION_90 || stillTargetRotation == Surface.ROTATION_270) {
+            camera?.cameraInfo?.let { info -> runCatching {
+                info.getSensorRotationDegrees(stillTargetRotation) to info.getSensorRotationDegrees(Surface.ROTATION_0)
+            }.getOrNull() }
+        } else null
+        capture.targetRotation = stillTargetRotation
+        val capturedFilm = flow.film.takeUnless { directCapture }
+        val instantTicket = retroChrome && retroBody == RetroCameraBody.INSTANT && motionEnabled()
+        val capturedFilmStrength = captureFilmPreviewStrength ?: cameraFilmStrength()
+        val capturedLook = photoLook
+        val capturedQuality = photoQuality
+        val capturedOutputLongEdge = directProvider?.let { aiDirectResolution().longEdge }
+        val dateImprint = if (retroChrome && !directCapture && capturedFilm != null &&
+            framePrefs.getBoolean("retro_date_${retroBody.name}",false))
+            java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("uuuu.MM.dd",Locale.US))
+        else null
+        val handoffPreset: GradePreset? = null
+        val capturedPreset = if (directProvider != null) gradePresets.selected() else null
+        val capturedPresetId = capturedPreset?.let(::coverId)
+        val capturedRecipe = capturedPreset?.let { GradePresetStore.resolve(it, capturedLook) }
+            ?: GradePresetStore.cameraRecipe(capturedLook)
+        val file = runCatching {
+            File.createTempFile("capture_", ".jpg", File(filesDir, "pending").apply { mkdirs() })
+        }.onFailure { Log.w(CAMERA_LOG_TAG, "Unable to create shutter staging file", it) }.getOrNull()
+        if (file == null) {
+            showError("无法保存原片", "手机无法创建拍摄文件，请先检查可用存储空间。")
+            return
+        }
+        check(shutterGate.begin())
+        directorLivePose?.suspendFrames(true)
+        cancelPreviewRecovery()
+        binding.shutterButton.isEnabled = false
+        val maxMode = ultraSupport?.takeIf { requested200 && it.maxPixelMode }
+        if (maxMode != null && Build.VERSION.SDK_INT >= 31) {
+            try {
+                logShutterTiming("submitted", shutterTappedAt, "max_pixel")
+                startMaxPixelCapture(maxMode, file, capturedLook, capturedQuality, capturedRecipe,
+                    handoffPreset, stillTargetRotation, shutterTappedAt)
+                showShutterPress()
+            } catch (error: Exception) {
+                handleCaptureFailure(file, true, error)
+            }
+            return
+        }
+        val timingMode = "camerax_${capture.captureMode}"
+        var exposureNotified = false // callbacks below are dispatched on the main executor
+        fun reportExposure() {
+            if (!exposureNotified) {
+                exposureNotified = true
+                showExposureFeedback()
+            }
+        }
+        try {
+            logShutterTiming("submitted", shutterTappedAt, timingMode)
+            capture.takePicture(
+                ImageCapture.OutputFileOptions.Builder(file).build(),
+                ContextCompat.getMainExecutor(this),
+                object : ImageCapture.OnImageSavedCallback {
+                    override fun onCaptureStarted() {
+                        logShutterTiming("exposure_start", shutterTappedAt, timingMode)
+                        reportExposure()
+                    }
+
+                    override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                        logShutterTiming("staged_jpeg", shutterTappedAt, timingMode)
+                        reportExposure() // Older/extension paths may omit onCaptureStarted.
+                        showCapturedShutterFeedback()
+                        try {
+                            cameraExecutor.execute {
+                                ImageUtils.correctLandscapeCaptureOrientation(file, stillTargetRotation,
+                                    lensRotation?.first, lensRotation?.second)
+                                val belowTarget = requested200 && !verify200(file)
+                                if (belowTarget) {
+                                    runOnUiThread { disable200("这张未达到 200 MP：已按实际尺寸保存原片，并退出 200 MP") }
+                                }
+                                prepareCapturedPhoto(file, capturedLook, capturedQuality, directProvider, capturedRecipe, capturedFilm,
+                                    localFilmStrength = capturedFilmStrength, authorizedRevision = authorizedRevision, skipAiReason = skipAiReason,
+                                    presetId = capturedPresetId, instantPrint = instantTicket, dateImprint = dateImprint,
+                                    outputLongEdge = capturedOutputLongEdge)
+                                if (belowTarget) runOnUiThread { if (!ultraSelected) resumeCameraSession(rebind = true) }
+                            }
+                        } catch (_: java.util.concurrent.RejectedExecutionException) {
+                            // The activity exited after the camera wrote the file. Leave the JPEG for next-start recovery.
+                            logShutterTiming("recover_on_restart", shutterTappedAt, timingMode)
+                        }
+                    }
+
+                    override fun onError(exception: ImageCaptureException) {
+                        logShutterTiming("failed", shutterTappedAt, timingMode)
+                        handleCaptureFailure(file, requested200, exception)
+                    }
+                }
+            )
+            showShutterPress()
+            if (directorPoseKey != null) syncDirectorOverlay()
+            updateRetroControls()
+        } catch (error: Exception) {
+            handleCaptureFailure(file, requested200, error)
+        }
+    }
+
+    private fun handleCaptureFailure(file: File, requested200: Boolean, error: Exception) {
+        file.delete()
+        val code = (error as? ImageCaptureException)?.imageCaptureError
+        Log.e(CAMERA_LOG_TAG, "Still capture failed, CameraX code=$code", error)
+        runOnUiThread {
+            val storageError = code == ImageCapture.ERROR_FILE_IO
+            if (!storageError && !requested200) {
+                suppressExtensionsForRecovery = true
+                suspendDeviceSizes = true
+                standardResolutionOnly = true
+                previewRecoveryAttempts = 0
+            }
+            finishShutter()
+            if (isDestroyed || isFinishing) return@runOnUiThread
+            if (requested200) {
+                disable200("未能取得 200 MP 照片，已退出该模式")
+                resumeCameraSession(rebind = true)
+            } else if (isAppResumed && isCameraViewVisible()) {
+                if (storageError) showError("保存失败", "无法写入本次拍摄，请检查手机剩余存储后重试。")
+                else {
+                    refreshCameraSettingLabels()
+                    resumeCameraSession(rebind = true)
+                    showError("拍摄失败", "已切换到兼容拍摄模式。取景恢复后，请再按一次快门。")
+                }
+            }
+        }
+    }
+
+    private fun verify200(file: File): Boolean =
+        ImageUtils.readOriginalInfo(file)?.let { UltraResolution.is200(it.width, it.height) } == true
+
+    @androidx.annotation.RequiresApi(31)
+    private fun startMaxPixelCapture(
+        capability: UltraCaptureSupport, file: File, look: PhotoLook, quality: PhotoQuality, recipe: GradeRecipe,
+        handoffPreset: GradePreset?, stillTargetRotation: Int, shutterTappedAt: Long
+    ) {
+        stopCameraSession()
+        val requestedDegrees = UltraResolution.jpegRotation(capability.sensorRotation, stillTargetRotation)
+        val uprightDegrees = UltraResolution.jpegRotation(capability.sensorRotation, Surface.ROTATION_0)
+        var exposureNotified = false
+        fun reportExposure() {
+            if (!exposureNotified) {
+                exposureNotified = true
+                showExposureFeedback()
+            }
+        }
+        val shot = MaxPixelShot(applicationContext, capability, stillTargetRotation, file,
+            onExposureStarted = {
+                logShutterTiming("exposure_start", shutterTappedAt, "max_pixel")
+                runOnUiThread { reportExposure() }
+            }
+        ) { success ->
+            logShutterTiming(if (success) "staged_jpeg" else "failed", shutterTappedAt, "max_pixel")
+            runOnUiThread {
+                maxPixelShot = null
+                if (isDestroyed) { file.delete(); return@runOnUiThread }
+                if (!success) {
+                    finishShutter()
+                    disable200("系统未能完成 200 MP 拍摄，已退出该模式")
+                    resumeCameraSession()
+                } else {
+                    reportExposure()
+                    showCapturedShutterFeedback()
+                    cameraExecutor.execute {
+                        ImageUtils.correctLandscapeCaptureOrientation(file, stillTargetRotation, requestedDegrees, uprightDegrees)
+                        val belowTarget = !verify200(file)
+                        if (belowTarget) runOnUiThread { disable200("这张未达到 200 MP：已按实际尺寸保存原片") }
+                        prepareCapturedPhoto(file, look, quality, null, recipe, handoffPreset = handoffPreset)
+                        runOnUiThread { resumeCameraSession() }
+                    }
+                }
+            }
+        }
+        maxPixelShot = shot
+        // Allow the previous CameraX device to close before acquiring the public Camera2 session.
+        binding.root.postDelayed({ if (maxPixelShot === shot && isAppResumed) shot.start() else shot.cancel() }, 220L)
+    }
+
+    private fun prepareCapturedPhoto(source: File, look: PhotoLook, quality: PhotoQuality, provider: ImageProvider?, recipe: GradeRecipe,
+        localFilm: LocalFilmRecipe? = null,
+        localFilmStrength: Int = 70, handoffPreset: GradePreset? = null,
+        authorizedRevision: String? = null, skipAiReason: String? = null, presetId: String? = null,
+        instantPrint: Boolean = false, dateImprint: String? = null, outputLongEdge: Int? = null
+    ) {
+        val originalInfo = ImageUtils.readOriginalInfo(source)
+        val originalUri = try {
+            saveOriginalCopy(source)
+        } catch (_: Exception) {
+            val kept = retainOriginal(source)
+            runOnUiThread {
+                finishShutter()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (kept != null) {
+                    AlertDialog.Builder(this).setTitle("已拍到，暂未保存到相册")
+                        .setMessage("原片已留在 Moon。腾出空间后可重试保存，无需重拍，也不会上传。")
+                        .setPositiveButton("重试保存") { _, _ -> retryRecoveredOriginals() }
+                        .setNegativeButton("稍后", null).show()
+                } else showError("保存失败", "本次照片未能保留，请确认存储空间后再拍摄。")
+            }
+            return
+        }
+        val printBitmap = if (instantPrint) runCatching {
+            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(source)) { decoder, info, _ ->
+                val (width, height) = OriginalCaptureProfile.previewDimensions(info.size.width, info.size.height, 512)
+                decoder.setTargetSize(width, height)
+                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        }.getOrNull() else null
+        val preview = if (provider != null && recipe == GradeRecipe.MONO) {
+            runCatching { ImageUtils.createMonochromePreview(source) }.getOrDefault(source)
+        } else source
+        runOnUiThread {
+            if (isFinishing || isDestroyed) {
+                deleteTemporaryCaptureFiles(source, preview)
+                return@runOnUiThread
+            }
+            lastOriginalInfo = originalInfo
+            if (instantPrint && retroChrome && retroBody==RetroCameraBody.INSTANT) retroShell.savedPhoto(printBitmap)
+            finishShutter()
+            if (provider != null && authorizedRevision != null &&
+                enqueueEnhancement(source, preview, look, quality, provider, recipe, originalGalleryUri = originalUri,
+                    expectedConfigRevision = authorizedRevision, presetId = presetId, outputLongEdge = outputLongEdge)) {
+                showPendingThumbnail(preview)
+                loadPhotoLibrary()
+            } else {
+                deleteTemporaryCaptureFiles(source, preview)
+                loadPhotoLibrary(preferredUri = originalUri)
+                previews.show(binding.latestThumbnail, originalUri, 180, true)
+                binding.latestThumbnail.visibility = View.VISIBLE
+                binding.importIcon.visibility = View.GONE
+                if (localFilm != null) enqueueLocalFilm(originalUri, localFilm, localFilmStrength, dateImprint)
+                val reason = skipAiReason ?: if (provider != null) "未满足发送条件" else null
+                if (reason != null) showMoonNotice("原片已保存，未发送冲洗：$reason", Toast.LENGTH_LONG)
+            }
+        }
+    }
+
+    private fun originalName(file: File) = "MOONCAM_ORIGINAL_" + file.nameWithoutExtension.removePrefix("capture_") + ".jpg"
+
+    private fun saveOriginalCopy(file: File): Uri {
+        val name = originalName(file)
+        return GallerySaver.findCompleted(this, name) ?: GallerySaver.saveFile(this, file, name)
+    }
+
+    private fun recoveryDirectory() = File(filesDir, "original_recovery")
+    private val recoveryFallback = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private fun retainOriginal(source: File): File? {
+        val info = ImageUtils.readOriginalInfo(source) ?: return null
+        if (info.width <= 0 || info.height <= 0) return null
+        val directory = recoveryDirectory()
+        val target = File(directory, source.name)
+        if ((directory.isDirectory || directory.mkdirs()) && source.renameTo(target)) return target
+        // If space is too tight even to create a directory, keep the already captured JPEG in place.
+        return source.takeIf { it.isFile }?.also { recoveryFallback.add(it.absolutePath) }
+    }
+
+    private var recoverySaving = false
+    private var recoveryOffered = false
+    private fun retryRecoveredOriginals() {
+        if (recoverySaving || isDestroyed || shutterGate.busy) return
+        recoverySaving = true
+        cameraExecutor.execute {
+            val files = (recoveryDirectory().listFiles().orEmpty().toList() + recoveryFallback.map(::File))
+                .filter { it.isFile }.distinctBy { it.name }
+            var count = 0
+            files.forEach { file ->
+                if (runCatching { saveOriginalCopy(file) }.isSuccess) {
+                    if (file.delete()) recoveryFallback.remove(file.absolutePath)
+                    count++
+                }
+            }
+            runOnUiThread {
+                recoverySaving = false
+                if (!isDestroyed && !isFinishing) {
+                    if (count > 0) loadPhotoLibrary()
+                    showMoonNotice("已保存 $count 张，仍待保存 ${files.size - count} 张", Toast.LENGTH_LONG)
+                }
+            }
+        }
+    }
+
+    private fun enqueueEnhancement(
+        source: File,
+        preview: File,
+        look: PhotoLook,
+        quality: PhotoQuality,
+        provider: ImageProvider,
+        recipe: GradeRecipe,
+        originalGalleryUri: Uri? = null,
+        useCaptureTimeContext: Boolean = true,
+        schedule: Boolean = true,
+        executionPrompt: String? = null,
+        expectedConfigRevision: String,
+        inputUri: Uri? = null,
+        presetId: String? = null,
+        textEdit: Boolean = false,
+        outputLongEdge: Int? = null
+    ): Boolean {
+        val ticket = runCatching { imageProfiles.ticketForActive() }.getOrNull()
+        if (ticket == null || ticket.provider != provider || ticket.version != expectedConfigRevision ||
+            runCatching { imageProfiles.claim(ticket) }.getOrNull() == null) {
+            showMoonNotice("服务配置变更或不可用，未发送照片", Toast.LENGTH_LONG)
+            return false
+        }
+        val routedQuality = quality.takeIf { provider.editModel(it) == ticket.model }
+            ?: PhotoQuality.entries.firstOrNull { provider.editModel(it) == ticket.model } ?: return false
+        val reservation = budgetStore.tryReserve(routedQuality, provider) ?: run {
+            showBudgetLimitReached()
+            return false
+        }
+        val jobId = UUID.randomUUID().toString()
+        val job = PendingGeneration(
+            id = jobId,
+            sourcePath = source.absolutePath,
+            previewPath = preview.absolutePath,
+            look = look,
+            quality = routedQuality,
+            createdAt = System.currentTimeMillis(),
+            captureZoneId = ZoneId.systemDefault().id,
+            status = GenerationStatus.QUEUED,
+            reservation = reservation,
+            provider = provider,
+            recipe = recipe,
+            originalGalleryUri = originalGalleryUri?.toString(),
+            useCaptureTimeContext = useCaptureTimeContext,
+            configRevision = expectedConfigRevision,
+            executionPrompt = executionPrompt,
+            inputUri = inputUri?.toString(),
+            presetId = presetId,
+            textEdit = textEdit,
+            outputLongEdge = outputLongEdge
+        )
+        if (!generationStore.add(job.bindApiRoute(ticket))) {
+            budgetStore.release(job, status = "queue_write_failed")
+            showMoonNotice("未能保存冲洗任务，照片未发送。请重试。", Toast.LENGTH_LONG)
+            return false
+        }
+        refreshPendingGenerations()
+        if (!schedule) return true
+        return try {
+            GenerationWorkScheduler.enqueue(this)
+            updateBudgetIndicator()
+            updateProcessingIndicators()
+            true
+        } catch (error: Exception) {
+            // A running worker can claim the durable entry before this enqueue call returns.
+            // Never release its reservation or ask the caller to discard its staged photo.
+            val removed = generationStore.removeIfStatus(job.id, GenerationStatus.QUEUED)
+            if (removed != null) budgetStore.release(removed, status = "enqueue_failed")
+            refreshPendingGenerations()
+            showMoonNotice(if (removed != null) "无法启动后台冲洗" else "冲洗任务已保留，可在队列查看进度", Toast.LENGTH_LONG)
+            removed == null
+        }
+    }
+
+    private fun showPendingThumbnail(file: File) {
+        val fromHidden = binding.latestThumbnail.visibility != View.VISIBLE
+        previews.show(binding.latestThumbnail, Uri.fromFile(file), 180, true)
+        binding.latestThumbnail.visibility = View.VISIBLE
+        binding.importIcon.visibility = View.GONE
+        updateProcessingIndicators()
+        animateThumbnail(fromHidden = fromHidden)
+    }
+
+    private fun logShutterTiming(phase: String, tappedAt: Long, mode: String) {
+        Log.i(CAMERA_LOG_TAG, "MOON_SHUTTER phase=$phase mode=$mode elapsedMs=${SystemClock.elapsedRealtime() - tappedAt}")
+    }
+
+    private fun showExposureFeedback() {
+        if (!isDestroyed && usesCameraSounds() && (isAppResumed || MoonCameraSounds.required())) {
+            cameraSounds?.photo(retroBody.takeIf { retroChrome }, retroSoundsEnabled())
+        }
+        if (isAppResumed && !isFinishing && !isDestroyed && isCameraViewVisible()) showCaptureFlash()
+    }
+
+    private fun showCapturedShutterFeedback() {
+        if (!isAppResumed || isFinishing || isDestroyed || !isCameraViewVisible()) return
+        playHaptic(HapticCue.SHUTTER, binding.shutterButton)
+        if (isFoldLayout) binding.foldProcessingStatus.setText(R.string.moon_shot_acquired)
+    }
+
+    // Touch feedback never substitutes a live preview frame for the picture or delays submission with a GPU read.
+    private fun showShutterPress() {
+        if (!motionEnabled()) return
+        binding.shutterButton.animate().cancel()
+        binding.shutterButton.animate()
+            .scaleX(0.86f)
+            .scaleY(0.86f)
+            .setDuration(65L)
+            .withEndAction {
+                binding.shutterButton.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(115L)
+                    .start()
+            }
+            .start()
+
+    }
+
+    private fun deleteTemporaryCaptureFiles(source: File, preview: File) {
+        source.delete()
+        if (preview != source) preview.delete()
+    }
+
+    private fun animateThumbnail(fromHidden: Boolean) {
+        binding.latestThumbnail.apply {
+            animate().cancel()
+            if (!isAppResumed) {
+                alpha = 1f
+                scaleX = 1f
+                scaleY = 1f
+                return
+            }
+            if (fromHidden) {
+                alpha = 0f
+                scaleX = 0.82f
+                scaleY = 0.82f
+            } else {
+                alpha = 1f
+                scaleX = 0.94f
+                scaleY = 0.94f
+            }
+            animate()
+                .alpha(1f)
+                .scaleX(1.04f)
+                .scaleY(1.04f)
+                .setDuration(170)
+                .withEndAction {
+                    animate().scaleX(1f).scaleY(1f).setDuration(110).start()
+                }
+                .start()
+        }
+    }
+
+    private fun viewerItems(): List<ViewerItem> =
+        pendingGenerations.sortedByDescending { it.createdAt }.map(ViewerItem::Pending) +
+            appPhotos.map(ViewerItem::Saved)
+
+    private fun rollGroups(): List<RollGroup<ViewerItem>> = cachedRollGroups ?: groupRoll(viewerItems().map { item ->
+        when (item) {
+            is ViewerItem.Pending -> RollEntry(
+                item, item.stableId, item.generation.originalGalleryUri, item.generation.createdAt, RollEntry.Role.PENDING
+            )
+            is ViewerItem.Saved -> {
+                val key = item.photo.uri.toString()
+                val source = sourceLinks[key]
+                val role = when {
+                    PhotoKind.of(item.photo.displayName) == PhotoKind.LOCAL -> RollEntry.Role.LOCAL
+                    source != null -> RollEntry.Role.RESULT
+                    PhotoKind.of(item.photo.displayName) == PhotoKind.ORIGINAL -> RollEntry.Role.ORIGINAL
+                    PhotoKind.of(item.photo.displayName) == PhotoKind.GENERATED -> RollEntry.Role.RESULT
+                    else -> RollEntry.Role.UNKNOWN
+                }
+                val time = resultDetails[key]?.finishedAt ?: (item.photo.dateAddedSeconds * 1_000L)
+                RollEntry(item, key, source, time, role)
+            }
+        }
+    }).map { group ->
+        group.copy(entries = stableVersions.assign(group.id, group.entries))
+    }.also { cachedRollGroups = it }
+
+    private val stableVersions by lazy { StableVersionStore(this) }
+
+    private fun activeRollGroup(): RollGroup<ViewerItem>? =
+        rollGroups().firstOrNull { group -> group.entries.any { it.value.stableId == viewingId } }
+
+    private fun rollFacet(entry: RollEntry<ViewerItem>): RollFacet? {
+        val result = resultDetails[entry.key] ?: return null
+        val title = result.title.takeIf { it.isNotBlank() }
+        return RollFacet(result.category ?: knownRecipeCategories[title], title)
+    }
+
+    private fun visibleRollGroups(): List<RollGroup<ViewerItem>> {
+        val groups = rollGroups()
+        if (rollFilter.kind == RollFilter.Kind.ALL) return groups
+        val snapshot = cachedProjection
+        if (snapshot?.first == rollFilter) return snapshot.second
+        return groups.mapNotNull { rollFilter.project(it, ::rollFacet) }.also { cachedProjection = rollFilter to it }
+    }
+
+    private fun applyRollFilter(filter: RollFilter) {
+        if (filter.kind != RollFilter.Kind.LOCAL) pendingSavedCopyFocus = null
+        val leavingAlternate = timelineMedia != null
+        if (leavingAlternate) setTimelineMedia(null)
+        if (rollFilter == filter && !leavingAlternate) { renderTimelineFilterChips(); return }
+        val reset = rollFilter != filter
+        rollFilter = filter
+        rollSelecting = false
+        selectedSources.clear()
+        if (reset) timelineLimit = TILE_PAGE_SIZE
+        renderRollTimeline(reset = reset)
+    }
+
+    private fun currentViewerItem(): ViewerItem? = viewingId?.let { id -> viewerItems().firstOrNull { it.stableId == id } }
+
+    private fun refreshPendingGenerations() {
+        val next = generationStore.list()
+        if (pendingGenerations == next) return
+        pendingGenerations.clear()
+        pendingGenerations += next
+        cachedRollGroups = null
+        cachedProjection = null
+    }
+
+    private fun refreshGenerationState(completedUri: Uri? = null, reloadPhotos: Boolean = false) {
+        val visibleId = currentViewerItem()?.stableId
+        refreshPendingGenerations()
+        updateBudgetIndicator()
+        updateLibraryThumbnail()
+        if (reloadPhotos || completedUri != null) loadPhotoLibrary(completedUri, visibleId)
+        else if (binding.rollTimelineOverlay.visibility == View.VISIBLE && rollItems != viewerItems()) renderRollTimeline()
+        if (!reloadPhotos && binding.resultOverlay.visibility == View.VISIBLE && visibleId != null) {
+            val rows = viewerItems()
+            val index = rows.indexOfFirst { it.stableId == visibleId }
+            if (index >= 0) {
+                currentPhotoIndex = index
+                refreshViewerPresentation(rows[index])
+            } else closePhotoViewer()
+        }
+        updateProcessingIndicators()
+    }
+
+    private fun cleanupOrphanPendingFiles() {
+        recoveryDirectory().mkdirs()
+        val tracked = generationStore.list().flatMap { job ->
+            listOfNotNull(job.sourcePath, job.previewPath, job.resultPath)
+        }.toSet()
+        File(filesDir, "pending").listFiles()?.forEach { file ->
+            if (file.absolutePath !in tracked) {
+                if (file.name.startsWith("capture_") && ImageUtils.readOriginalInfo(file) != null) {
+                    if (runCatching { GallerySaver.findCompleted(this, originalName(file)) }.getOrNull() != null) file.delete()
+                    else retainOriginal(file)
+                } else file.delete()
+            }
+        }
+    }
+
+    private fun loadPhotoLibrary(preferredUri: Uri? = null, visibleIdOverride: String? = null) {
+        val visibleId = visibleIdOverride ?: currentViewerItem()?.stableId
+        val requestPhoto = displayedPhotoUri
+        val request = ++libraryRequest
+        galleryExecutor.execute {
+            val loaded = runCatching { GallerySaver.listEditedPhotos(this) }.getOrNull() ?: return@execute
+            val links = importLinkStore.snapshot()
+            val details = importLinkStore.resultDetails()
+            runOnUiThread {
+                if (request != libraryRequest || isDestroyed) return@runOnUiThread
+                val activeId = viewingId
+                refreshPendingGenerations()
+                val changed = appPhotos != loaded || sourceLinks != links || resultDetails != details
+                sourceLinks = links
+                resultDetails = details
+                if (changed) {
+                    cachedRollGroups = null
+                    cachedProjection = null
+                    appPhotos.clear()
+                    appPhotos.addAll(loaded)
+                }
+                updateLibraryThumbnail()
+                if (binding.resultOverlay.visibility == View.VISIBLE) {
+                    val items = viewerItems()
+                    if (items.isEmpty()) {
+                        returnToCamera()
+                    } else {
+                        val preferred = preferredUri.takeIf { visibleId == activeId && requestPhoto == displayedPhotoUri }
+                        val target = preferred?.let { uri ->
+                            items.indexOfFirst {
+                                it is ViewerItem.Saved && it.photo.uri == uri
+                            }.takeIf { it >= 0 }
+                        } ?: activeId?.let { id ->
+                            items.indexOfFirst { it.stableId == id }.takeIf { it >= 0 }
+                        }
+                        if (target == null) closePhotoViewer()
+                        else if (preferred != null || items[target].stableId != activeId) showPhotoAt(target)
+                        else {
+                            currentPhotoIndex = target
+                            refreshViewerPresentation(items[target])
+                        }
+                    }
+                }
+                if (binding.rollTimelineOverlay.visibility == View.VISIBLE &&
+                    (changed || rollItems != viewerItems())) renderRollTimeline()
+                val savedCopyFocus = pendingSavedCopyFocus
+                if (savedCopyFocus != null && timelineMedia == null &&
+                    rollFilter.kind == RollFilter.Kind.LOCAL && binding.rollTimelineOverlay.visibility == View.VISIBLE &&
+                    binding.importEditorOverlay.visibility != View.VISIBLE && !settingsOpen) {
+                    viewerItems().asSequence().filterIsInstance<ViewerItem.Saved>()
+                        .firstOrNull { it.photo.uri == savedCopyFocus }?.let {
+                            pendingSavedCopyFocus = null
+                            openTimelineItem(it.stableId)
+                        }
+                }
+                if (binding.rollTimelineOverlay.visibility == View.VISIBLE && timelineMedia == null &&
+                    binding.importEditorOverlay.visibility != View.VISIBLE && !settingsOpen) {
+                    restoreTimelineAnchor?.let { anchor ->
+                        restoreTimelineAnchor = null
+                        timelineRecycler.restoreAnchor(anchor)
+                    }
+                    restoreViewerId?.let { exact ->
+                        restoreViewerId = null
+                        val savedDraft = restoreFilmDraft
+                        restoreFilmDraft = null
+                        val index = viewerItems().indexOfFirst { it.stableId == exact }
+                        if (index >= 0) {
+                            val savedAnchor = returnAlbumAnchor
+                            openTimelineItem(exact)
+                            returnAlbumAnchor = savedAnchor
+                            viewerOpenedFromTimeline = restoreViewerFromAlbum
+                            if (savedDraft != null) applyViewerLocalFilm(savedDraft)
+                        } else showMoonNotice("上次看的照片已不可读", Toast.LENGTH_SHORT)
+                    }
+                }
+                if (preferredUri != null) animateThumbnail(fromHidden = false)
+                updateProcessingIndicators()
+            }
+        }
+    }
+
+    private fun updateLibraryThumbnail() {
+        val pending = pendingGenerations.maxByOrNull { it.createdAt }
+        val latest = appPhotos.firstOrNull { PhotoKind.of(it.displayName) == PhotoKind.ORIGINAL } ?: appPhotos.firstOrNull()
+        when {
+            latest != null -> previews.show(binding.latestThumbnail, latest.uri, 180, true)
+            pending != null -> previews.show(binding.latestThumbnail, Uri.fromFile(File(pending.previewPath)), 180, true)
+            else -> previews.clear(binding.latestThumbnail)
+        }
+        val hasContent = pending != null || latest != null
+        binding.latestThumbnail.visibility = if (hasContent) View.VISIBLE else View.GONE
+        binding.importIcon.visibility = if (hasContent) View.GONE else View.VISIBLE
+        updateFoldPreviewPanel()
+    }
+
+    private fun updateFoldPreviewPanel() {
+        if (!isFoldLayout) {
+            binding.foldProcessingAnimation.stop()
+            binding.foldGenerationEffect.stop()
+            return
+        }
+        val pending = pendingGenerations.maxByOrNull { it.createdAt }
+        val latest = appPhotos.firstOrNull()
+        when {
+            pending != null -> {
+                previews.show(binding.foldPreviewImage, Uri.fromFile(File(pending.previewPath)), 720, true)
+                val isPaused = pending.status == GenerationStatus.PAUSED
+                binding.foldProcessingStatus.setText(
+                    if (isPaused) R.string.moon_processing_paused else R.string.moon_processing
+                )
+                if (isAppResumed && !isPaused) {
+                    binding.foldProcessingAnimation.start()
+                    binding.foldGenerationEffect.start()
+                } else {
+                    binding.foldProcessingAnimation.stop()
+                    binding.foldGenerationEffect.stop()
+                }
+            }
+            latest != null -> {
+                previews.show(binding.foldPreviewImage, latest.uri, 720, true)
+                binding.foldProcessingStatus.setText(R.string.moon_last_shot)
+                binding.foldProcessingAnimation.stop()
+                binding.foldGenerationEffect.stop()
+            }
+            else -> {
+                previews.clear(binding.foldPreviewImage)
+                binding.foldProcessingStatus.setText(R.string.moon_ready)
+                binding.foldProcessingAnimation.stop()
+                binding.foldGenerationEffect.stop()
+            }
+        }
+    }
+
+    private fun openPhotoLibrary() {
+        if (!recoveryOffered && (recoveryDirectory().list()?.isNotEmpty() == true || recoveryFallback.isNotEmpty())) {
+            recoveryOffered = true
+            binding.root.post {
+                if (!isDestroyed && !isFinishing) AlertDialog.Builder(this).setTitle("有原片还没保存")
+                    .setMessage("这些原片还在 Moon。可以重试保存到相册，不会重新拍摄或上传。")
+                    .setPositiveButton("重试保存") { _, _ -> retryRecoveredOriginals() }
+                    .setNegativeButton("稍后", null).show()
+            }
+        }
+        if (recording != null) return
+        setDrawer(false)
+        if (deferCameraExit(::openPhotoLibrary)) return
+        stopCameraSession()
+        binding.frontCameraButton.visibility = View.GONE
+        binding.rollTimelineOverlay.visibility = View.VISIBLE
+        syncScreenOrientation()
+        binding.rollTimelineOverlay.bringToFront()
+        renderRollTimeline()
+        requestLegacyRollAccessIfNeeded()
+        updateRotationSensorRegistration()
+        updateProcessingIndicators()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestLegacyRollAccessIfNeeded() {
+        // Public build: the predecessor-app roll check from private builds is removed.
+        // Device-gallery permission is requested explicitly from openDeviceGallery().
+    }
+
+    private fun deviceGalleryPermissions(): Array<String> = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES,
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    private fun devicePhotoAccess(): DevicePhotoAccess {
+        fun granted(permission: String) =
+            ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+        val permissions = deviceGalleryPermissions()
+        return classifyDevicePhotoAccess(granted(permissions[0]), permissions.getOrNull(1)?.let(::granted) == true)
+    }
+
+    private fun openDeviceGallery() {
+        showDeviceGallery()
+        if (devicePhotoAccess() == DevicePhotoAccess.NONE) deviceGalleryPermissionLauncher.launch(deviceGalleryPermissions())
+    }
+
+    private fun canBrowseDeviceVideos(): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return devicePhotoAccess() == DevicePhotoAccess.FULL
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED ||
+            Build.VERSION.SDK_INT >= 34 && ContextCompat.checkSelfPermission(this,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestDeviceVideoAccess() {
+        val permissions = when {
+            Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
+            else -> deviceGalleryPermissions()
+        }
+        deviceVideoPermissionLauncher.launch(permissions)
+    }
+
+    private fun showDeviceGallery() {
+        val access = devicePhotoAccess()
+        if (deviceGalleryAccessOnLoad != null && deviceGalleryAccessOnLoad != access) deviceGalleryAnchor = null
+        deviceGalleryAccessOnLoad = access
+        deviceGalleryVideosOnLoad = canBrowseDeviceVideos()
+        setTimelineMedia("device")
+        renderTimelineFilterChips()
+        showMoonDeviceGallery(binding.timelineAlternate, previews, galleryExecutor, access,
+            restore = deviceGalleryAnchor, onAnchorChanged = { deviceGalleryAnchor = it },
+            onManageAccess = {
+                if (devicePhotoAccess() == DevicePhotoAccess.FULL ||
+                    devicePhotoAccess() == DevicePhotoAccess.NONE &&
+                    !deviceGalleryPermissions().any(::shouldShowRequestPermissionRationale)) {
+                    // Also works when "don't ask again" is active. The automatic entry path
+                    // already offered the OS prompt; this button is explicitly for Settings.
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", packageName, null)))
+                } else deviceGalleryPermissionLauncher.launch(deviceGalleryPermissions())
+            },
+            onPick = ::choosePhotoToImport, onSelected = ::showImportEditor,
+            videoAccess = deviceGalleryVideosOnLoad,
+            onVideoSelected = ::showDeviceVideo,
+            onManageVideoAccess = ::requestDeviceVideoAccess,
+            onPhotoNavigation = { candidates -> devicePhotoNavigation = candidates })
+    }
+
+    private fun choosePhotoToImport() {
+        devicePhotoNavigation = emptyList()
+        playHaptic(HapticCue.TAP)
+        importPhotoLauncher.launch(arrayOf("image/*"))
+    }
+
+    private fun showDeviceVideo(uri: Uri) {
+        systemVideoDialog?.dismiss()
+        val video = android.widget.VideoView(this)
+        val player = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(video, FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
+        }
+        val available = binding.timelineAlternate.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        player.minimumHeight = (available * .55f).toInt()
+        val dialog = AlertDialog.Builder(this).setTitle("本机录像").setView(player)
+            .setPositiveButton("关闭",null).showMoonConfirmation(this, forceModern = true)
+        systemVideoDialog = dialog
+        val controls = android.widget.MediaController(this).apply { setAnchorView(video) }
+        video.setMediaController(controls)
+        video.setOnPreparedListener { if (systemVideoDialog === dialog) video.start() }
+        video.setOnErrorListener { _,_,_ ->
+            if (systemVideoDialog === dialog) {
+                dialog.dismiss()
+                showError("无法播放", "请检查这段视频的访问权限或格式。")
+            }
+            true
+        }
+        dialog.setOnDismissListener {
+            video.stopPlayback()
+            if (systemVideoDialog === dialog) systemVideoDialog = null
+        }
+        video.setVideoURI(uri)
+    }
+
+    private fun resetImportPhotoZoom() {
+        importPhotoScale = 1f
+        binding.importPreviewImage.apply {
+            scaleX = 1f; scaleY = 1f
+            translationX = 0f; translationY = 0f
+        }
+    }
+
+    private fun configureImportPhotoGestures() {
+        val image = binding.importPreviewImage
+        var downX = 0f
+        var downY = 0f
+        var lastX = 0f
+        var lastY = 0f
+        val pinch = ScaleGestureDetector(this, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                importPhotoGestureActive = true
+                importPhotoScale = (importPhotoScale * detector.scaleFactor).coerceIn(1f,4f)
+                image.scaleX = importPhotoScale
+                image.scaleY = importPhotoScale
+                if (importPhotoScale <= 1.01f) resetImportPhotoZoom()
+                return true
+            }
+        })
+        image.setOnTouchListener { _, event ->
+            if (importingSource || awaitingImportFilmRestore) return@setOnTouchListener false
+            pinch.onTouchEvent(event)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    importPhotoGestureActive = false
+                    downX = event.x; downY = event.y
+                    lastX = event.rawX; lastY = event.rawY
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> importPhotoGestureActive = true
+                MotionEvent.ACTION_MOVE -> {
+                    if (!pinch.isInProgress && event.pointerCount == 1 && importPhotoScale > 1.01f) {
+                        val maxX = image.width * (importPhotoScale - 1f) / 2f
+                        val maxY = image.height * (importPhotoScale - 1f) / 2f
+                        image.translationX = (image.translationX + event.rawX - lastX).coerceIn(-maxX,maxX)
+                        image.translationY = (image.translationY + event.rawY - lastY).coerceIn(-maxY,maxY)
+                    }
+                    lastX = event.rawX; lastY = event.rawY
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dx = event.x - downX
+                    if (!importPhotoGestureActive && importPhotoScale <= 1.01f &&
+                        kotlin.math.abs(dx) > dp(56f) && kotlin.math.abs(dx) > kotlin.math.abs(event.y-downY)*1.4f) {
+                        val index = devicePhotoNavigation.indexOf(pendingImportOriginalUri)
+                        if (index >= 0) devicePhotoNavigation.getOrNull(index + if (dx < 0f) 1 else -1)?.let(::showImportEditor)
+                    } else image.performClick()
+                }
+            }
+            true
+        }
+    }
+
+    private fun showDevicePhotoDetails() {
+        val uri = pendingImportOriginalUri ?: return
+        val heading = listOf(MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.WIDTH,
+            MediaStore.Images.Media.HEIGHT, MediaStore.Images.Media.DATE_ADDED)
+        galleryExecutor.execute {
+            val details = runCatching {
+                contentResolver.query(uri, heading.toTypedArray(), null, null, null)?.use { row ->
+                    if (!row.moveToFirst()) return@use null
+                    val width = row.getInt(1)
+                    val height = row.getInt(2)
+                    val seconds = row.getLong(3)
+                    listOfNotNull(row.getString(0), if (width > 0 && height > 0) "$width × $height 像素" else null,
+                        if (seconds > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(seconds*1000L)) else null)
+                        .joinToString("\n").ifBlank { null }
+                }
+            }.getOrNull()
+            runOnUiThread {
+                if (isDestroyed || isFinishing || uri != pendingImportOriginalUri) return@runOnUiThread
+                AlertDialog.Builder(this).setTitle("照片详情").setMessage(details ?: "系统未提供这张照片的详细资料。")
+                    .setPositiveButton("关闭",null).showMoonConfirmation(this, forceModern = true)
+            }
+        }
+    }
+
+    private fun showImportEditor(originalUri: Uri) {
+        resetImportPhotoZoom()
+        pendingSavedCopyFocus = null
+        ++importTicket
+        importingSource = false
+        binding.importDevelopButton.isEnabled = true
+        binding.importDevelopButton.text = "AI 冲洗"
+        pendingImportOriginalUri = originalUri
+        refreshGradeLabels()
+        val previewStartedAt = SystemClock.elapsedRealtime()
+        previews.show(binding.importPreviewImage, originalUri, 960, false) { loaded ->
+            if (loaded) Log.i(CAMERA_LOG_TAG, "Photo picker return to preview: ${SystemClock.elapsedRealtime() - previewStartedAt} ms")
+            if (!loaded && pendingImportOriginalUri == originalUri && binding.importEditorOverlay.visibility == View.VISIBLE) {
+                showError("预览不可用", "无法读取预览，可能是照片尚未下载或格式不受支持。")
+            }
+        }
+        binding.importEditorOverlay.visibility = View.VISIBLE
+        syncScreenOrientation()
+        binding.importEditorOverlay.bringToFront()
+        playHaptic(HapticCue.CONFIRM)
+    }
+
+    private fun editDevicePhotoLocally(restore: FilmDialogDraft? = null) {
+        val input = pendingImportOriginalUri ?: return
+        if (importingSource || awaitingImportFilmRestore || binding.importEditorOverlay.visibility != View.VISIBLE) return
+        val ticket = importTicket
+        showLocalFilm(input, filmExecutor, restore = restore, onDraftChanged = { activeFilmDraft = it },
+            onClosed = { activeFilmDraft = null }) { savedCopy ->
+            activeFilmDraft = null
+            if (isFinishing || isDestroyed || importTicket != ticket) return@showLocalFilm
+            cancelImportEditor()
+            setTimelineMedia(null)
+            applyRollFilter(RollFilter(RollFilter.Kind.LOCAL))
+            pendingSavedCopyFocus = savedCopy
+            loadPhotoLibrary()
+            showMoonNotice("滤镜副本已保存到 Moon 相册", Toast.LENGTH_SHORT)
+        }
+    }
+
+    private fun enqueueImportedPhoto() {
+        val uri = pendingImportOriginalUri ?: return
+        if (importingSource) return
+        importingSource = true
+        val ticket = ++importTicket
+        binding.importDevelopButton.isEnabled = false
+        binding.importFilmButton.isEnabled = false
+        binding.importEditorCloseButton.isEnabled = false
+        binding.importDevelopButton.text = "正在导入…"
+        galleryExecutor.execute {
+            val saved = runCatching {
+                val file = ImageUtils.copyUriToPending(this, uri)
+                try { GallerySaver.saveImportedOriginal(this, file) } finally { file.delete() }
+            }
+            runOnUiThread {
+                if (isDestroyed || ticket != importTicket) return@runOnUiThread
+                importingSource = false
+                binding.importDevelopButton.isEnabled = true
+                binding.importFilmButton.isEnabled = true
+                binding.importEditorCloseButton.isEnabled = true
+                binding.importDevelopButton.text = "AI 冲洗"
+                saved.onSuccess { imported ->
+                    cancelImportEditor()
+                    setTimelineMedia(null)
+                    loadPhotoLibrary()
+                    showAgentPanel(imported, imported, browseAll = true)
+                }.onFailure {
+                    showError("导入失败", "无法读取或保存这张照片；手机原图没有改动。")
+                }
+            }
+        }
+    }
+
+    private fun cancelImportEditor() {
+        if (importingSource) return
+        playHaptic(HapticCue.TAP)
+        ++importTicket
+        importingSource = false
+        pendingImportOriginalUri = null
+        activeFilmDraft = null
+        restoreFilmDraft = null
+        awaitingImportFilmRestore = false
+        resetImportPhotoZoom()
+        previews.clear(binding.importPreviewImage)
+        binding.importPreviewImage.colorFilter = null
+        binding.importEditorOverlay.visibility = View.GONE
+        binding.rollTimelineOverlay.bringToFront()
+    }
+
+    private fun renderRollTimeline(anchor: MoonTimelineAnchor? = timelineRecycler.saveAnchor(), reset: Boolean = false) {
+        rollItems = viewerItems()
+        refreshSelectionControls()
+        renderTimelineFilterChips()
+        binding.timelineSubtitle.visibility = View.GONE
+        updateQueueButton()
+        val items = visibleRollGroups()
+        val count = minOf(timelineLimit, items.size)
+        val zone = ZoneId.systemDefault()
+        val rows = buildList<MoonTimelineRow> {
+            if (count == 0) {
+                add(MoonTimelineRow.Action(
+                    if (rollFilter.kind == RollFilter.Kind.ALL) "还没有照片" else "这个分类还没有照片", false))
+            } else {
+                val groups = items.subList(0, count).groupBy {
+                    YearMonth.from(java.time.Instant.ofEpochMilli(it.sortTime).atZone(zone)).toString()
+                }.toSortedMap(compareByDescending { it })
+                groups.forEach { (key, photos) ->
+                    val month = MoonTimelineMonth(key, budgetMonthLabel(key).lowercase(Locale.US), photos.size)
+                    add(MoonTimelineRow.Header(month))
+                    photos.asSequence().map(::timelineTile).chunked(3).forEach { add(MoonTimelineRow.Photos(month, it)) }
+                }
+                if (items.size > count) add(MoonTimelineRow.Action("加载更多照片", true))
+            }
+        }
+        timelineRecycler.setRows(rows, if (reset) null else anchor, reset)
+        timelineRecycler.activateImages(timelineMedia == null && isAppResumed)
+        binding.timelineScroll.post { updateStickyMonthHeader() }
+    }
+
+    private fun loadMoreTimeline() {
+        if (timelineMedia != null || binding.rollTimelineOverlay.visibility != View.VISIBLE) return
+        val count = visibleRollGroups().size
+        if (count <= timelineLimit) return
+        timelineLimit = (timelineLimit + TILE_PAGE_SIZE).coerceAtMost(count)
+        renderRollTimeline()
+    }
+
+    private fun updateStickyMonthHeader() {
+        if (timelineMedia != null || binding.rollTimelineOverlay.visibility != View.VISIBLE) {
+            binding.stickyMonthHeader.visibility = View.INVISIBLE
+            return
+        }
+        val sticky = timelineRecycler.sticky()
+        if (sticky == null) {
+            binding.stickyMonthHeader.tag = null
+            binding.stickyMonthTitle.text = ""
+            binding.stickyMonthSubtitle.text = ""
+            binding.stickyMonthHeader.translationY = 0f
+            binding.stickyMonthHeader.visibility =
+                if (pendingGenerations.isEmpty()) View.INVISIBLE else View.VISIBLE
+            return
+        }
+        if (binding.stickyMonthHeader.tag != sticky.month.key) {
+            binding.stickyMonthHeader.tag = sticky.month.key
+            binding.stickyMonthTitle.text = sticky.month.title
+        }
+        val count = resources.getQuantityString(R.plurals.moon_photo_count, sticky.month.count, sticky.month.count)
+        if (binding.stickyMonthSubtitle.text != count) binding.stickyMonthSubtitle.text = count
+        binding.stickyMonthHeader.visibility = View.VISIBLE
+        binding.stickyMonthHeader.translationY =
+            ((sticky.nextTop ?: Int.MAX_VALUE) - binding.stickyMonthHeader.height).coerceAtMost(0).toFloat()
+    }
+
+    private fun timelineTile(group: RollGroup<ViewerItem>): MoonTimelineTile {
+        val item = group.cover.value
+        val jobs = group.entries.mapNotNull { (it.value as? ViewerItem.Pending)?.generation }
+        val status = when {
+            jobs.any { it.status == GenerationStatus.PROCESSING } -> "冲洗中"
+            jobs.any { it.status == GenerationStatus.READY_TO_SAVE } -> "保存中"
+            jobs.any { it.status == GenerationStatus.QUEUED } -> "已排队"
+            jobs.isNotEmpty() -> "已暂停"
+            else -> null
+        }
+        val isAi = group.cover.role == RollEntry.Role.RESULT
+        val tag = if (isAi) "AI" else if (group.cover.role == RollEntry.Role.LOCAL)
+            resultDetails[group.cover.key]?.title?.takeIf { it.isNotBlank() } ?: "滤镜" else status
+        val description = if (isAi) "打开冲洗照片" else if (status != null) "打开照片，$status" else "打开照片"
+        val uri = when (item) {
+            is ViewerItem.Pending -> Uri.fromFile(File(item.generation.previewPath))
+            is ViewerItem.Saved -> item.photo.uri
+        }
+        return MoonTimelineTile(group.id, item.stableId, uri, tag, isAi, description, group.source)
+    }
+
+    private var timelineChipState: Pair<RollFilter, String?>? = null
+
+    private data class AlbumTab(val label: String, val filter: RollFilter?)
+
+    private fun albumTabs(): List<AlbumTab> = buildList {
+        add(AlbumTab(getString(R.string.moon_gallery_all), RollFilter(RollFilter.Kind.ALL)))
+        add(AlbumTab(getString(R.string.show_original), RollFilter(RollFilter.Kind.ORIGINAL)))
+        add(AlbumTab(getString(R.string.moon_camera_local_film), RollFilter(RollFilter.Kind.LOCAL)))
+        add(AlbumTab(getString(R.string.moon_gallery_ai), RollFilter(RollFilter.Kind.DEVELOPED)))
+        add(AlbumTab(getString(R.string.moon_gallery_footage), null))
+    }
+
+    private fun albumTabIndex(tabs: List<AlbumTab>): Int = tabs.indexOfFirst { tab ->
+        if (timelineMedia == "video" || timelineMedia == "player") tab.filter == null
+        else if (timelineMedia == null) tab.filter == rollFilter else false
+    }
+
+    private fun selectAlbumTab(tab: AlbumTab, direction: Int) {
+        if (tab.filter == rollFilter && timelineMedia == null || tab.filter == null && timelineMedia == "video") return
+        val surface = binding.timelineSwipeSurface
+        surface.animate().cancel()
+        surface.translationX = 0f
+        surface.alpha = 1f
+        if (tab.filter == null) showVideoRoll() else applyRollFilter(tab.filter)
+        if (direction == 0 || !motionEnabled() || binding.rollTimelineOverlay.visibility != View.VISIBLE) return
+        surface.translationX = dp(16f) * direction
+        surface.alpha = .8f
+        surface.animate().translationX(0f).alpha(1f).setDuration(165L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+    }
+
+    private fun renderTimelineFilterChips() {
+        val state = rollFilter to timelineMedia
+        if (timelineChipState == state) return
+        timelineChipState = state
+        val row = binding.timelineFilterChips
+        val rail = binding.timelineCategories
+        val oldX = rail.scrollX
+        val tabs = albumTabs()
+        val current = albumTabIndex(tabs)
+        row.removeAllViews()
+        tabs.forEachIndexed { index, tab ->
+            val selected = index == current
+            row.addView(TextView(this).apply {
+                text = tab.label
+                isSelected = selected
+                gravity = Gravity.CENTER
+                textSize = 14f
+                maxLines = 1
+                setTextColor(getColor(if (selected) R.color.chrome_selected_fg else R.color.chrome_fg))
+                setPadding(dp(11f).toInt(), 0, dp(11f).toInt(), 0)
+                if (selected) setBackgroundResource(R.drawable.moon_mode_choice)
+                setOnClickListener { selectAlbumTab(tab, (index - current).coerceIn(-1, 1)) }
+                isFocusable = true
+            }, LinearLayout.LayoutParams(-2, -1))
+        }
+        row.post {
+            if (timelineChipState != state) return@post
+            val active = if (current >= 0) row.getChildAt(current) else null
+            val margin = dp(12f).toInt()
+            val viewport = rail.width - rail.paddingLeft - rail.paddingRight
+            val target = when {
+                active == null || viewport <= 0 -> oldX
+                active.left < oldX + margin -> active.left - margin
+                active.right > oldX + viewport - margin -> active.right - viewport + margin
+                else -> oldX
+            }.coerceAtLeast(0)
+            if (motionEnabled() && target != oldX) rail.smoothScrollTo(target, 0) else rail.scrollTo(target, 0)
+        }
+    }
+
+    private fun refreshSelectionControls() {
+        val canCompare = timelineMedia == null && rollFilter.kind == RollFilter.Kind.ORIGINAL
+        binding.timelineSelectButton.visibility = if (canCompare) View.VISIBLE else View.GONE
+        binding.timelineSelectButton.setText(if (rollSelecting) R.string.moon_burst_cancel_short else R.string.moon_burst_pick)
+        binding.timelineSelectButton.contentDescription = getString(if (rollSelecting) R.string.moon_burst_cancel_short else R.string.moon_burst_title)
+        binding.timelineDevelopButton.visibility = if (canCompare && rollSelecting) View.VISIBLE else View.GONE
+        binding.timelineDevelopButton.text = getString(R.string.moon_burst_count, selectedSources.size)
+        binding.timelineDevelopButton.isEnabled = selectedSources.size in MoonBurstQuality.MIN..MoonBurstQuality.MAX
+        binding.timelineDevelopButton.alpha = if (binding.timelineDevelopButton.isEnabled) 1f else .45f
+        timelineRecycler.notifySelectionChanged()
+    }
+
+    private fun finishBurstReview() {
+        selectedSources.clear()
+        rollSelecting = false
+        refreshSelectionControls()
+    }
+
+    private fun toggleRollSelection(uri: String) {
+        if (uri in selectedSources) selectedSources.remove(uri)
+        else if (selectedSources.size < MoonBurstQuality.MAX) selectedSources.add(uri)
+        else showMoonNotice(getString(R.string.moon_burst_limit), Toast.LENGTH_SHORT)
+        refreshSelectionControls()
+    }
+
+    private fun confirmBurstReview() {
+        if (!rollSelecting || selectedSources.size !in MoonBurstQuality.MIN..MoonBurstQuality.MAX) return
+        val selected = selectedSources.toList()
+        AlertDialog.Builder(this).setTitle(R.string.moon_burst_title)
+            .setMessage(R.string.moon_burst_confirm)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.moon_burst_compare) { _, _ ->
+                if (rollSelecting && selectedSources.toList() == selected) analyzeBurst(selected)
+            }.showMoonConfirmation(this, forceModern = true)
+    }
+
+    private fun analyzeBurst(selected: List<String>) {
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.moon_burst_title)
+            .setMessage(R.string.moon_burst_processing).setNegativeButton(android.R.string.cancel, null)
+            .showMoonConfirmation(this, forceModern = true)
+        val canceled = java.util.concurrent.atomic.AtomicBoolean(false)
+        dialog.setOnDismissListener { canceled.set(true) }
+        galleryExecutor.execute {
+            val frames = selected.map { raw ->
+                if (canceled.get()) return@execute
+                MoonBurstLocalReader.read(contentResolver, Uri.parse(raw))
+            }
+            val decision = if (frames.any { it == null }) null else MoonBurstQuality.choose(frames.filterNotNull())
+            runOnUiThread {
+                if (isDestroyed || isFinishing || !isAppResumed || canceled.get() || !dialog.isShowing ||
+                    binding.rollTimelineOverlay.visibility != View.VISIBLE || !rollSelecting ||
+                    selectedSources.toList() != selected || rollFilter.kind != RollFilter.Kind.ORIGINAL) {
+                    if (!isDestroyed && dialog.isShowing) dialog.dismiss()
+                    return@runOnUiThread
+                }
+                dialog.dismiss()
+                val suggestion = (decision as? MoonBurstQuality.Result.Suggest)?.index?.let(selected::get)
+                val message = when {
+                    suggestion != null -> R.string.moon_burst_result
+                    decision == null -> R.string.moon_burst_unreadable
+                    (decision as MoonBurstQuality.Result.Decline).reason == MoonBurstQuality.Reason.DIFFERENT_SERIES ->
+                        R.string.moon_burst_not_series
+                    else -> R.string.moon_burst_no_clear
+                }
+                val result = AlertDialog.Builder(this).setTitle(R.string.moon_burst_title)
+                    .setMessage(message).setNegativeButton(android.R.string.cancel, null)
+                if (suggestion != null) result.setPositiveButton(R.string.moon_burst_view) { _, _ ->
+                    if (!rollSelecting || selectedSources.toList() != selected || !isAppResumed ||
+                        binding.rollTimelineOverlay.visibility != View.VISIBLE) return@setPositiveButton
+                    val stableId = (viewerItems().firstOrNull {
+                        it is ViewerItem.Saved && it.photo.uri.toString() == suggestion
+                    })?.stableId ?: return@setPositiveButton
+                    finishBurstReview()
+                    openTimelineItem(stableId)
+                }
+                result.showMoonConfirmation(this, forceModern = true)
+            }
+        }
+    }
+
+    private fun showRollVersions() {
+        val group = activeRollGroup() ?: return
+        val entries = group.entries.sortedBy { it.role != RollEntry.Role.ORIGINAL }
+        val virtualRoot = group.source?.let(Uri::parse)?.takeIf { uri ->
+            entries.none { it.role == RollEntry.Role.ORIGINAL } && canReadPhotoUri(uri)
+        }
+        val labels = (if (virtualRoot == null) emptyList() else listOf("原片")) + entries.map { entry ->
+            when (val item = entry.value) {
+                is ViewerItem.Pending -> "${item.generation.status.label()} · ${jobTitle(item.generation)}"
+                is ViewerItem.Saved -> savedVersionLabel(item, group, withTitle = true)
+            }
+        }
+        val visible = displayedPhotoUri
+        val shown = currentViewerItem() as? ViewerItem.Saved
+        val target = shown?.photo?.uri
+        val compare = target?.toString()?.let { key ->
+            sequenceOf(resultDetails[key]?.inputUri,sourceLinks[key]).filterNotNull().map(Uri::parse).firstOrNull(::canReadPhotoUri)
+        }
+        val offset = if (virtualRoot == null) 0 else 1
+        val active = if (virtualRoot != null && visible == virtualRoot) 0
+            else entries.indexOfFirst { it.value.stableId == viewingId }.takeIf { it >= 0 }?.plus(offset) ?: -1
+        val builder = AlertDialog.Builder(this).setTitle("照片版本")
+            .setSingleChoiceItems(labels.toTypedArray(),active) { dialog,index ->
+                dialog.dismiss()
+                if (virtualRoot != null && index == 0) selectViewerOriginal()
+                else entries.getOrNull(index-offset)?.let(::selectViewerVersion)
+            }.setNegativeButton("关闭",null)
+        if (compare != null && target != null && compare != target)
+            builder.setNeutralButton("对照本次输入") { _,_ -> showSideBySide(compare,target) }
+        builder.showMoonConfirmation(this, forceModern = true)
+    }
+
+    private fun chooseManualPreset(sourceKeys: List<String>) {
+        if (preparingManual || sourceKeys.isEmpty()) return
+        val provider = editingProvider()
+        if (provider == null) {
+            AlertDialog.Builder(this).setTitle("尚未配置冲洗服务")
+                .setMessage("照片已保留。设置图像 API 密钥后，再回来挑片冲洗。")
+                .setPositiveButton("去设置") { _, _ ->
+                    if (binding.resultOverlay.visibility == View.VISIBLE) closePhotoViewer()
+                    if (binding.rollTimelineOverlay.visibility == View.VISIBLE) closeRollTimeline()
+                    showSettings(firstRun = false)
+                }.setNegativeButton("取消", null).show()
+            return
+        }
+        val selected = sourceKeys.distinct().take(BATCH_LIMIT)
+        showQuickPresets { chosen ->
+            val look = photoLook
+            val quality = activeImageQuality(provider)
+            val recipe = GradePresetStore.resolve(chosen, look)
+            val activeSources = generationStore.list().filter {
+                it.provider == provider && it.quality == quality &&
+                    it.recipe?.let { queued -> queued.title == recipe.title && queued.prompt() == recipe.prompt() } == true
+            }.mapNotNull { it.originalGalleryUri }.toSet()
+            val keys = selected.filterNot { it in activeSources }
+            if (keys.isEmpty()) {
+                showMoonNotice("这些照片已有同方案待处理任务，请在版本列表查看。", Toast.LENGTH_LONG)
+                return@showQuickPresets
+            }
+            val estimate = budgetStore.estimatedCostFor(quality, provider) * keys.size
+            val snapshot = budgetStore.snapshot()
+            if (!ensureBudgetAvailable(quality, provider)) return@showQuickPresets
+            if (snapshot.limitUsd?.let { snapshot.spentUsd + estimate > it + 0.0001 } == true) {
+                showBudgetLimitReached()
+                return@showQuickPresets
+            }
+            val expectedRevision = imageConfigRevision(provider)
+            AlertDialog.Builder(this).setTitle("确认冲洗 ${keys.size} 张？")
+                .setMessage("${provider.displayName} · ${activeImageModel(provider)} · ${recipe.category.label}\n" +
+                    "方案：${recipe.title} · ${if (quality == PhotoQuality.MAX) "最高画质" else "高画质"}\n" +
+                    (if (provider.isDomestic) "费用：${provider.costNote(quality)}；确认才上传选中照片。"
+                    else "本机估算合计：$${formatUsd(estimate)}，实际以服务商为准。确认才会上传选中的原片副本。") +
+                    (if (keys.size < selected.size) "\n已跳过 ${selected.size - keys.size} 张同方案待处理照片。" else ""))
+                .setNegativeButton("取消", null)
+                .setPositiveButton("确认并加入队列") { _, _ -> submitManualBatch(keys, provider, recipe, look, quality, chosen.id, expectedRevision) }
+                .showMoonConfirmation(this, forceModern = settingsOpen)
+        }
+    }
+
+    private fun submitManualBatch(
+        keys: List<String>, provider: ImageProvider, recipe: GradeRecipe,
+        look: PhotoLook, quality: PhotoQuality, presetId: String, expectedRevision: String
+    ) {
+        if (preparingManual) return
+        val canonicalCoverId = gradePresets.all().firstOrNull { it.id == presetId }?.let(::coverId)
+        preparingManual = true
+        refreshSelectionControls()
+        val nativeOriginals = appPhotos.filter { PhotoKind.of(it.displayName) == PhotoKind.ORIGINAL }.map { it.uri.toString() }.toSet()
+        galleryExecutor.execute {
+            val copies = keys.mapNotNull { key ->
+                runCatching { key to ImageUtils.copyUriToPending(this, Uri.parse(key)) }.getOrNull()
+            }
+            runOnUiThread {
+                preparingManual = false
+                if (isDestroyed) {
+                    copies.forEach { it.second.delete() }
+                    return@runOnUiThread
+                }
+                var queued = 0
+                copies.forEach { (key, source) ->
+                    if (enqueueEnhancement(source, source, look, quality, provider, recipe, Uri.parse(key),
+                            useCaptureTimeContext = key in nativeOriginals, schedule = false, expectedConfigRevision = expectedRevision, presetId = canonicalCoverId)) queued++
+                    else source.delete()
+                }
+                if (queued > 0) {
+                    gradePresets.noteUsed(presetId)
+                    runCatching { GenerationWorkScheduler.enqueue(this) }.onFailure {
+                        showMoonNotice("已保存队列，请重新打开相机以恢复冲洗。", Toast.LENGTH_LONG)
+                    }
+                }
+                rollSelecting = false
+                selectedSources.clear()
+                refreshGenerationState()
+                refreshSelectionControls()
+                showMoonNotice("已排队 $queued 张" + if (queued < keys.size) "，未加入 ${keys.size - queued} 张" else "", Toast.LENGTH_LONG)
+            }
+        }
+    }
+
+    private fun clearTimelineTiles() { timelineRecycler.activateImages(false) }
+
+    private var returnAlbumAnchor: MoonTimelineAnchor? = null
+    private fun openTimelineItem(stableId: String) {
+        val items = viewerItems()
+        val index = items.indexOfFirst { it.stableId == stableId }
+        if (index < 0) return
+        if (rollSelecting) {
+            val original = (items[index] as? ViewerItem.Saved)?.photo
+            if (original != null && PhotoKind.of(original.displayName) == PhotoKind.ORIGINAL)
+                toggleRollSelection(original.uri.toString())
+            return
+        }
+        pendingSavedCopyFocus = null
+        returnAlbumAnchor = timelineRecycler.saveAnchor() ?: returnAlbumAnchor
+        viewerOpenedFromTimeline = true
+        binding.rollTimelineOverlay.visibility = View.GONE
+        clearTimelineTiles()
+        binding.resultOverlay.visibility = View.VISIBLE
+        binding.resultOverlay.bringToFront()
+        showPhotoAt(index)
+        updateProcessingIndicators()
+    }
+
+    private fun closePhotoViewer() {
+        if (!viewerOpenedFromTimeline) {
+            returnToCamera()
+            return
+        }
+        binding.resultOverlay.visibility = View.GONE
+        bindViewerSourceActions(null)
+        previews.clear(binding.resultImage)
+        clearViewerThumbs()
+        viewingId = null
+        binding.compareResultButton.visibility = View.GONE
+        currentImportedOriginalUri = null
+        showingImportedOriginal = false
+        binding.generationEffect.stop()
+        setResultZoom(1f, animated = false)
+        binding.rollTimelineOverlay.visibility = View.VISIBLE
+        binding.rollTimelineOverlay.bringToFront()
+        renderRollTimeline(returnAlbumAnchor)
+        updateProcessingIndicators()
+    }
+
+    private fun closeRollTimeline() {
+        pendingSavedCopyFocus = null
+        restoreViewerId = null
+        restoreFilmDraft = null
+        restoreTimelineAnchor = null
+        returnAlbumAnchor = null
+        binding.rollTimelineOverlay.visibility = View.GONE
+        setTimelineMedia(null)
+        viewerOpenedFromTimeline = false
+        binding.stickyMonthHeader.visibility = View.INVISIBLE
+        binding.stickyMonthHeader.translationY = 0f
+        binding.stickyMonthHeader.tag = null
+        clearTimelineTiles()
+        timelineRecycler.setRows(emptyList(), null)
+        timelineLimit = TILE_PAGE_SIZE
+        rollSelecting = false
+        selectedSources.clear()
+        binding.frontCameraButton.visibility = View.GONE
+        updateRotationSensorRegistration()
+        if (!settingsOpen) resumeCameraSession()
+    }
+
+    private fun showPhotoAt(index: Int, keepZoom: Boolean = false) {
+        val items = viewerItems()
+        val item = items.getOrNull(index) ?: return
+        if (!keepZoom) setResultZoom(1f, animated = false)
+        currentPhotoIndex = index
+        viewerChromeHidden = false
+        viewingId = item.stableId
+        showingImportedOriginal = false
+        currentImportedOriginalUri = null
+        refreshViewerPresentation(item)
+        updateProcessingIndicators()
+    }
+
+    private fun refreshViewerPresentation(item: ViewerItem) {
+        val group = activeRollGroup()
+        updateViewerVersionTabs()
+        binding.viewerVersionsButton.visibility = View.GONE
+        binding.viewerVersionsButton.text = if (group?.editions.isNullOrEmpty()) "版本" else "版本 ${group?.editions?.size}"
+        binding.viewerVersionsButton.contentDescription = "选择同一张照片的版本"
+        val aiResult = isViewerAiResult(item)
+        val readOnlyCompare = showingImportedOriginal &&
+            sequenceOf(group?.source, (item as? ViewerItem.Saved)?.photo?.uri?.toString()?.let(sourceLinks::get))
+                .filterNotNull().map(Uri::parse).any(::canReadPhotoUri)
+        val editablePhoto = item is ViewerItem.Saved && !readOnlyCompare
+        val showSourceActions = editablePhoto && aiResult && !viewerChromeHidden
+        binding.viewerDevelopButton.visibility = if (editablePhoto && !aiResult) View.VISIBLE else View.GONE
+        binding.viewerTextEditButton.visibility = if (editablePhoto && !aiResult) View.VISIBLE else View.GONE
+        bindViewerSourceActions((item as? ViewerItem.Saved)?.takeIf { showSourceActions })
+        val showLocalFilm = (editablePhoto && !aiResult) ||
+            (item as? ViewerItem.Pending)?.generation?.status == GenerationStatus.PAUSED
+        binding.viewerFilmButton.visibility = if (showLocalFilm) View.VISIBLE else View.GONE
+        binding.viewerDevelopButton.text = "选方案"
+        binding.viewerDevelopButton.contentDescription = "选择 AI 冲洗方案，包含我的提示词"
+        binding.viewerFilmButton.text = if (item is ViewerItem.Pending) "处理任务" else "滤镜"
+        when (item) {
+            is ViewerItem.Pending -> {
+                refreshPendingBadge(item.generation)
+                updateResultActions(canShare = false, canDelete = false)
+                binding.compareResultButton.visibility = View.GONE
+            }
+
+            is ViewerItem.Saved -> {
+                val key = item.photo.uri.toString()
+                val original = sequenceOf(
+                    if (showingImportedOriginal) group?.source else resultDetails[key]?.inputUri,
+                    sourceLinks[key]).filterNotNull().map(Uri::parse).firstOrNull(::canReadPhotoUri)
+                currentImportedOriginalUri = original
+                if (original != null && showingImportedOriginal) {
+                    showResultPreview(original, "原片")
+                    binding.compareResultButton.visibility = View.VISIBLE
+                    binding.compareResultButton.text = "看成片"
+                    updateResultActions(canShare = true, canDelete = false)
+                } else {
+                    showingImportedOriginal = false
+                    showResultPreview(item.photo.uri, savedVersionLabel(item, group))
+                    binding.compareResultButton.visibility = if (original != null) View.VISIBLE else View.GONE
+                    binding.compareResultButton.text = "对比"
+                    updateResultActions(canShare = true, canDelete = true)
+                }
+            }
+        }
+        updateGroupPosition()
+        val coverAction = !viewerChromeHidden && item is ViewerItem.Saved
+        binding.viewerCoverMenu.visibility = if (coverAction) View.VISIBLE else View.GONE
+        (binding.resultPosition.layoutParams as FrameLayout.LayoutParams).let { params ->
+            val margin = dp(if (coverAction) 52f else 12f).toInt()
+            if (params.marginEnd != margin) { params.marginEnd = margin; binding.resultPosition.layoutParams = params }
+        }
+        binding.viewerActionRow.visibility = if (viewerChromeHidden) View.GONE else View.VISIBLE
+        binding.closeResultButton.visibility = if (viewerChromeHidden) View.GONE else View.VISIBLE
+        binding.viewerTopShade.visibility = if (viewerChromeHidden) View.GONE else View.VISIBLE
+        ViewCompat.setStateDescription(binding.resultImage, if (viewerChromeHidden) "工具栏已隐藏" else "工具栏已显示")
+        binding.resultAiMark.visibility = View.GONE
+        if (viewerChromeHidden) {
+            binding.resultTypeBadge.visibility = View.GONE
+            binding.resultPosition.visibility = View.GONE
+        } else {
+            binding.resultTypeBadge.visibility = View.VISIBLE
+            val more = group != null && (group.entries.size > 1 || group.source != null && currentImportedOriginalUri != null)
+            binding.resultTypeBadge.isClickable = more
+            binding.resultTypeBadge.isFocusable = more
+            if (more) {
+                val title = binding.resultTypeBadge.text.toString()
+                binding.resultTypeBadge.text = "$title  ⌄"
+                binding.resultTypeBadge.contentDescription = "$title，选择同一张照片的版本"
+            } else binding.resultTypeBadge.contentDescription = null
+            if (isViewerAiResult(item) && !showingImportedOriginal) {
+                val uri = (item as ViewerItem.Saved).photo.uri
+                val recipe = viewerRecipe(uri)
+                val record = resultDetails[uri.toString()]
+                val title = if (record?.textEdit == true) "文字改图"
+                    else record?.title?.takeIf { it.isNotBlank() } ?: recipe?.title ?: "方案未知"
+                binding.resultTypeBadge.visibility = View.GONE
+                binding.viewerRecipeTitle.text = title + if (more) "  ⌄" else ""
+                binding.viewerRecipeTitle.isClickable = more
+                binding.viewerRecipeTitle.isFocusable = more
+                binding.viewerRecipeTitle.contentDescription = if (more)
+                    "$title，选择同一张照片的版本" else null
+                binding.viewerRecipeRow.visibility = View.VISIBLE
+                renderViewerRecipeFavorite(recipe)
+                fitViewerTitle()
+                return
+            }
+        }
+        binding.viewerRecipeRow.visibility = View.GONE
+        fitViewerTitle()
+    }
+
+    private fun isViewerAiResult(item: ViewerItem): Boolean = item is ViewerItem.Saved &&
+        (PhotoKind.of(item.photo.displayName) == PhotoKind.GENERATED ||
+            activeRollGroup()?.entries?.any { it.value.stableId == item.stableId && it.role == RollEntry.Role.RESULT } == true)
+
+    private fun viewerRecipe(uri: Uri): ViewerRecipeIdentity? {
+        val detail = resultDetails[uri.toString()] ?: return null
+        if (detail.textEdit) return null // One-off direction isn't a collectible preset.
+        val candidates = gradePresets.all().map {
+            ViewerRecipeIdentity(it.id, coverId(it), it.recipe.title, it.recipe.category.id)
+        }
+        return resolveViewerRecipe(detail.presetId, candidates)
+    }
+
+    private fun renderViewerRecipeFavorite(recipe: ViewerRecipeIdentity?) {
+        binding.viewerRecipeFavorite.visibility = if (recipe == null) View.GONE else View.VISIBLE
+        if (recipe == null) return
+        val saved = recipe.isFavorite(gradePresets.favoriteIds())
+        binding.viewerRecipeFavorite.isSelected = saved
+        binding.viewerRecipeFavorite.setImageResource(
+            if (saved) R.drawable.moon_viewer_star_on else R.drawable.moon_viewer_star_off
+        )
+        binding.viewerRecipeFavorite.setColorFilter(getColor(R.color.chrome_fg))
+        binding.viewerRecipeFavorite.contentDescription =
+            if (saved) "取消收藏方案：${recipe.title}" else "收藏方案：${recipe.title}"
+    }
+
+    private fun toggleCurrentRecipeFavorite() {
+        val item = currentViewerItem() as? ViewerItem.Saved ?: return
+        if (viewerChromeHidden || showingImportedOriginal || !isViewerAiResult(item)) return
+        val recipe = viewerRecipe(item.photo.uri) ?: return
+        val favorites = gradePresets.favoriteIds()
+        if (gradePresets.setFavorites(recipe.toggledFavorites(favorites))) {
+            playHaptic(HapticCue.SELECT)
+            showMoonNotice(if (recipe.isFavorite(favorites)) "已取消收藏方案" else "已收藏方案", Toast.LENGTH_SHORT)
+        } else showMoonNotice("收藏未保存，请重试", Toast.LENGTH_SHORT)
+        renderViewerRecipeFavorite(recipe)
+    }
+
+    private fun isCreativeVersion(key: String?): Boolean = key?.let {
+        resultDetails[it]?.let { result -> (result.category ?: knownRecipeCategories[result.title])?.creative } == true
+    } ?: false
+
+    private val viewerThumbs = mutableListOf<ImageView>()
+    private fun clearViewerThumbs() {
+        viewerThumbs.forEach(previews::clear)
+        viewerThumbs.clear()
+    }
+
+    private fun updateViewerVersionTabs() {
+        clearViewerThumbs()
+        binding.viewerThumbRow.removeAllViews()
+        binding.viewerVersionTabs.visibility = View.GONE
+        binding.viewerThumbScroller.visibility = View.GONE
+        listOf(binding.resultImage, binding.generationEffect).forEach { view ->
+            val p = view.layoutParams as FrameLayout.LayoutParams
+            val top = if (viewerChromeHidden) 0 else dp(43f).toInt()
+            val primaryActions = currentViewerItem()?.let(::isViewerAiResult) == true && !showingImportedOriginal
+            val bottom = if (viewerChromeHidden) 0 else dp(if (primaryActions) 108f else 52f).toInt()
+            if (p.topMargin != top || p.bottomMargin != bottom) {
+                p.topMargin = top
+                p.bottomMargin = bottom
+                view.layoutParams = p
+            }
+        }
+    }
+
+    private fun canReadPhotoUri(uri: Uri): Boolean =
+        appPhotos.any { it.uri == uri } || contentResolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+
+    private fun selectViewerVersion(entry: RollEntry<ViewerItem>) {
+        if (viewingId == entry.value.stableId && !showingImportedOriginal) return
+        val index = viewerItems().indexOfFirst { it.stableId == entry.value.stableId }
+        val keep = entry.role != RollEntry.Role.PENDING && currentViewerItem() is ViewerItem.Saved &&
+            !isCreativeVersion(entry.key) && (showingImportedOriginal || !isCreativeVersion(viewingId))
+        if (index >= 0) showPhotoAt(index, keepZoom = keep)
+    }
+
+    private fun selectViewerOriginal() {
+        if (showingImportedOriginal) return
+        val group = activeRollGroup() ?: return
+        val entry = group.entries.firstOrNull { it.role == RollEntry.Role.ORIGINAL }
+        if (entry != null) selectViewerVersion(entry)
+        else if (currentViewerItem() is ViewerItem.Saved && group.source != null) {
+            if (isCreativeVersion(viewingId)) setResultZoom(1f, animated = false)
+            showingImportedOriginal = true
+            currentImportedOriginalUri = Uri.parse(group.source)
+            currentViewerItem()?.let(::refreshViewerPresentation)
+        }
+    }
+
+    private fun updateGroupPosition() {
+        val groups = visibleRollGroups()
+        val index = groups.indexOfFirst { group -> group.entries.any { it.value.stableId == viewingId } }
+        binding.resultPosition.visibility = if (index < 0) View.GONE else View.VISIBLE
+        binding.resultPosition.text = if (index < 0) "" else "${index + 1} / ${groups.size}"
+        binding.resultPosition.contentDescription = if (index < 0) null else getString(R.string.moon_photo_position, index + 1, groups.size)
+    }
+
+    private fun savedVersionLabel(
+        item: ViewerItem.Saved, group: RollGroup<ViewerItem>?, withTitle: Boolean = false
+    ): String {
+        val entry = group?.entries?.firstOrNull { it.value.stableId == item.stableId }
+        if (entry == null || entry.role !in setOf(RollEntry.Role.RESULT, RollEntry.Role.LOCAL)) return PhotoKind.of(item.photo.displayName).label
+        val version = group.versionOf(entry)
+        val kind = if (entry.role == RollEntry.Role.LOCAL) "本地滤镜" else "AI"
+        val detail = resultDetails[entry.key]
+        val base = if (group.source == null) kind else "$kind · 版本 $version"
+        val source = if (detail?.agent == true && withTitle) " · Agent 导入 · 模型未记录" else ""
+        val title = detail?.title?.takeIf { it.isNotBlank() }
+        return (if (withTitle && title != null) "$base · $title" else base) + source
+    }
+
+    private fun refreshPendingBadge(job: PendingGeneration) {
+        showResultPreview(Uri.fromFile(File(job.previewPath)), "原片 · ${job.status.label()}")
+        updateResultActions(canShare = false, canDelete = job.status == GenerationStatus.PAUSED)
+    }
+
+    private fun showResultPreview(uri: Uri, label: String) {
+        displayedPhotoUri = uri
+        val isAi = label == "AI" || label.startsWith("AI ·")
+        binding.resultTypeBadge.text = label
+        binding.resultTypeBadge.visibility = if (isAi) View.GONE else View.VISIBLE
+        binding.resultAiMark.visibility = if (isAi) View.VISIBLE else View.GONE
+        binding.resultImage.contentDescription = label
+        val edge = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceIn(1080, 2400)
+        previews.show(binding.resultImage, uri, edge, false) { loaded ->
+            if (!loaded) {
+                if (!viewerChromeHidden && binding.viewerRecipeRow.visibility != View.VISIBLE) {
+                    binding.resultTypeBadge.visibility = View.VISIBLE
+                    binding.resultTypeBadge.text = "$label · 无法读取"
+                }
+                binding.resultAiMark.visibility = View.GONE
+                binding.resultImage.contentDescription = "$label · 无法读取"
+            } else {
+                val zoom = resultScale
+                if (zoom > 1f) {
+                    clampResultTranslation()
+                    applyResultTransform(animated = false)
+                }
+            }
+        }
+    }
+
+    private fun toggleImportedComparison() {
+        val item = currentViewerItem() as? ViewerItem.Saved ?: return
+        val original = currentImportedOriginalUri
+        if (original == null) {
+            val result = activeRollGroup()?.editions?.firstOrNull() ?: return
+            selectViewerVersion(result)
+            return
+        }
+        if (!showingImportedOriginal && isCreativeVersion(item.photo.uri.toString())) {
+            showSideBySide(original, item.photo.uri)
+            return
+        }
+        if (isCreativeVersion(item.photo.uri.toString())) setResultZoom(1f, animated = false)
+        showingImportedOriginal = !showingImportedOriginal
+        refreshViewerPresentation(item)
+        playHaptic(HapticCue.SELECT)
+    }
+
+    private fun showSideBySide(original: Uri, result: Uri) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(12f).toInt(), 0, dp(12f).toInt(), 0)
+        }
+        val visibleHeight = binding.resultOverlay.height.takeIf { it > 0 }
+            ?: resources.displayMetrics.heightPixels
+        // Preserve title/buttons at large font sizes and on short landscape windows.
+        val photoHeight = (visibleHeight * 0.42f).toInt().coerceAtMost(dp(255f).toInt())
+        val photos = listOf(original to "本次输入", result to "AI 成片").map { (uri, title) ->
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(4f).toInt(), 0, dp(4f).toInt(), 0)
+            }
+            val label = TextView(this).apply { text = title; gravity = Gravity.CENTER; textSize = 12f }
+            val photo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = title }
+            panel.addView(label, LinearLayout.LayoutParams(-1, -2))
+            panel.addView(photo, LinearLayout.LayoutParams(-1, photoHeight))
+            row.addView(panel, LinearLayout.LayoutParams(0, -2, 1f))
+            previews.show(photo, uri, 720, false) { loaded -> if (!loaded) label.text = "$title · 无法读取" }
+            photo
+        }
+        AlertDialog.Builder(this).setTitle("本次输入与 AI 成片").setView(row)
+            .setPositiveButton("关闭", null).showMoonConfirmation(this, forceModern = true)
+            .setOnDismissListener { photos.forEach(previews::clear) }
+    }
+
+    private fun updateResultActions(canShare: Boolean, canDelete: Boolean) {
+        binding.deleteResultButton.visibility = if (canDelete) View.VISIBLE else View.GONE
+        binding.shareResultButton.visibility = if (canShare) View.VISIBLE else View.GONE
+    }
+
+    private fun updateQueueButton() {
+        val active = pendingGenerations.count { it.status != GenerationStatus.PAUSED }
+        val paused = pendingGenerations.size - active
+        binding.timelineQueueButton.visibility = if (active + paused > 0) View.VISIBLE else View.GONE
+        binding.timelineQueueButton.text = when {
+            active > 0 -> "冲洗中 $active"
+            paused > 0 -> "已暂停 $paused"
+            else -> "冲洗队列"
+        }
+        binding.timelineQueueButton.contentDescription =
+            "冲洗队列，" + queueSummary(pendingGenerations).ifBlank { "没有任务" }
+    }
+
+    private fun updateProcessingIndicators() {
+        updateQueueButton()
+        if (!isAppResumed) {
+            binding.thumbnailLoadingBorder.stop()
+            binding.resultProcessingAnimation.stop()
+            binding.resultProcessingIndicator.visibility = View.GONE
+            binding.generationEffect.stop()
+            return
+        }
+
+        if (binding.resultOverlay.visibility == View.VISIBLE) {
+            binding.thumbnailLoadingBorder.stop()
+            val isPendingPhoto = currentViewerItem() is ViewerItem.Pending
+            if (isPendingPhoto) {
+                binding.resultProcessingIndicator.visibility = View.VISIBLE
+                val pending = (currentViewerItem() as ViewerItem.Pending).generation
+                val isPaused = pending.status == GenerationStatus.PAUSED
+                binding.resultProcessingText.text = when (pending.status) {
+                    GenerationStatus.PAUSED -> "冲洗已暂停 · 查看原因"
+                    GenerationStatus.QUEUED -> "等待联网或可用冲洗名额"
+                    GenerationStatus.PROCESSING -> "正在准备或等待服务商"
+                    GenerationStatus.READY_TO_SAVE -> "正在保存成片"
+                }
+                if (isPaused) {
+                    binding.resultProcessingAnimation.stop()
+                    binding.generationEffect.stop()
+                } else {
+                    binding.resultProcessingAnimation.start()
+                    binding.generationEffect.start()
+                }
+            } else {
+                binding.resultProcessingAnimation.stop()
+                binding.resultProcessingIndicator.visibility = View.GONE
+                binding.generationEffect.stop()
+            }
+        } else {
+            binding.resultProcessingAnimation.stop()
+            binding.resultProcessingIndicator.visibility = View.GONE
+            binding.generationEffect.stop()
+            if (pendingJobs > 0) binding.thumbnailLoadingBorder.start()
+            else binding.thumbnailLoadingBorder.stop()
+        }
+        updateFoldPreviewPanel()
+    }
+
+    private fun setResultZoom(scale: Float, animated: Boolean) {
+        resultScale = scale
+        resultTranslationX = 0f
+        resultTranslationY = 0f
+        applyResultTransform(animated)
+    }
+
+    private fun zoomResultAround(
+        factor: Float, previousX: Float, previousY: Float, currentX: Float, currentY: Float,
+        animated: Boolean = false
+    ) {
+        val image = binding.resultImage
+        if (image.width <= 0 || image.height <= 0) return
+        val target = ViewerZoom(resultScale, resultTranslationX, resultTranslationY)
+            .zoomAround(factor, previousX, previousY, currentX, currentY, image.width / 2f, image.height / 2f)
+        resultScale = target.scale
+        resultTranslationX = target.x
+        resultTranslationY = target.y
+        clampResultTranslation()
+        applyResultTransform(animated)
+    }
+
+    private fun clampResultTranslation() {
+        val image = binding.resultImage
+        val drawable = image.drawable ?: return
+        val clamped = ViewerZoom(resultScale, resultTranslationX, resultTranslationY).clamp(
+            image.width.toFloat(), image.height.toFloat(),
+            drawable.intrinsicWidth.toFloat(), drawable.intrinsicHeight.toFloat()
+        )
+        resultTranslationX = clamped.x
+        resultTranslationY = clamped.y
+    }
+
+    private fun applyResultTransform(animated: Boolean) {
+        binding.resultImage.animate().cancel()
+        binding.resultImage.pivotX = binding.resultImage.width / 2f
+        binding.resultImage.pivotY = binding.resultImage.height / 2f
+        if (animated) {
+            binding.resultImage.animate()
+                .scaleX(resultScale)
+                .scaleY(resultScale)
+                .translationX(resultTranslationX)
+                .translationY(resultTranslationY)
+                .setDuration(190)
+                .start()
+        } else {
+            binding.resultImage.scaleX = resultScale
+            binding.resultImage.scaleY = resultScale
+            binding.resultImage.translationX = resultTranslationX
+            binding.resultImage.translationY = resultTranslationY
+        }
+    }
+
+    private fun viewerOriginalSource(item: ViewerItem.Saved): Uri? {
+        val knownEditions = buildSet {
+            addAll(resultDetails.keys)
+            appPhotos.forEach { photo ->
+                if (PhotoKind.of(photo.displayName) in setOf(PhotoKind.GENERATED, PhotoKind.LOCAL)) add(photo.uri.toString())
+            }
+        }
+        return viewerDevelopOriginal(item.photo.uri.toString(), sourceLinks, knownEditions)
+            ?.let(Uri::parse)?.takeIf { it.scheme == "content" }
+    }
+
+    private fun bindViewerSourceActions(item: ViewerItem.Saved?) {
+        binding.viewerSourceActions.visibility = if (item == null) View.GONE else View.VISIBLE
+        if (item == null) {
+            previews.clear(binding.viewerSourceOriginalThumb)
+            previews.clear(binding.viewerSourceCurrentThumb)
+            return
+        }
+        val original = viewerOriginalSource(item)
+        fun showOriginalState(available: Boolean) {
+            binding.viewerSourceOriginalLabel.setText(if (available) R.string.moon_source_original_action else R.string.moon_source_original_missing)
+            binding.viewerSourceOriginalAction.contentDescription = getString(
+                if (available) R.string.moon_source_original_description else R.string.moon_source_missing_description
+            )
+        }
+        binding.viewerSourceOriginalAction.isEnabled = checkingOriginalItem != item.stableId
+        binding.viewerSourceCurrentAction.contentDescription = getString(R.string.moon_source_current_description)
+        showOriginalState(original != null)
+        if (original == null) previews.clear(binding.viewerSourceOriginalThumb)
+        else previews.show(binding.viewerSourceOriginalThumb, original, 96, true, ::showOriginalState)
+        previews.show(binding.viewerSourceCurrentThumb, item.photo.uri, 96, true)
+    }
+
+    private var checkingOriginalItem: String? = null
+
+    private fun showViewerOriginalDevelop(item: ViewerItem.Saved) {
+        if (viewerChromeHidden || showingImportedOriginal || checkingOriginalItem == item.stableId) return
+        val original = viewerOriginalSource(item)
+        fun unavailable() = showError("无法读取原图",
+            "原图可能已删除、未关联或失去读取权限。当前成片不会被用来套方案。如果原图还在系统相册，可从原图重新发起冲洗。")
+        if (original == null) { unavailable(); return }
+        checkingOriginalItem = item.stableId
+        binding.viewerSourceOriginalAction.isEnabled = false
+        galleryExecutor.execute {
+            val readable = runCatching {
+                contentResolver.openInputStream(original)?.use { it.read() >= 0 } == true
+            }.getOrDefault(false)
+            runOnUiThread {
+                if (checkingOriginalItem == item.stableId) checkingOriginalItem = null
+                if (isDestroyed || isFinishing || viewerChromeHidden || showingImportedOriginal ||
+                    currentViewerItem()?.stableId != item.stableId || binding.resultOverlay.visibility != View.VISIBLE) return@runOnUiThread
+                binding.viewerSourceOriginalAction.isEnabled = true
+                if (readable) showAgentPanel(original, project = original, fromOriginal = true, browseAll = true)
+                else unavailable()
+            }
+        }
+    }
+
+    private fun showViewerTextEdit() {
+        val shown = currentViewerItem() as? ViewerItem.Saved ?: return
+        if (viewerChromeHidden || showingImportedOriginal) return
+        val group = activeRollGroup()
+        fun mediaUri(raw: String?) = raw?.let(Uri::parse)?.takeIf { it.scheme == "content" }
+        val target = viewerTextEditTarget(
+            displayedPhotoUri?.takeIf { it.scheme == "content" }, mediaUri(group?.source), mediaUri(group?.id)
+        ) ?: return
+        val provider = editingProvider()
+        if (provider == null) {
+            AlertDialog.Builder(this).setTitle("文字改图未配置")
+                .setMessage("文字改图需要已配置的在线图生图服务。当前未上传照片。")
+                .setNegativeButton("返回", null)
+                .setPositiveButton("设置 AI 服务") { _, _ ->
+                    showSettings(firstRun = false); settingsUi.show(MoonSettingsPanel.Page.SERVICE)
+                }.showMoonConfirmation(this, forceModern = settingsOpen)
+            return
+        }
+        val authorizedRevision = imageConfigRevision(provider)
+        val palette = retroPaletteOrNull()
+        val ink = palette?.ink ?: getColor(R.color.chrome_fg)
+        val muted = palette?.muted ?: getColor(R.color.muted_white)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f).toInt(), dp(6f).toInt(), dp(20f).toInt(), dp(4f).toInt())
+        }
+        val targetLabel = when {
+            isViewerAiResult(shown) || PhotoKind.of(shown.photo.displayName) == PhotoKind.LOCAL -> "当前成片"
+            else -> "当前原片"
+        }
+        val sourceRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val image = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = targetLabel
+            setBackgroundColor(palette?.panel ?: getColor(R.color.surface_container_high))
+        }
+        sourceRow.addView(image, LinearLayout.LayoutParams(dp(50f).toInt(), dp(50f).toInt()).apply { marginEnd = dp(12f).toInt() })
+        val sourceLabel = TextView(this).apply {
+            text = "用$targetLabel"; textSize = 14f; setTextColor(ink)
+        }
+        sourceRow.addView(sourceLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(sourceRow)
+        val editor = EditText(this).apply {
+            setTextColor(ink)
+            setHintTextColor(muted)
+            textSize = 15f
+            hint = "例如：去掉右边的路人，其他内容不变"
+            contentDescription = "输入想改的内容"
+            gravity = Gravity.TOP or Gravity.START
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+            maxLines = 4
+            filters = arrayOf(android.text.InputFilter.LengthFilter(VIEWER_TEXT_EDIT_LIMIT))
+        }
+        content.addView(editor, LinearLayout.LayoutParams(-1, -2))
+        content.addView(TextView(this).apply {
+            text = "确认后将照片副本和文字发给 ${provider.displayName} · ${activeImageModel(provider)}，可能扣费。成片另存为同组新版本，不覆盖旧图。"
+            setTextColor(muted)
+            textSize = 12f
+        }, LinearLayout.LayoutParams(-1, -2))
+        val dialog = AlertDialog.Builder(this).setTitle(VIEWER_TEXT_EDIT_TITLE)
+            .setView(android.widget.ScrollView(this).apply { addView(content) })
+            .setNegativeButton("取消", null).setPositiveButton("确认发送", null)
+            .showMoonConfirmation(this, forceModern = settingsOpen)
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialog.setOnDismissListener { previews.clear(image) }
+        val submit = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        var ready = false
+        fun updateSubmit() { submit.isEnabled = ready && viewerTextEditRecipe(editor.text.toString()) != null }
+        editor.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = updateSubmit()
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        submit.setOnClickListener {
+            val recipe = viewerTextEditRecipe(editor.text.toString()) ?: return@setOnClickListener
+            if (!ready || shown.stableId != currentViewerItem()?.stableId || displayedPhotoUri != target.input) {
+                showError("照片已切换", "请回到想改的图片再打开文字改图。没有发送。")
+                return@setOnClickListener
+            }
+            confirmOnlineVersion(target.input, target.project, provider, recipe, presetId = null,
+                confirmedRevision = authorizedRevision, textEdit = true) { dialog.dismiss() }
+        }
+        updateSubmit()
+        previews.show(image, target.input, 180, true) { loaded ->
+            ready = loaded
+            if (!loaded) {
+                image.contentDescription = "$targetLabel · 无法读取"
+                sourceLabel.text = "${targetLabel}无法读取，未发送"
+            }
+            updateSubmit()
+        }
+    }
+
+    private fun showAgentPanel(
+        source: Uri, project: Uri = source, preset: GradePreset? = null,
+        fromOriginal: Boolean = false, browseAll: Boolean = false
+    ) {
+        val handoff = AgentHandoff(this)
+        val provider = editingProvider()
+        val external = selectedImageProvider() == ImageProvider.LOCAL
+        var pending = handoff.recent().firstOrNull { it.project == project && it.source == source }
+        fun matchingJobs() = photoDevelopJobs(source, project)
+        fun activeJob() = matchingJobs().firstOrNull { it.status != GenerationStatus.PAUSED }
+        fun pausedJob() = matchingJobs().firstOrNull { it.status == GenerationStatus.PAUSED }
+        var chosen = preset
+        val choices = gradePresets.all()
+        val favoriteIds = gradePresets.favoriteIds()
+        val archive = gradePresets.archive
+        val mine = MoonRecipeSubjects.personalTab
+        val viewerAtOpen = currentViewerItem()?.takeIf { binding.resultOverlay.visibility == View.VISIBLE }
+        val previewAtOpen = displayedPhotoUri
+        fun samePhoto(): Boolean = !isDestroyed && !isFinishing && (viewerAtOpen == null ||
+            (binding.resultOverlay.visibility == View.VISIBLE && !showingImportedOriginal &&
+                displayedPhotoUri == previewAtOpen && currentViewerItem()?.stableId == viewerAtOpen.stableId))
+        val storedInput = (viewerAtOpen as? ViewerItem.Saved)?.photo?.takeIf { it.uri == source }
+        val kind = storedInput?.let { PhotoKind.of(it.displayName) }
+        val target = when {
+            fromOriginal -> recipeCopy("使用最初原片")
+            kind == PhotoKind.LOCAL -> recipeCopy("使用当前滤镜版")
+            source != project || kind == PhotoKind.GENERATED -> recipeCopy("使用当前成片")
+            else -> recipeCopy("使用当前原片")
+        }
+        val ui = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18f).toInt(), dp(12f).toInt(), dp(18f).toInt(), dp(20f).toInt())
+            setBackgroundColor(getColor(R.color.chrome_bg))
+        }
+        fun label(value: String, size: Float = 14f, muted: Boolean = false) = TextView(this).apply {
+            text = value; textSize = size
+            setTextColor(getColor(if (muted) R.color.muted_white else R.color.chrome_fg))
+        }
+        val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val sheetHeading = label(recipeCopy("选冲洗方案"), 19f).apply { gravity = Gravity.CENTER_VERTICAL }
+        title.addView(sheetHeading, LinearLayout.LayoutParams(0, dp(48f).toInt(), 1f))
+        val close = androidx.appcompat.widget.AppCompatImageButton(this).apply {
+            contentDescription = recipeCopy("关闭 AI 冲洗")
+            setImageDrawable(MoonLineIcon("close", getColor(R.color.chrome_fg)))
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            setPadding(dp(12f).toInt(), dp(12f).toInt(), dp(12f).toInt(), dp(12f).toInt())
+        }
+        title.addView(close, LinearLayout.LayoutParams(dp(48f).toInt(), dp(48f).toInt()))
+        ui.addView(title)
+        val sourceRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val crop = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; contentDescription = target }
+        sourceRow.addView(crop, LinearLayout.LayoutParams(dp(52f).toInt(), dp(52f).toInt()).apply { marginEnd = dp(12f).toInt() })
+        val info = label(target)
+        sourceRow.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+        ui.addView(sourceRow)
+        val reviewPaused = androidx.appcompat.widget.AppCompatButton(this).apply {
+            text = getString(R.string.moon_photo_develop_review_paused)
+            isAllCaps = false
+            minHeight = dp(48f).toInt()
+        }
+        ui.addView(reviewPaused, LinearLayout.LayoutParams(-1, -2))
+        val recipeSearch = android.widget.EditText(this).apply {
+            hint = recipeCopy("搜索方案名称或提示词")
+            contentDescription = recipeCopy("搜索当前分类的方案")
+            setSingleLine(true)
+            textSize = 14f
+            minHeight = dp(48f).toInt()
+        }
+        ui.addView(recipeSearch, LinearLayout.LayoutParams(-1, -2))
+        val tabs = LinearLayout(this)
+        val tabScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }
+        ui.addView(tabScroll)
+        val detailTabs = LinearLayout(this)
+        val detailScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(detailTabs)
+        }
+        ui.addView(detailScroll)
+        val recommendationAvailable = source.scheme == "content" &&
+            framePrefs.getBoolean("moon_director_photo_suggestions", false)
+        val recommendation = androidx.appcompat.widget.AppCompatButton(this).apply {
+            text = recipeCopy("看图推荐")
+            isAllCaps = false
+            minHeight = dp(48f).toInt()
+        }
+        val recommendationStatus = label("", 12f, true).apply {
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val recommendationTiles = LinearLayout(this)
+        val recommendationScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(recommendationTiles)
+        }
+        ui.addView(recommendation, LinearLayout.LayoutParams(-1, -2))
+        ui.addView(recommendationStatus, LinearLayout.LayoutParams(-1, -2))
+        ui.addView(recommendationScroll, LinearLayout.LayoutParams(-1, -2))
+        val cards = androidx.recyclerview.widget.RecyclerView(this).apply {
+            layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this@MainActivity, androidx.recyclerview.widget.RecyclerView.HORIZONTAL, false)
+        }
+        ui.addView(cards, LinearLayout.LayoutParams(-1, dp(132f).toInt()))
+        val empty = label(recipeCopy("还没有收藏，可切换分类。"),12f,true).apply { setPadding(0,dp(8f).toInt(),0,dp(8f).toInt()) }
+        ui.addView(empty)
+        val note = label("", 12f, true).apply { setPadding(0, dp(6f).toInt(), 0, dp(6f).toInt()) }
+        ui.addView(note)
+        val submit = androidx.appcompat.widget.AppCompatButton(this).apply { isAllCaps = false; minHeight = dp(48f).toInt() }
+        ui.addView(submit, LinearLayout.LayoutParams(-1, -2))
+        val backToList = androidx.appcompat.widget.AppCompatButton(this).apply {
+            text = recipeCopy("返回选方案")
+            isAllCaps = false
+            minHeight = dp(48f).toInt()
+        }
+        ui.addView(backToList, LinearLayout.LayoutParams(-1, -2))
+        val newTask = label(recipeCopy("另一次冲洗"), 13f).apply { gravity = Gravity.CENTER; minHeight = dp(48f).toInt() }
+        ui.addView(newTask, LinearLayout.LayoutParams(-1, -2))
+        val scroller = android.widget.ScrollView(this).apply { addView(ui) }
+        val sheet = AlertDialog.Builder(this).setView(scroller).create()
+        var subjectTag = ""
+        val choicesByTab = MoonRecipeSubjects.browseTabs().associateWith { tab ->
+            archive.browseRecipes(choices, tab, "", "", favoriteIds)
+        }
+        val browseTagsByTab = choicesByTab.keys.associateWith { tab ->
+            archive.browseTags(choices, tab, favoriteIds)
+        }
+        // Deep links from a photo may explicitly choose a recipe outside discovery.
+        val startingCategory = preset?.id?.let { id ->
+            choicesByTab.entries.firstOrNull { (tab, recipes) -> tab != "全部" && recipes.any { it.id == id } }?.key
+                ?: "全部".takeIf { tab -> choicesByTab.getValue(tab).any { it.id == id } }
+        }
+        val suppliedCategory = "所选方案"
+        val selectableTabs = if (preset != null && startingCategory == null)
+            linkedMapOf(suppliedCategory to listOf(preset)) + choicesByTab else choicesByTab
+        var currentCategory = startingCategory ?: when {
+            preset != null -> suppliedCategory
+            browseAll -> "全部"
+            else -> "收藏"
+        }
+        fun visibleRecipes(): List<GradePreset> {
+            val query = recipeSearch.text.toString().trim()
+            if (currentCategory == suppliedCategory) return selectableTabs[currentCategory].orEmpty()
+                .filter { archive.matches(it, "", "", query, favoriteIds) }
+            return archive.browseRecipes(choices, currentCategory, subjectTag, "", favoriteIds).filter {
+                MoonRecipePresentation.search(this, archive, it, currentCategory, subjectTag, query)
+            }
+        }
+        var busy = false
+        var confirming = false
+        var sourceReadable = false
+        var confirmationRevision: String? = null
+        var scrollBeforeConfirmation = 0
+        fun refreshAction() {
+            val existingJob = activeJob()
+            val paused = pausedJob()
+            val selecting = existingJob == null && pending == null && !confirming
+            reviewPaused.visibility = if (paused != null && !confirming) View.VISIBLE else View.GONE
+            reviewPaused.isEnabled = !busy
+            val visible = if (selecting) View.VISIBLE else View.GONE
+            sheetHeading.text = when {
+                confirming && provider != null -> recipeCopy("确认生成新版本")
+                confirming && external -> recipeCopy("确认发送照片副本")
+                existingJob != null || pending != null -> recipeCopy("AI 冲洗")
+                else -> recipeCopy("选冲洗方案")
+            }
+            recipeSearch.visibility = visible
+            tabScroll.visibility = visible
+            cards.visibility = visible
+            recommendation.visibility = if (selecting && recommendationAvailable) View.VISIBLE else View.GONE
+            recommendationStatus.visibility = if (selecting && recommendationAvailable && recommendationStatus.text.isNotEmpty()) View.VISIBLE else View.GONE
+            recommendationScroll.visibility = if (selecting && recommendationAvailable && recommendationTiles.childCount > 0) View.VISIBLE else View.GONE
+            backToList.visibility = if (confirming) View.VISIBLE else View.GONE
+            backToList.isEnabled = !busy
+            crop.contentDescription = if (sourceReadable) target else getString(R.string.moon_recipe_unreadable, target)
+            detailScroll.visibility = if (selecting && browseTagsByTab[currentCategory].orEmpty().isNotEmpty()) View.VISIBLE else View.GONE
+            empty.visibility = if (selecting && visibleRecipes().isEmpty()) View.VISIBLE else View.GONE
+            empty.text = when {
+                recipeSearch.text.isNotBlank() -> recipeCopy("没有匹配的方案")
+                currentCategory == "收藏" -> recipeCopy("还没有收藏，可切换分类。")
+                currentCategory == mine -> recipeCopy("还没有保存的提示词")
+                else -> recipeCopy("没有匹配方案")
+            }
+            newTask.visibility = if (existingJob == null && pending != null) View.VISIBLE else View.GONE
+            submit.text = when {
+                existingJob != null -> recipeCopy("查看冲洗队列")
+                pending != null -> recipeCopy("导入成片")
+                provider != null -> recipeCopy("确认生成")
+                external -> recipeCopy("选择外部应用")
+                else -> recipeCopy("设置 AI 服务")
+            }
+            newTask.text = if (pending != null) recipeCopy("返回选方案，可重新发送") else recipeCopy("另一次冲洗")
+            submit.visibility = if (!selecting || (provider == null && !external)) View.VISIBLE else View.GONE
+            submit.isEnabled = !busy && when {
+                existingJob != null || pending != null -> true
+                provider == null && !external -> true
+                else -> confirming && chosen != null && sourceReadable
+            }
+            note.text = when {
+                existingJob != null -> recipeCopy("照片原件不会改动，不需要重复提交。")
+                pending != null -> recipeCopy("这里只保存了冲洗草稿，无法确认照片已发送。已有成片可导入；没发出可返回选方案。")
+                confirming && !sourceReadable -> recipeCopy("照片暂不可读，未发送。")
+                confirming && provider != null -> getString(R.string.moon_recipe_notes_cost, provider.displayName) +
+                    if (paused != null) "\n" + getString(R.string.moon_photo_develop_new_charge) else ""
+                confirming && external -> recipeCopy("确认后选择接收应用。发送不含定位信息的照片副本，在接收应用内启动生成。")
+                provider == null && !external -> recipeCopy("没有可用的图生图服务，仍可浏览方案；不会发送照片。")
+                else -> ""
+            }
+            info.text = existingJob?.let { "$target\n${it.status.label()} · ${jobTitle(it)}" }
+                ?: pending?.let { "$target\n" + getString(R.string.moon_recipe_external, it.title) }
+                ?: chosen?.takeIf { confirming }?.let {
+                    val title = "$target\n" + getString(R.string.moon_recipe_title_format, recipeTitle(it, archive))
+                    MoonRecipePresentation.summary(this, it)?.let { summary -> "$title\n$summary" } ?: title
+                } ?: paused?.let { "$target\n${it.status.label()} · ${jobTitle(it)}" } ?: target
+        }
+        fun showConfirmation(recipe: GradePreset) {
+            if (busy || confirming || !sheet.isShowing || !samePhoto() || activeJob() != null || pending != null) return
+            chosen = recipe
+            confirming = true
+            confirmationRevision = provider?.let(::imageConfigRevision)
+            scrollBeforeConfirmation = scroller.scrollY
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                ?.hideSoftInputFromWindow(recipeSearch.windowToken, 0)
+            recipeSearch.clearFocus()
+            refreshAction()
+            scroller.scrollTo(0, 0)
+        }
+        fun restoreList() {
+            if (busy || !confirming) return
+            confirming = false
+            chosen = null
+            confirmationRevision = null
+            refreshAction()
+            scroller.post { if (!confirming && sheet.isShowing) scroller.scrollTo(0, scrollBeforeConfirmation) }
+        }
+        fun askForRecommendations() {
+            if (!recommendationAvailable || confirming || busy || !samePhoto()) return
+            fun current(): Boolean = isAppResumed && sheet.isShowing && !confirming && samePhoto()
+            MoonDirectorVisionRecommendations.confirm(this, source,
+                choices.filter(archive::isDiscoveryCandidate), imageProfiles, isCurrent = ::current,
+                onFailure = { reason ->
+                    if (current()) {
+                        recommendationTiles.removeAllViews()
+                        recommendationStatus.text = reason
+                        refreshAction()
+                    }
+                }
+            ) { results ->
+                if (current()) {
+                    recommendationTiles.removeAllViews()
+                    recommendationStatus.text = if (results.isEmpty()) recipeCopy("没有有把握的推荐，可以直接选方案。")
+                        else recipeCopy("按本次用图推荐 · 缩略图为方案示意")
+                    results.forEach { result ->
+                        val tile = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            val pad = dp(8f).toInt()
+                            setPadding(pad, pad, pad, pad)
+                            setBackgroundColor(getColor(R.color.surface_container_high))
+                            isFocusable = true
+                            contentDescription = "${recipeTitle(result.preset, archive)}，${result.reason}"
+                            val art = ImageView(this@MainActivity).apply {
+                                scaleType = ImageView.ScaleType.CENTER_CROP
+                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            }
+                            if (bindRecipePreview(art, result.preset))
+                                addView(art, LinearLayout.LayoutParams(-1, dp(70f).toInt()))
+                            addView(label(recipeTitle(result.preset, archive), 14f))
+                            addView(label(result.reason, 12f, true))
+                            setOnClickListener { showConfirmation(result.preset) }
+                        }
+                        recommendationTiles.addView(tile, LinearLayout.LayoutParams(dp(156f).toInt(), -2)
+                            .apply { marginEnd = dp(8f).toInt() })
+                    }
+                    refreshAction()
+                }
+            }
+        }
+        class RecipeCard(root: LinearLayout, val art: ImageView, val name: TextView) : androidx.recyclerview.widget.RecyclerView.ViewHolder(root)
+        fun renderRecipes() {
+            val rows = visibleRecipes()
+            cards.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<RecipeCard>() {
+                override fun getItemCount() = rows.size
+                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecipeCard {
+                    val art = ImageView(this@MainActivity).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+                    val name = label("", 12f).apply { gravity = Gravity.CENTER; maxLines = 2 }
+                    val card = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        isFocusable = true
+                        setPadding(dp(5f).toInt(), dp(4f).toInt(), dp(5f).toInt(), dp(3f).toInt())
+                        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(dp(108f).toInt(), -1).apply { marginEnd = dp(5f).toInt() }
+                        addView(art, LinearLayout.LayoutParams(-1, dp(94f).toInt()))
+                        addView(name, LinearLayout.LayoutParams(-1, 0, 1f))
+                    }
+                    return RecipeCard(card, art, name)
+                }
+                override fun onBindViewHolder(holder: RecipeCard, position: Int) {
+                    val item = rows[position]
+                    holder.art.setBackgroundColor(getColor(R.color.surface_container_high))
+                    bindRecipePreview(holder.art, item)
+                    holder.art.contentDescription = getString(R.string.moon_future_cover, recipeTitle(item, archive))
+                    holder.name.text = recipeTitle(item, archive)
+                    holder.itemView.setOnClickListener { showConfirmation(item) }
+                }
+            }
+            cards.layoutParams = cards.layoutParams.apply { height = if (rows.isEmpty()) 0 else dp(132f).toInt() }
+        }
+        fun refreshRecipeSelection() {
+            val selected = chosen
+            if (selected != null && visibleRecipes().none { it.id == selected.id }) chosen = null
+            refreshAction()
+            renderRecipes()
+        }
+        fun renderTabs() {
+            fun addTab(row: LinearLayout, name: String, selected: Boolean, change: () -> Unit) {
+                row.addView(label(recipeCopy(name), 13f, !selected).apply {
+                    gravity = Gravity.CENTER; isSelected = selected
+                    setPadding(dp(12f).toInt(), 0, dp(12f).toInt(), 0)
+                    if (selected) setBackgroundColor(getColor(R.color.surface_container_high))
+                    setOnClickListener { if (!busy) change() }
+                }, LinearLayout.LayoutParams(-2, dp(44f).toInt()))
+            }
+            tabs.removeAllViews()
+            selectableTabs.keys.forEach { category ->
+                addTab(tabs,category,currentCategory == category) {
+                    if (category != currentCategory) {
+                        currentCategory = category
+                        subjectTag = ""
+                        renderTabs(); refreshRecipeSelection()
+                    }
+                }
+            }
+            val activeTab = selectableTabs.keys.indexOf(currentCategory).takeIf { it >= 0 }
+                ?.let(tabs::getChildAt)
+            tabScroll.post {
+                if (activeTab != null && activeTab.parent === tabs) {
+                    if (activeTab.left < tabScroll.scrollX) tabScroll.smoothScrollTo(activeTab.left, 0)
+                    else if (activeTab.right > tabScroll.scrollX + tabScroll.width)
+                        tabScroll.smoothScrollTo(activeTab.right - tabScroll.width, 0)
+                }
+            }
+            detailTabs.removeAllViews()
+            val options = browseTagsByTab[currentCategory].orEmpty()
+            if (options.isNotEmpty()) {
+                (listOf("") + options).forEach { tag ->
+                    addTab(detailTabs,tag.ifEmpty { "不限" },subjectTag == tag) {
+                        if (subjectTag != tag) {
+                            subjectTag = tag
+                            renderTabs(); refreshRecipeSelection()
+                        }
+                    }
+                }
+            }
+        }
+        recipeSearch.doAfterTextChanged { if (!busy && !confirming) refreshRecipeSelection() }
+        recommendation.setOnClickListener { askForRecommendations() }
+        backToList.setOnClickListener { restoreList() }
+        sheet.onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!busy) {
+                    if (confirming) restoreList() else sheet.dismiss()
+                }
+            }
+        })
+        close.setOnClickListener { if (!busy) sheet.dismiss() }
+        newTask.setOnClickListener { if (!busy) { pending = null; refreshAction(); renderTabs(); renderRecipes() } }
+        reviewPaused.setOnClickListener {
+            if (busy || !sheet.isShowing) return@setOnClickListener
+            val paused = pausedJob()
+            if (paused == null) refreshAction() else showPausedJob(paused) {
+                if (sheet.isShowing) refreshAction()
+            }
+        }
+        submit.setOnClickListener {
+            if (busy || !samePhoto()) return@setOnClickListener
+            if (activeJob() != null) {
+                sheet.dismiss()
+                showQueueOverview()
+                return@setOnClickListener
+            }
+            val draft = pending
+            if (draft != null) {
+                externalArchiveInput = source
+                runCatching {
+                    externalArchiveLauncher.launch(Intent(this, AgentArchiveActivity::class.java).setAction(AgentArchiveActivity.ACTION_PICK)
+                        .putExtra("moon_target_draft", draft.id))
+                }.onSuccess { sheet.dismiss() }.onFailure {
+                    externalArchiveInput = null
+                    note.text = "无法打开导入器；照片未改动。"
+                }
+            } else if (provider == null && !external) {
+                sheet.dismiss(); showSettings(firstRun = false); settingsUi.show(MoonSettingsPanel.Page.SERVICE)
+            } else {
+                if (!confirming || !sourceReadable) return@setOnClickListener
+                val recipe = chosen ?: return@setOnClickListener
+                val resolved = GradePresetStore.resolve(recipe, photoLook)
+                if (provider != null) {
+                    val revision = confirmationRevision ?: return@setOnClickListener
+                    confirmOnlineVersion(source, project, provider, resolved, recipe.id,
+                        confirmedRevision = revision) { sheet.dismiss() }
+                } else {
+                    if (selectedImageProvider() != ImageProvider.LOCAL) {
+                        note.text = "冲洗服务已变化，请重新打开。照片未发送。"
+                        return@setOnClickListener
+                    }
+                    busy = true; refreshAction(); note.text = "正在准备照片副本…"
+                    galleryExecutor.execute {
+                        val request = handoff.forSource(source, resolved, coverId(recipe)).copy(project = project)
+                        val result = runCatching { handoff.prepareShare(request) }
+                        runOnUiThread {
+                            if (!sheet.isShowing || !samePhoto()) return@runOnUiThread
+                            busy = false; refreshAction()
+                            if (selectedImageProvider() != ImageProvider.LOCAL) {
+                                note.text = "冲洗服务已变化，请重新打开。照片未发送。"
+                                return@runOnUiThread
+                            }
+                            result.fold(onSuccess = { share ->
+                                runCatching {
+                                    handoff.remember(request)
+                                    startActivity(Intent.createChooser(share, "选择接收照片与配方的应用"))
+                                }.onSuccess { sheet.dismiss() }
+                                    .onFailure {
+                                        handoff.forget(request.id)
+                                        note.text = "无法打开外部应用，照片未发送。"
+                                    }
+                            }, onFailure = { note.text = "无法读取当前照片副本，照片未发送。" })
+                        }
+                    }
+                }
+            }
+        }
+        sheet.setOnDismissListener { previews.clear(crop) }
+        sheet.show()
+        sheet.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        }
+        previews.show(crop, source, 240, true) { readable ->
+            sourceReadable = readable
+            refreshAction()
+        }
+        renderTabs(); refreshAction(); renderRecipes()
+        if (preset != null) showConfirmation(preset)
+    }
+
+    private fun photoDevelopJobs(input: Uri, project: Uri): List<PendingGeneration> =
+        generationStore.list().filter { job ->
+            job.originalGalleryUri == project.toString() &&
+                (job.inputUri ?: job.originalGalleryUri) == input.toString()
+        }
+
+    private fun confirmOnlineVersion(
+        input: Uri, project: Uri, provider: ImageProvider, recipe: GradeRecipe, presetId: String?,
+        confirmedRevision: String? = null, textEdit: Boolean = false, onSent: () -> Unit
+    ) {
+        if (preparingManual) {
+            showMoonNotice("上一张照片正在准备，请稍候", Toast.LENGTH_SHORT)
+            return
+        }
+        if (editingProvider() != provider ||
+            (confirmedRevision != null && imageConfigRevision(provider) != confirmedRevision)) {
+            showError("冲洗服务已变化", "请重新打开编辑界面并核对发送目的地。照片未发送。")
+            return
+        }
+        fun blockingJob() = photoDevelopJobs(input, project).firstOrNull { job ->
+            blocksPhotoDevelopRequest(
+                paused = job.status == GenerationStatus.PAUSED,
+                previousPresetId = job.presetId,
+                requestedPresetId = presetId?.let { id -> gradePresets.all().firstOrNull { it.id == id }?.let(::coverId) ?: id },
+                previousRecipe = job.recipe?.let { "${it.category.name}:${it.title}" },
+                requestedRecipe = "${recipe.category.name}:${recipe.title}",
+                isTextEdit = textEdit || job.textEdit
+            )
+        }
+        fun showBlock(job: PendingGeneration) {
+            if (job.status == GenerationStatus.PAUSED) showPausedJob(job)
+            else showError("这张照片已有冲洗任务", "请查看冲洗进度；未重复提交。")
+        }
+        blockingJob()?.let { showBlock(it); return }
+        val quality = activeImageQuality(provider)
+        val look = photoLook
+        if (!budgetAllows(quality, provider)) {
+            showError("暂时无法启动冲洗", "已达到本机冲洗限制或无法确认额度，照片未发送。")
+            return
+        }
+        val expectedRevision = confirmedRevision ?: imageConfigRevision(provider)
+        val canonicalCoverId = presetId?.let { id -> gradePresets.all().firstOrNull { it.id == id }?.let(::coverId) }
+        preparingManual = true
+        onSent()
+        galleryExecutor.execute {
+            val copy = runCatching { ImageUtils.copyUriToPending(this, input) }.getOrNull()
+            runOnUiThread {
+                preparingManual = false
+                if (isDestroyed || isFinishing) { copy?.delete(); return@runOnUiThread }
+                if (copy == null) {
+                    showError("无法读取所选照片", "原片没有改动，请重新打开照片再试。")
+                } else if (blockingJob()?.let { showBlock(it); true } == true) {
+                    copy.delete()
+                } else if (enqueueEnhancement(copy, copy, look, quality, provider, recipe, project,
+                        useCaptureTimeContext = false, expectedConfigRevision = expectedRevision, inputUri = input,
+                        presetId = canonicalCoverId, textEdit = textEdit)) {
+                    presetId?.let(gradePresets::noteUsed)
+                    refreshGenerationState()
+                    showMoonNotice("已加入冲洗队列", Toast.LENGTH_SHORT)
+                } else copy.delete()
+            }
+        }
+    }
+
+    private fun applyViewerLocalFilm(restore: FilmDialogDraft? = null) {
+        val selected = currentViewerItem() ?: return
+        if (selected is ViewerItem.Pending) {
+            if (selected.generation.status == GenerationStatus.PAUSED) showPausedJob(selected.generation)
+            return
+        }
+        if (showingImportedOriginal || isViewerAiResult(selected)) return
+        val shown = displayedPhotoUri ?: return
+        val root = activeRollGroup()?.source?.let(Uri::parse) ?: shown
+        showLocalFilm(shown, filmExecutor, restore = restore, onDraftChanged = { activeFilmDraft = it },
+            onClosed = { activeFilmDraft = null }) {
+            activeFilmDraft = null
+            if (root != shown) importLinkStore.link(it, root)
+            if (!isDestroyed) loadPhotoLibrary(preferredUri = it)
+        }
+    }
+
+    private fun shareResult() {
+        if (currentViewerItem() !is ViewerItem.Saved) return
+        val uri = displayedPhotoUri ?: return
+        playHaptic(HapticCue.TAP)
+        galleryExecutor.execute {
+            val outgoing = runCatching { AgentHandoff(this).preparePhotoShare(uri) }
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                outgoing.onSuccess { startActivity(Intent.createChooser(it, "分享不含定位的副本")) }
+                    .onFailure { showError("无法分享", "无法读取当前版本。") }
+            }
+        }
+    }
+
+
+    private fun confirmDeleteCurrentPhoto() {
+        playHaptic(HapticCue.SELECT)
+        when (val item = currentViewerItem()) {
+            is ViewerItem.Saved -> AlertDialog.Builder(this)
+                .setTitle("删除这张照片？")
+                .setMessage("此照片将从手机永久删除。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("删除") { _, _ -> deletePhoto(item.photo) }
+                .showMoonConfirmation(this, destructive = true, forceModern = settingsOpen)
+            is ViewerItem.Pending -> AlertDialog.Builder(this)
+                .setTitle("删除这张待处理照片？")
+                .setMessage("将取消冲洗并删除临时文件。")
+                .setNegativeButton("取消", null)
+                .setPositiveButton("删除") { _, _ -> deletePendingGeneration(item.generation) }
+                .showMoonConfirmation(this, destructive = true, forceModern = settingsOpen)
+            null -> Unit
+        }
+    }
+
+    private fun deletePendingGeneration(job: PendingGeneration, queuedOnly: Boolean = false): Boolean {
+        val removed = generationStore.removeIfStatus(job.id,
+            if (queuedOnly) GenerationStatus.QUEUED else GenerationStatus.PAUSED) ?: return false
+        playHaptic(HapticCue.CONFIRM)
+        budgetStore.release(removed, status = if (queuedOnly) "cancelled" else "discarded_paused")
+        File(removed.sourcePath).delete()
+        if (removed.previewPath != removed.sourcePath) File(removed.previewPath).delete()
+        removed.resultPath?.let { File(it).delete() }
+        refreshGenerationState()
+        return true
+    }
+
+    private fun deletePhoto(photo: GallerySaver.SavedPhoto) {
+        val groupBefore = activeRollGroup()
+        ++libraryRequest // Invalidate any query captured before deletion.
+        galleryExecutor.execute {
+            val deleted = runCatching { GallerySaver.delete(this, photo.uri) }.getOrDefault(false)
+            runOnUiThread {
+                if (!deleted) {
+                    showError("删除失败", "无法删除照片。")
+                    return@runOnUiThread
+                }
+                playHaptic(HapticCue.CONFIRM)
+                importLinkStore.remove(photo.uri)
+                recipeCovers.removePhoto(photo.uri)
+                sourceLinks = sourceLinks - photo.uri.toString()
+                resultDetails = resultDetails - photo.uri.toString()
+                appPhotos.removeAll { it.uri == photo.uri }
+                cachedRollGroups = null
+                cachedProjection = null
+                updateLibraryThumbnail()
+                val items = viewerItems()
+                if (items.isEmpty()) {
+                    currentPhotoIndex = -1
+                    returnToCamera()
+                } else {
+                    val siblings = groupBefore?.entries.orEmpty().map { it.value.stableId }.toSet()
+                    val siblingIndex = items.indexOfFirst {
+                        it is ViewerItem.Saved && it.stableId in siblings
+                    }
+                    if (siblingIndex >= 0) showPhotoAt(siblingIndex)
+                    else if (viewerOpenedFromTimeline) closePhotoViewer()
+                    else returnToCamera()
+                }
+            }
+        }
+    }
+
+    private fun returnToCamera() {
+        setTimelineMedia(null)
+        viewerOpenedFromTimeline = false
+        binding.rollTimelineOverlay.visibility = View.GONE
+        binding.resultOverlay.visibility = View.GONE
+        bindViewerSourceActions(null)
+        clearTimelineTiles()
+        timelineRecycler.setRows(emptyList(), null)
+        returnAlbumAnchor = null
+        binding.frontCameraButton.visibility = View.GONE
+        previews.clear(binding.resultImage)
+        clearViewerThumbs()
+        viewingId = null
+        binding.compareResultButton.visibility = View.GONE
+        currentImportedOriginalUri = null
+        showingImportedOriginal = false
+        binding.generationEffect.stop()
+        setResultZoom(1f, animated = false)
+        updateProcessingIndicators()
+        updateRotationSensorRegistration()
+        resumeCameraSession()
+    }
+
+    private fun startPausedRetry(id: String, localOnly: Boolean) {
+        val saved = if (localOnly) generationStore.retryLocalSave(id) else generationStore.markQueued(id)
+        if (!saved) {
+            showMoonNotice(getString(R.string.moon_photo_retry_not_started), Toast.LENGTH_LONG)
+            refreshGenerationState()
+            return
+        }
+        val scheduled = runCatching {
+            if (localOnly) GenerationWorkScheduler.enqueueLocal(this) else GenerationWorkScheduler.enqueue(this)
+        }.isSuccess
+        refreshGenerationState()
+        showMoonNotice(getString(when {
+            !scheduled -> R.string.moon_photo_retry_scheduler_failed
+            localOnly -> R.string.moon_photo_retry_local_queued
+            else -> R.string.moon_photo_retry_remote_queued
+        }), Toast.LENGTH_LONG)
+    }
+
+    private fun samePausedRoute(current: PendingGeneration): Boolean = when (val route = current.apiRoute()) {
+                    MoonQueuedApiRoute.Legacy -> current.provider.canEdit &&
+                        runCatching { imageProfiles.ticketForLegacy(current.provider, current.configRevision,
+                            requireNotNull(current.provider.editModel(current.quality)))?.let(imageProfiles::claim) != null }
+                            .getOrDefault(false)
+                    is MoonQueuedApiRoute.Bound -> route.ticket.provider == current.provider &&
+                        route.ticket.model == current.provider.editModel(current.quality) &&
+                        openMoonApiProfiles(this).list().any { profile ->
+                            profile.id == route.ticket.id && profile.version == route.ticket.version &&
+                                profile.draft.provider == route.ticket.provider &&
+                                profile.draft.model == route.ticket.model && profile.hasStoredKey
+                        }
+                    MoonQueuedApiRoute.Unavailable -> false
+                }
+
+    private fun confirmRetryAfterSend(id: String) {
+        AlertDialog.Builder(this).setTitle("只重试这张？")
+            .setMessage("上一单可能已被服务商接收或计费。请先核对服务商记录。确认后会用原配置再次发送这张，可能再次计费；其他图片不受影响。")
+            .setNegativeButton("返回", null)
+            .setPositiveButton("已核对，重试这张") { _, _ ->
+                val live = generationStore.find(id)
+                if (live == null || live.pausedAction != GenerationPausedAction.REVIEW_CHARGES ||
+                    live.status != GenerationStatus.PAUSED || !File(live.sourcePath).isFile || !samePausedRoute(live)) {
+                    showMoonNotice("原照片副本、任务或 API 配置已变化，请从原片重新发起。", Toast.LENGTH_LONG)
+                    return@setPositiveButton
+                }
+                val reservation = budgetStore.tryReserve(live.quality, live.provider)
+                if (reservation == null) {
+                    showError("无法预约重试额度", "本机预算不足或无法估价。前一次请求可能已计费，请先核对。")
+                    return@setPositiveButton
+                }
+                val newId = UUID.randomUUID().toString()
+                if (!generationStore.replaceUncertainWithRetry(id, newId, reservation)) {
+                    budgetStore.release(live.copy(id = newId, reservation = reservation), status = "retry_not_started")
+                    showMoonNotice(getString(R.string.moon_photo_retry_not_started), Toast.LENGTH_LONG)
+                    return@setPositiveButton
+                }
+                val scheduled = runCatching { GenerationWorkScheduler.enqueue(this) }.isSuccess
+                refreshGenerationState()
+                showMoonNotice(getString(if (scheduled) R.string.moon_photo_retry_remote_queued
+                    else R.string.moon_photo_retry_scheduler_failed), Toast.LENGTH_LONG)
+            }.showMoonConfirmation(this, forceModern = settingsOpen)
+    }
+
+    private fun showPausedJob(job: PendingGeneration, onDismiss: () -> Unit = {}) {
+        val current = generationStore.find(job.id)?.takeIf { it.status == GenerationStatus.PAUSED }
+        if (current == null) {
+            showMoonNotice(getString(R.string.moon_photo_retry_not_started), Toast.LENGTH_LONG)
+            onDismiss()
+            return
+        }
+        val details = current.lastError.orEmpty()
+        val dialog = AlertDialog.Builder(this).setNegativeButton("关闭", null)
+        when (current.pausedAction) {
+            GenerationPausedAction.RETRY_LOCAL_SAVE -> dialog
+                .setTitle("成片暂未保存")
+                .setMessage("${details.ifBlank { "成片已生成。" }}\n\n重试只保存到本机，不会重新上传或计费。")
+                .setPositiveButton("重试保存") { _, _ ->
+                    startPausedRetry(current.id, localOnly = true)
+                }
+            GenerationPausedAction.RETRY_UNSENT -> {
+                val exactRoute = samePausedRoute(current)
+                dialog.setTitle("尚未发送")
+                    .setMessage("${details.ifBlank { "服务配置不可用，照片未发送。" }}\n\n" +
+                        if (exactRoute) "可按原服务配置重新提交。" else "若要更换服务，请先取消本任务，再从相册发起。")
+                    .setNeutralButton("取消未发送任务") { _, _ ->
+                        AlertDialog.Builder(this).setTitle("取消这项未发送任务？")
+                            .setMessage("只移除任务及临时副本，不删除相册原片。")
+                            .setNegativeButton("返回", null)
+                            .setPositiveButton("取消任务") { _, _ ->
+                                val live = generationStore.find(current.id)
+                                if (live?.pausedAction == GenerationPausedAction.RETRY_UNSENT) deletePendingGeneration(live)
+                            }.showMoonConfirmation(this, destructive = true, forceModern = settingsOpen)
+                    }
+                if (exactRoute) dialog.setPositiveButton("重新提交") { _, _ ->
+                    startPausedRetry(current.id, localOnly = false)
+                }
+            }
+            GenerationPausedAction.OUTPUT_MISSING -> dialog
+                .setTitle("成片文件不可用")
+                .setMessage("${details.ifBlank { "设备上已找不到成片文件。" }}\n\n此任务不会重新上传照片。")
+            GenerationPausedAction.REVIEW_CHARGES -> {
+                val canRetry = File(current.sourcePath).isFile && samePausedRoute(current)
+                dialog.setTitle("这张冲洗未完成")
+                    .setMessage("方案：${jobTitle(current)}\n服务：${current.provider.displayName}\n原因："+
+                        details.ifBlank { "旧任务未记录具体原因，无法判断是图片、提示词还是服务问题。" } +
+                        "\n\n请先核对服务商记录或账单。"+
+                        if (canRetry) "不会自动重发。" else "当前原配置或临时副本不可用，请从相册原片调整后重新发起。")
+                if (canRetry) dialog.setPositiveButton("重试这张…") { _, _ -> confirmRetryAfterSend(current.id) }
+            }
+        }
+        dialog.showMoonConfirmation(this, forceModern = settingsOpen).setOnDismissListener { onDismiss() }
+    }
+
+    private fun budgetAllows(quality: PhotoQuality, provider: ImageProvider): Boolean =
+        !(provider in listOf(ImageProvider.HUNYUAN, ImageProvider.BAIDU) && budgetStore.snapshot().limitUsd != null) &&
+            budgetStore.canReserve(quality, provider)
+
+    private fun ensureBudgetAvailable(quality: PhotoQuality, provider: ImageProvider): Boolean {
+        if (provider in listOf(ImageProvider.HUNYUAN, ImageProvider.BAIDU) && budgetStore.snapshot().limitUsd != null) {
+            showError("本机预算无法核验", "此服务暂无本机价格估算；旧预算限制生效时，请先选择有预估价格的服务。")
+            return false
+        }
+        if (budgetStore.canReserve(quality, provider)) return true
+        showBudgetLimitReached()
+        return false
+    }
+
+    private fun showBudgetLimitReached() {
+        val snapshot = budgetStore.snapshot()
+        val limit = snapshot.limitUsd ?: return
+        playHaptic(HapticCue.REJECT)
+        AlertDialog.Builder(this)
+            .setTitle("本月额度已用完")
+            .setMessage(
+                "本机已记账 $${formatUsd(snapshot.spentUsd)}，月度估算限额 $${formatUsd(limit)}。这是你以前设置的本机限额；当前费用页不需输入预算。"
+            )
+            .setPositiveButton("移除旧限额") { _, _ ->
+                budgetStore.setLimitUsd(null)
+                updateBudgetIndicator()
+                showMoonNotice("已移除旧限额，本次未自动重试", Toast.LENGTH_SHORT)
+            }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun showCaptureFlash() {
+        binding.captureFlash.animate().cancel()
+        binding.captureFlash.alpha = 0f
+        binding.captureFlash.animate().alpha(0.68f).setDuration(55).withEndAction {
+            binding.captureFlash.animate().alpha(0f).setDuration(130).start()
+        }.start()
+    }
+
+    private fun autoDevelop() = false
+
+    private fun coverId(preset: GradePreset): String = gradePresets.archive.find(preset)?.preset?.id ?: preset.id
+
+    private fun coverPhoto(item: ViewerItem?): GallerySaver.SavedPhoto? {
+        val photo = (item as? ViewerItem.Saved)?.photo ?: return null
+        if (showingImportedOriginal) return null
+        return photo.takeIf { PhotoKind.of(it.displayName) == PhotoKind.GENERATED }
+    }
+
+    private fun viewedPhotoUri(item: ViewerItem.Saved): Uri =
+        if (showingImportedOriginal) currentImportedOriginalUri ?: item.photo.uri else item.photo.uri
+
+    private fun showPhotoParameters(uri: Uri, stableId: String) {
+        val readContext = applicationContext.createConfigurationContext(resources.configuration)
+        galleryExecutor.execute {
+            val details = MoonPhotoParameters.read(readContext, uri)
+            runOnUiThread {
+                val current = currentViewerItem() as? ViewerItem.Saved
+                if (isFinishing || isDestroyed || current?.stableId != stableId || viewedPhotoUri(current) != uri) return@runOnUiThread
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.moon_photo_param_title)
+                    .setMessage(details)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
+            }
+        }
+    }
+
+    private fun showRecipeCoverMenu() {
+        val item = currentViewerItem() as? ViewerItem.Saved ?: return
+        val shownUri = viewedPhotoUri(item)
+        val allowAi4k = !showingImportedOriginal && PhotoKind.of(item.photo.displayName) == PhotoKind.GENERATED && shownUri == item.photo.uri
+        val photo = coverPhoto(item)
+        val presets = if (photo != null) gradePresets.all().distinctBy(::coverId) else emptyList()
+        val preset = photo?.let { viewerRecipe(it.uri) }?.let { known -> presets.singleOrNull { it.id == known.id } }
+        fun set(target: GradePreset) {
+            if (photo == null) return
+            val id = coverId(target)
+            val previous = recipeCovers.get(id)
+            if (previous == photo.uri) return
+            if (!canReadPhotoUri(photo.uri)) {
+                showMoonNotice("照片无法读取，封面未更换", Toast.LENGTH_SHORT)
+                return
+            }
+            recipeCovers.set(id, photo.uri)
+            updateRetroControls()
+            showMoonNotice("已设置「${target.recipe.title}」的封面", Toast.LENGTH_SHORT)
+        }
+        val resetTargets = presets.filter { (it == preset && recipeCovers.get(coverId(it)) != null) ||
+            photo != null && recipeCovers.get(coverId(it)) == photo.uri }
+        androidx.appcompat.widget.PopupMenu(this, binding.viewerCoverMenu).apply {
+            menu.add(0, 3, 0, R.string.moon_photo_param_title)
+            if (allowAi4k) menu.add(0, 4, 3, R.string.moon_ai_4k_action)
+            if (photo != null) menu.add(0, 1, 1, preset?.let { "设为「${it.recipe.title}」封面" } ?: "设为配方封面…")
+            if (resetTargets.isNotEmpty()) menu.add(0, 2, 2, "恢复默认封面")
+            setOnMenuItemClickListener { action ->
+                val current = currentViewerItem() as? ViewerItem.Saved ?: return@setOnMenuItemClickListener false
+                if (current.stableId != item.stableId || viewedPhotoUri(current) != shownUri) return@setOnMenuItemClickListener false
+                if (action.itemId == 3) {
+                    showPhotoParameters(shownUri, item.stableId)
+                } else if (action.itemId == 4 && allowAi4k && !showingImportedOriginal) {
+                    showAi4kExport(item.photo)
+                } else if (action.itemId == 1) {
+                    if (preset != null) set(preset)
+                    else showPresetLibrary(gradePresets, recipeCopy("选择要设置封面的配方"), gradePresets.selected().id,
+                        onSelect = ::set, bindActualPreview = ::bindRecipePreview)
+                } else {
+                    fun reset(target: GradePreset) {
+                        recipeCovers.reset(coverId(target))
+                        updateRetroControls()
+                        showMoonNotice("已恢复「${target.recipe.title}」的默认封面", Toast.LENGTH_SHORT)
+                    }
+                    if (resetTargets.size == 1) reset(resetTargets.single())
+                    else AlertDialog.Builder(this@MainActivity).setTitle("恢复哪个配方的封面？")
+                        .setItems(resetTargets.map { it.recipe.title }.toTypedArray()) { _, i -> reset(resetTargets[i]) }.show()
+                }
+                true
+            }
+            show()
+        }
+    }
+
+    private fun showAi4kExport(photo: GallerySaver.SavedPhoto) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.moon_ai_4k_action)
+            .setMessage(R.string.moon_ai_4k_confirm)
+            .setPositiveButton(R.string.moon_ai_4k_action) { _, _ ->
+                showMoonNotice(getString(R.string.moon_ai_4k_running), Toast.LENGTH_SHORT)
+                galleryExecutor.execute {
+                    val result = MoonAi4kExport.export(applicationContext, photo.uri)
+                    if (result is MoonAi4kExport.Result.Saved) runCatching {
+                        val links = ImportLinkStore(applicationContext)
+                        links.originalFor(photo.uri)?.let { links.link(result.uri, it) }
+                    }
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        when (result) {
+                            is MoonAi4kExport.Result.Saved -> {
+                                showMoonNotice(getString(R.string.moon_ai_4k_saved, result.width, result.height), Toast.LENGTH_SHORT)
+                                loadPhotoLibrary()
+                            }
+                            MoonAi4kExport.Result.AlreadyAtLeast4k ->
+                                showMoonNotice(getString(R.string.moon_ai_4k_already), Toast.LENGTH_SHORT)
+                            MoonAi4kExport.Result.Failed ->
+                                showMoonNotice(getString(R.string.moon_ai_4k_failed), Toast.LENGTH_SHORT)
+                        }
+                    }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun bindRecipePreview(view: ImageView, preset: GradePreset): Boolean {
+        val id = coverId(preset)
+        val custom = recipeCovers.get(id)
+        if (custom == null) {
+            previews.clear(view)
+            val art = recipeReferenceArt(id)
+            view.setImageDrawable(art)
+            view.contentDescription = if (art != null && id.startsWith("ml-fx-"))
+                getString(R.string.moon_future_cover, preset.recipe.title) else null
+            return art != null
+        }
+        view.contentDescription = if (id.startsWith("ml-fx-"))
+            getString(R.string.moon_future_cover_user, preset.recipe.title) else null
+        previews.showRecipeCover(view, custom, 320) { ok ->
+            if (!ok) {
+                val art = recipeReferenceArt(id)
+                view.setImageDrawable(art)
+                view.contentDescription = if (art != null && id.startsWith("ml-fx-"))
+                    getString(R.string.moon_future_cover, preset.recipe.title) else null
+            }
+        }
+        return true
+    }
+
+    private fun showQuickPresets(onUse: ((GradePreset) -> Unit)? = null) {
+        val current = gradePresets.selected().id
+        val auto = false
+        val title = when {
+            onUse != null -> recipeCopy("本次 AI 冲洗")
+            currentCaptureFlow().kind == CaptureFlow.Kind.AUTO -> recipeCopy("AI 自动冲洗方案")
+            else -> recipeCopy("预选 AI 冲洗方案")
+        }
+        showPresetLibrary(gradePresets, title, current, onSelect = { preset ->
+            if (onUse != null) onUse(preset)
+            else if (auto && preset.recipe.creative && preset.id != current) {
+                AlertDialog.Builder(this).setTitle("将创意方案用于自动冲洗？")
+                    .setMessage("启用自动冲洗且不使用本地滤镜或 200 MP 时，拍照会上传副本，按「${preset.recipe.title}」重新创作。")
+                    .setNegativeButton("取消", null).setPositiveButton("使用方案") { _, _ ->
+                        if (gradePresets.select(preset.id)) refreshGradeLabels()
+                    }.showMoonConfirmation(this, forceModern = settingsOpen)
+            } else if (gradePresets.select(preset.id)) refreshGradeLabels()
+        }, bindActualPreview = ::bindRecipePreview)
+    }
+
+    private fun showPresetPackActions() {
+        AlertDialog.Builder(this).setTitle("Moon 方案包")
+            .setItems(arrayOf("导入提示词文件", "导出自定义方案 JSON")) { _, index ->
+                if (index == 0) {
+                    openPromptDocument()
+                } else if (gradePresets.all().none { it.custom }) {
+                    showMoonNotice("暂无可导出的自定义方案", Toast.LENGTH_SHORT)
+                } else {
+                    runCatching { exportPresetPackLauncher.launch("Moon-Cam-自定义方案.json") }
+                        .onFailure { showError("无法保存方案包", "请确认系统文件应用可用。") }
+                }
+            }.setNegativeButton("关闭", null).show()
+    }
+
+    private fun confirmPresetPackImport(recipes: List<GradeRecipe>) {
+        val (addition, skipped) = gradePresets.previewImport(recipes)
+        if (addition.isEmpty()) {
+            showError("没有新增方案", "名称或提示词内容已存在，或自定义方案已达上限。现有方案未改动。")
+            return
+        }
+        val byCategory = addition.groupingBy { it.category }.eachCount()
+        val details = PresetCategory.entries.mapNotNull { category ->
+            byCategory[category]?.let { "${category.label}：$it 套" }
+        }.joinToString("\n")
+        val preview = addition.take(8).joinToString("\n") { "• ${it.title}" } +
+            (if (addition.size > 8) "\n另有 ${addition.size - 8} 套" else "")
+        AlertDialog.Builder(this).setTitle("导入 ${addition.size} 套提示词？")
+            .setMessage(preview + "\n\n" + details +
+                (if (skipped > 0) "\n跳过 $skipped 套同名、相同内容或超出容量的方案。" else "") +
+                "\n\n加入「我的提示词」。仅保存到本机，不会上传、生成或切换当前方案。")
+            .setPositiveButton("导入") { _, _ ->
+                val result = gradePresets.importRecipes(recipes)
+                if (result.saved) {
+                    showMoonNotice("已新增 ${result.added} 套，跳过 ${result.skipped} 套", Toast.LENGTH_LONG)
+                    gradeDialogs.open(gradePresets.selected().id, false) { refreshGradeLabels() }
+                } else showError("未导入方案包", "无法在本机保存方案。")
+            }.setNegativeButton("取消", null).show()
+    }
+
+    private fun usesLightChrome() = MoonAppearance.isDay(this)
+
+    private fun applyAppearance(choice: MoonAppearance.Choice) {
+        if (choice == MoonAppearance.choice(this)) return
+        val apply = {
+            if (MoonAppearance.save(this, choice)) {
+                settingsUi.apiKey.text?.clear()
+                recreate()
+            } else showMoonNotice("未能保存外观设置", Toast.LENGTH_SHORT)
+        }
+        if (providerDraftDirty()) confirmDiscardProviderDraft { apply() } else apply()
+    }
+
+    private fun providerDraftDirty() =
+        settingsUi.apiKey.text?.isNotBlank() == true || workspaceDraftDirty() ||
+            (settingsProvider.canEdit && (settingsProfile == null ||
+                settingsUi.profileAlias.text?.toString()?.trim() != settingsProfile?.draft?.alias ||
+                settingsModel != settingsProfile?.draft?.model))
+
+    private fun confirmDiscardProviderDraft(onDiscard: () -> Unit) {
+        AlertDialog.Builder(this).setTitle("放弃未保存的服务配置？")
+            .setMessage("已保存的配置和密钥不会受影响。")
+            .setNegativeButton("继续编辑", null)
+            .setPositiveButton("放弃修改") { _, _ ->
+                loadSettingsProfile(activeImageProfile())
+                updateProviderSettings()
+                onDiscard()
+            }.show()
+    }
+
+    private fun settingsBack() {
+        if (settingsUi.page == MoonSettingsPanel.Page.HOME) {
+            hideSettings(animated = true)
+            return
+        }
+        val back = {
+            val parent = when (settingsUi.page) {
+                MoonSettingsPanel.Page.HELP_ANSWER -> settingsUi.answerBackPage()
+                MoonSettingsPanel.Page.SERVICE -> settingsUi.serviceBackPage
+                else -> settingsUi.page.parentPage?.let(MoonSettingsPanel.Page::valueOf) ?: MoonSettingsPanel.Page.HOME
+            }
+            settingsUi.show(parent)
+        }
+        if (settingsUi.page == MoonSettingsPanel.Page.SERVICE && providerDraftDirty()) confirmDiscardProviderDraft(back)
+        else back()
+    }
+
+    private fun showSettings(firstRun: Boolean) {
+        cancelCameraCountdown()
+        if (recording != null) return
+        setDrawer(false)
+        if (settingsOpen || deferCameraExit { showSettings(firstRun) }) return
+        stopCameraSession()
+        loadSettingsProfile(activeImageProfile())
+        updateSettingsContent()
+        settingsUi.show(if (firstRun) MoonSettingsPanel.Page.SERVICE else MoonSettingsPanel.Page.HOME)
+        settingsOpen = true
+        binding.settingsOverlay.animate().cancel()
+        binding.settingsOverlay.visibility = View.VISIBLE
+        syncScreenOrientation()
+        binding.settingsOverlay.bringToFront()
+        binding.settingsOverlay.alpha = 0f
+        binding.settingsOverlay.translationY = dp(12f)
+        binding.settingsOverlay.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(180L)
+            .start()
+        updateRotationSensorRegistration()
+        if (firstRun) {
+            settingsUi.apiKey.post { settingsUi.apiKey.requestFocus() }
+        }
+    }
+
+    private fun hideSettings(animated: Boolean) {
+        settingsOpen = false
+        settingsUi.apiKey.clearFocus()
+        binding.settingsOverlay.animate().cancel()
+        if (!animated) {
+            binding.settingsOverlay.visibility = View.GONE
+            binding.settingsOverlay.alpha = 0f
+            binding.settingsOverlay.translationY = 0f
+            updateRotationSensorRegistration()
+            resumeCameraSession()
+            return
+        }
+        binding.settingsOverlay.animate()
+            .alpha(0f)
+            .translationY(dp(12f))
+            .setDuration(140L)
+            .withEndAction {
+                binding.settingsOverlay.visibility = View.GONE
+                binding.settingsOverlay.translationY = 0f
+                updateRotationSensorRegistration()
+                resumeCameraSession()
+            }
+            .start()
+    }
+
+    private fun updateSettingsButton() {
+        binding.settingsButton.setBackgroundResource(android.R.color.transparent)
+        binding.settingsButton.imageTintList = ColorStateList.valueOf(getColor(R.color.chrome_fg))
+    }
+
+    private fun loadSettingsProfile(profile: MoonApiProfile?) {
+        settingsProfile = profile
+        settingsProvider = profile?.draft?.provider ?: ImageProvider.LOCAL
+        settingsModel = profile?.draft?.model
+    }
+
+    private fun refreshProviderStatus() {
+        val saved = settingsProfile?.let { selection ->
+            runCatching { imageProfiles.list().firstOrNull { it.id == selection.id && it.version == selection.version } }
+                .getOrNull()
+        }
+        val provider = settingsProvider
+        val ready = saved?.hasStoredKey == true
+        settingsUi.showServiceCapabilityStatus(MoonServiceCapabilityStatus.assess(
+            isLocal = provider == ImageProvider.LOCAL,
+            hasEditIntegration = provider.canEdit,
+            hasVisionIntegration = provider.visionModel != null,
+            hasKey = ready,
+            missingWorkspace = provider.requiresWorkspace && saved?.draft?.workspace == null,
+            verifiedVision = saved?.status?.visionVerified == true,
+            verifiedImageEdit = saved?.status?.imageOutputVerified == true,
+            historicalImageEdit = saved?.status?.historicImageOutput == true,
+        ), saved?.status?.connection, saved?.id in pendingProfileProbes)
+    }
+
+    private fun showImageProviders(add: Boolean = false) {
+        if (providerDraftDirty()) {
+            confirmDiscardProviderDraft { showImageProviders(add) }
+            return
+        }
+        if (add) {
+            val entries = ImageProvider.entries.filter(ImageProvider::canEdit)
+            AlertDialog.Builder(this).setTitle(R.string.moon_profile_add)
+                .setItems(entries.map { it.displayName }.toTypedArray()) { _, index ->
+                    loadSettingsProfile(null)
+                    settingsProvider = entries[index]
+                    settingsModel = settingsProvider.editModel(PhotoQuality.HIGH)
+                    updateProviderSettings()
+                }.setNegativeButton(android.R.string.cancel, null).showMoonConfirmation(this, forceModern = true)
+            return
+        }
+        val profiles = runCatching { imageProfiles.list() }.getOrElse {
+            showMoonNotice(getString(R.string.moon_profile_storage_error)); return
+        }
+        val active = activeImageProfile()
+        val labels = profiles.map { profile ->
+            val selected = if (profile.id == active?.id) " ✓" else ""
+            "${profile.draft.alias}$selected · ${profile.draft.provider.catalogName} · ${profile.draft.model}"
+        }
+        AlertDialog.Builder(this).setTitle(R.string.moon_profile_saved)
+            .setItems((labels + getString(R.string.moon_profile_add)).toTypedArray()) { _, index ->
+                if (index == profiles.size) showImageProviders(add = true)
+                else { loadSettingsProfile(profiles[index]); updateProviderSettings() }
+            }.setNegativeButton(android.R.string.cancel, null).showMoonConfirmation(this, forceModern = true)
+    }
+
+    private fun refreshVisionProfileRow() {
+        val result = runCatching { imageProfiles.activeVision() }
+        settingsUi.visionProfile.value(result.getOrNull()?.draft?.alias ?: getString(
+            if (result.isSuccess) R.string.moon_vision_profile_off else R.string.moon_profile_storage_error
+        ))
+    }
+
+    private fun showVisionProfiles() {
+        if (providerDraftDirty()) {
+            confirmDiscardProviderDraft { showVisionProfiles() }
+            return
+        }
+        val available = runCatching {
+            imageProfiles.list().filter { it.hasStoredKey && it.draft.provider.visionModel != null } to imageProfiles.activeVision()
+        }.getOrElse { showMoonNotice(getString(R.string.moon_profile_storage_error)); return }
+        val (profiles, selected) = available
+        if (profiles.isEmpty()) {
+            AlertDialog.Builder(this).setTitle(R.string.moon_vision_profile_title)
+                .setMessage(R.string.moon_vision_profile_no_profiles).setPositiveButton(android.R.string.ok, null)
+                .showMoonConfirmation(this, forceModern = true)
+            return
+        }
+        val options = listOf(getString(R.string.moon_vision_profile_off)) +
+            profiles.map { getString(R.string.moon_vision_profile_option, it.draft.alias,
+                visionProviderDisplayName(it.draft.provider), requireNotNull(it.draft.provider.visionModel)) }
+        val selectedIndex = if (selected == null) 0 else profiles.indexOfFirst { it.id == selected.id } + 1
+        AlertDialog.Builder(this).setTitle(R.string.moon_vision_profile_title)
+            .setSingleChoiceItems(options.toTypedArray(), selectedIndex) { picker, index ->
+                picker.dismiss()
+                val profile = profiles.getOrNull(index - 1)
+                fun select() {
+                    if (runCatching { imageProfiles.activateVision(profile?.id, profile?.version) }.getOrDefault(false)) {
+                        refreshVisionProfileRow()
+                    } else showMoonNotice(getString(R.string.moon_profile_storage_error))
+                }
+                if (profile == null) select() else AlertDialog.Builder(this)
+                    .setTitle(R.string.moon_vision_profile_title)
+                    .setMessage(getString(R.string.moon_vision_profile_use, profile.draft.alias,
+                        visionProviderDisplayName(profile.draft.provider), requireNotNull(profile.draft.provider.visionModel)))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> select() }
+                    .showMoonConfirmation(this, forceModern = true)
+            }.setNegativeButton(android.R.string.cancel, null).showMoonConfirmation(this, forceModern = true)
+    }
+
+    private fun chooseProfileModel() {
+        val models = PhotoQuality.entries.mapNotNull(settingsProvider::editModel).distinct()
+        if (models.isEmpty()) return
+        AlertDialog.Builder(this).setTitle(R.string.moon_profile_model)
+            .setSingleChoiceItems(models.toTypedArray(), models.indexOf(settingsModel)) { dialog, index ->
+                settingsModel = models[index]
+                settingsUi.model.value(models[index])
+                dialog.dismiss()
+            }.setNegativeButton(android.R.string.cancel, null).showMoonConfirmation(this, forceModern = true)
+    }
+
+    private fun workspaceDraftDirty() = settingsProvider.requiresWorkspace &&
+        settingsUi.workspaceId.text?.toString()?.trim().orEmpty() != settingsProfile?.draft?.workspace.orEmpty()
+
+    private fun updateProviderSettings() {
+        val active = activeImageProfile()
+        val saved = settingsProfile
+        val provider = settingsProvider
+        val hasKey = saved?.hasStoredKey == true
+        settingsUi.provider.value(saved?.draft?.alias ?: getString(R.string.moon_profile_select))
+        refreshVisionProfileRow()
+        settingsUi.service.note(active?.draft?.alias ?: getString(R.string.moon_profile_local))
+        settingsUi.profileAlias.error = null
+        settingsUi.profileAlias.setText(saved?.draft?.alias ?: provider.catalogName.takeIf { provider.canEdit }.orEmpty())
+        settingsUi.model.value(settingsModel.orEmpty())
+        settingsUi.workspaceId.visibility = if (provider.requiresWorkspace) View.VISIBLE else View.GONE
+        settingsUi.workspaceId.setText(saved?.draft?.workspace.orEmpty())
+        settingsUi.workspaceId.error = null
+        settingsUi.apiKey.text?.clear()
+        settingsUi.apiKey.error = null
+        settingsUi.credentialBlock.visibility = if (provider.canEdit) View.VISIBLE else View.GONE
+        settingsUi.showOfficialProviderHelp(officialProviderHelp(provider)) { url ->
+            val destination = Uri.parse(url)
+            if (destination.scheme != "https") return@showOfficialProviderHelp
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, destination).addCategory(Intent.CATEGORY_BROWSABLE)) }
+                .onFailure { showMoonNotice(getString(R.string.moon_profile_link_error)) }
+        }
+        settingsUi.apiKey.setHint(if (hasKey) R.string.moon_profile_keep_key else R.string.moon_profile_enter_key)
+        settingsUi.save.visibility = if (provider.canEdit) View.VISIBLE else View.GONE
+        settingsUi.clear.visibility = if (saved != null) View.VISIBLE else View.GONE
+        settingsUi.verifyProfile.visibility = if (hasKey) View.VISIBLE else View.GONE
+        settingsUi.activateProfile.visibility = if (hasKey && saved?.id != active?.id) View.VISIBLE else View.GONE
+        settingsUi.useLocal.visibility = if (active != null) View.VISIBLE else View.GONE
+        refreshProviderStatus()
+        updateDirectSummary()
+    }
+
+    private fun activateImageProfile(profile: MoonApiProfile?) {
+        if (profile != null && providerDraftDirty()) {
+            showMoonNotice(getString(R.string.moon_profile_save_first)); return
+        }
+        fun apply() {
+            if (runCatching { imageProfiles.activate(profile?.id, profile?.version) }.getOrDefault(false)) {
+                syncActiveImageProfile()
+                loadSettingsProfile(profile)
+                updateBudgetIndicator()
+                updateSettingsContent()
+            } else showMoonNotice(getString(R.string.moon_profile_storage_error))
+        }
+        if (profile == null && providerDraftDirty()) {
+            confirmDiscardProviderDraft { activateImageProfile(null) }
+        } else if (profile == null) apply() else {
+            AlertDialog.Builder(this).setTitle(getString(R.string.moon_profile_use_title, profile.draft.alias))
+                .setMessage(getString(R.string.moon_profile_use_notice, profile.draft.provider.displayName, profile.draft.model))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.moon_profile_use) { _, _ -> apply() }
+                .showMoonConfirmation(this, forceModern = true)
+        }
+    }
+
+    private fun removeImageProfile() {
+        val profile = settingsProfile ?: return
+        AlertDialog.Builder(this).setTitle(getString(R.string.moon_profile_remove_title, profile.draft.alias))
+            .setMessage(R.string.moon_profile_remove_notice)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.moon_profile_remove) { _, _ ->
+                if (runCatching { imageProfiles.remove(profile.id, profile.editVersion) }.getOrDefault(false)) {
+                    if (profile.id == MoonApiProfiles.legacyId(profile.draft.provider))
+                        runCatching { keyStore.clear(profile.draft.provider) }
+                    syncActiveImageProfile()
+                    loadSettingsProfile(activeImageProfile())
+                    updateBudgetIndicator()
+                    updateSettingsContent()
+                } else showMoonNotice(getString(R.string.moon_profile_storage_error))
+            }.showMoonConfirmation(this, forceModern = true)
+    }
+
+    private fun verifyImageProfile() {
+        val profile = settingsProfile ?: return
+        if (profile.id in pendingProfileProbes) return
+        if (providerDraftDirty()) { showMoonNotice(getString(R.string.moon_profile_save_first)); return }
+        if (!MoonImageConnectionProbe.supports(profile.draft.provider)) {
+            val recorded = runCatching {
+                imageProfiles.beginProbe(profile.id, profile.version)?.let {
+                    imageProfiles.finishProbe(it, MoonApiSignal.NO_FREE_PROBE)
+                }
+            }.getOrNull() == true
+            if (recorded) refreshProviderStatus()
+            else showMoonNotice(getString(R.string.moon_profile_storage_error))
+            return
+        }
+        val probe = runCatching { imageProfiles.beginProbe(profile.id, profile.version) }.getOrNull()
+            ?: run { showMoonNotice(getString(R.string.moon_profile_storage_error)); return }
+        pendingProfileProbes.add(profile.id)
+        refreshProviderStatus()
+        profileProbeExecutor.execute {
+            val signal = runCatching {
+                imageProfiles.claim(probe.ticket)?.let(MoonImageConnectionProbe::run)
+                    ?: MoonApiSignal.CREDENTIAL_REJECTED
+            }.getOrDefault(MoonApiSignal.NETWORK_UNAVAILABLE)
+            val recorded = runCatching { imageProfiles.finishProbe(probe, signal) }.getOrDefault(false)
+            runOnUiThread {
+                pendingProfileProbes.remove(profile.id)
+                if (!isDestroyed && !isFinishing && settingsOpen && settingsUi.page == MoonSettingsPanel.Page.SERVICE) {
+                    refreshProviderStatus()
+                    if (!recorded && settingsProfile?.id == profile.id && settingsProfile?.version == profile.version)
+                        showMoonNotice(getString(R.string.moon_profile_storage_error))
+                }
+            }
+        }
+    }
+
+    private fun refreshGradeLabels() {
+        val default = gradePresets.selected()
+        val flow = currentCaptureFlow()
+        renderCaptureChoices(recipeTitle(default, gradePresets.archive), flow)
+        updateDirectSummary()
+        val detail = when (flow.kind) {
+            CaptureFlow.Kind.AUTO -> "拍摄后上传副本 · 原片保存在本机"
+            CaptureFlow.Kind.MANUAL -> "拍照不上传"
+            CaptureFlow.Kind.LOCAL -> "离线处理 · AI 自动冲洗暂停"
+            CaptureFlow.Kind.ULTRA -> "仅保存原片，不上传"
+            CaptureFlow.Kind.LIMIT -> "本次只保存原片"
+            CaptureFlow.Kind.ORIGINAL -> "拍照不上传 · 尚未配置 AI"
+        }
+        settingsUi.captureState(flow.kind.heading, detail)
+        settingsUi.presets.note(recipeTitle(default, gradePresets.archive))
+    }
+
+    private fun showLaunchModeOptions() {
+        val choices = MoonLaunchMode.entries
+        val selected = MoonLaunchMode.fromName(framePrefs.getString(MoonLaunchMode.PREF, null))
+        AlertDialog.Builder(this).setTitle("启动模式")
+            .setSingleChoiceItems(choices.map { it.label }.toTypedArray(), choices.indexOf(selected)) { dialog, index ->
+                framePrefs.edit().putString(MoonLaunchMode.PREF, choices[index].name)
+                    .putInt(MoonLaunchMode.LAST_MODE, cameraMode()).apply()
+                refreshCameraSettingLabels()
+                dialog.dismiss()
+            }.setNegativeButton("取消", null).showMoonConfirmation(this, forceModern = true)
+    }
+
+    private fun aiDirectResolution(): MoonAiDirectResolution =
+        MoonAiDirectResolution.fromLongEdge(framePrefs.getInt(MoonAiDirectResolution.PREF, 1024))
+
+    private fun showAiDirectResolutionOptions() {
+        val choices = MoonAiDirectResolution.entries
+        AlertDialog.Builder(this).setTitle(R.string.moon_ai_direct_resolution_title)
+            .setSingleChoiceItems(choices.map { it.label }.toTypedArray(),
+                choices.indexOf(aiDirectResolution())) { dialog, index ->
+                val selected = choices[index]
+                framePrefs.edit().putInt(MoonAiDirectResolution.PREF, selected.longEdge).apply()
+                settingsUi.aiDirectResolution.value(selected.label)
+                dialog.dismiss()
+            }.setNegativeButton(android.R.string.cancel, null).showMoonConfirmation(this, forceModern = true)
+    }
+
+    private fun refreshCameraSettingLabels() {
+        val videoInfo = if (videoMode) camera?.cameraInfo else null
+        val videoPreference = videoInfo?.let(::preferredVideoEntries)
+        val appliedSpec = selectedVideoSpec.takeIf { videoMode && videoInfo != null }
+        val videoSize = appliedSpec?.let { videoQualities[it.quality] } ?: videoPreference?.first
+        val videoRate = appliedSpec?.fps
+        settingsUi.videoQuality.value(videoSize?.let { stored ->
+            val size = VideoLowRatePolicy.displayQuality(stored)
+            if (videoRate != null) "$size · $videoRate 帧" else "$size · 自动帧率"
+        }.orEmpty())
+        settingsUi.launchMode.value(MoonLaunchMode.fromName(framePrefs.getString(MoonLaunchMode.PREF, null)).label)
+        val look = when (photoLook) { PhotoLook.COLOR -> "彩色"; PhotoLook.BLACK_AND_WHITE -> "黑白"; PhotoLook.PORTRAIT -> "人像" }
+        settingsUi.look.value(look)
+        val resolution = if (captureProfile.requestsHighResolution && standardResolutionOnly) "（已回退）" else ""
+        settingsUi.quality.value(captureProfile.label + resolution)
+        settingsUi.aiDirectResolution.value(aiDirectResolution().label)
+        refreshUltraSettingsRow()
+        settingsUi.film.value(photoFilm()?.label ?: "关闭")
+        settingsUi.device.value(if (manualTuning == null) "自动识别" else deviceTuning.label)
+        settingsUi.retroSound.value(if (retroSoundsEnabled()) "开启" else "关闭")
+        settingsUi.grid.value(compositionGrid.label)
+    }
+
+    private fun updateSettingsContent() {
+        refreshCameraSettingLabels()
+        updateProviderSettings()
+        refreshGradeLabels()
+        settingsUi.theme(MoonAppearance.choice(this))
+        settingsUi.cameraStyle(retroChrome)
+        updateCostSummary()
+    }
+
+    private fun updateCostSummary() {
+        val count = budgetStore.snapshot().completedShots
+        val estimate = budgetStore.completedEstimatedUsd()
+        settingsUi.usage.value("本月 $count 张")
+        settingsUi.count.value(resources.getQuantityString(R.plurals.moon_photo_count, count.toInt(), count))
+        settingsUi.cost.value(estimate?.let { "$${formatUsd(it)}" } ?: "—")
+        settingsUi.cost.note(if (estimate == null) "部分服务未提供本机估算" else "")
+    }
+
+    private fun saveSettings() {
+        val provider = settingsProvider
+        val model = settingsModel ?: return
+        val keyValue = settingsUi.apiKey.text.toString().trim()
+        val alias = settingsUi.profileAlias.text.toString().trim()
+        val workspace = settingsUi.workspaceId.text.toString().trim().takeIf { provider.requiresWorkspace }
+        val saved = settingsProfile
+        if (!provider.canEdit) return
+        if (alias.isBlank() || alias.length > 60 || alias.any(Char::isISOControl)) {
+            settingsUi.profileAlias.error = getString(R.string.moon_profile_alias_error); return
+        }
+        if (provider.requiresWorkspace && !ImageProvider.validWorkspaceId(workspace.orEmpty())) {
+            settingsUi.workspaceId.error = getString(R.string.moon_profile_workspace_error); return
+        }
+        if ((keyValue.isEmpty() && saved?.hasStoredKey != true) ||
+            (keyValue.isNotEmpty() && (keyValue.length !in 12..4096 || keyValue.any { it.isWhitespace() || it.isISOControl() } ||
+                (provider == ImageProvider.OPENAI && !keyValue.startsWith("sk-"))))) {
+            settingsUi.apiKey.error = getString(R.string.moon_profile_key_error); return
+        }
+        val draft = MoonApiProfileDraft(alias, provider, model, workspace)
+        val updated = runCatching {
+            val replacement = keyValue.takeIf(String::isNotEmpty)?.let(::MoonApiSecret)
+            if (saved == null) imageProfiles.add(draft, requireNotNull(replacement))
+            else imageProfiles.edit(saved.id, saved.editVersion, draft, replacement)
+        }.getOrNull()
+        if (updated == null) {
+            showMoonNotice(getString(R.string.moon_profile_storage_error)); return
+        }
+        syncActiveImageProfile()
+        loadSettingsProfile(updated)
+        updateBudgetIndicator()
+        updateSettingsContent()
+        settingsUi.apiKey.clearFocus()
+        playHaptic(HapticCue.CONFIRM)
+        showMoonNotice(getString(R.string.moon_profile_saved_notice), Toast.LENGTH_SHORT)
+    }
+
+    private fun budgetMonthLabel(monthKey: String): String = runCatching {
+        val month = YearMonth.parse(monthKey)
+        "${month.year} 年 ${month.monthValue} 月"
+    }.getOrDefault(monthKey)
+
+    private fun formatUsd(value: Double): String = String.format(Locale.US, "%.2f", value)
+
+    private fun renderCaptureChoices(presetTitle: String, flow: CaptureFlow) {
+        val activeLocal = flow.kind == CaptureFlow.Kind.LOCAL
+        val activeAi = flow.kind == CaptureFlow.Kind.AUTO
+        val filmLabel = if (flow.kind == CaptureFlow.Kind.ULTRA && photoFilm() != null) "暂不应用"
+            else photoFilm()?.label ?: "选滤镜"
+        binding.quickLocalFilmButton.apply {
+            isSelected = activeLocal
+            tooltipText = "本地滤镜 · $filmLabel"
+            contentDescription = "本地滤镜：$filmLabel，不联网"
+        }
+        binding.quickPresetButton.apply {
+            isSelected = activeAi
+            tooltipText = "${flow.aiCaption} · $presetTitle"
+            contentDescription = "${flow.aiCaption}：$presetTitle。${flow.kind.heading}"
+        }
+    }
+
+    private fun updateBudgetIndicator() {
+        val flow = currentCaptureFlow()
+        renderCaptureChoices(recipeTitle(gradePresets.selected(), gradePresets.archive), flow)
+        if (settingsOpen) updateCostSummary()
+    }
+
+    private fun showQueueOverview() {
+        if (generationQueuePanel?.isShowing == true) {
+            refreshOpenGenerationQueue?.invoke()
+            return
+        }
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18f).toInt(), dp(8f).toInt(), dp(18f).toInt(), dp(12f).toInt())
+        }
+        val scroll = ScrollView(this).apply { addView(body) }
+        val panel = AlertDialog.Builder(this).setTitle("冲洗进度").setView(scroll).setNegativeButton("关闭", null).create()
+        var rendered: List<PendingGeneration>? = null
+        var completionRendered = false
+        fun renderQueue() {
+            val jobs = generationStore.list().sortedWith(compareBy<PendingGeneration> {
+                when (it.status) {
+                    GenerationStatus.PROCESSING -> 0
+                    GenerationStatus.READY_TO_SAVE -> 1
+                    GenerationStatus.QUEUED -> 2
+                    GenerationStatus.PAUSED -> 3
+                }
+            }.thenBy { it.createdAt })
+            if (jobs == rendered && queueSavedWhileOpen == completionRendered) return
+            rendered = jobs
+            completionRendered = queueSavedWhileOpen
+            val scrollBeforeRefresh = scroll.scrollY
+            body.removeAllViews()
+            if (completionRendered) body.addView(TextView(this).apply {
+                text = "新版本已保存，可在相册查看。"
+                textSize = 14f
+                setPadding(0, dp(8f).toInt(), 0, dp(8f).toInt())
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            })
+            if (jobs.isEmpty() && !completionRendered) body.addView(TextView(this).apply { text = "没有进行中的在线冲洗。外部成片请从对应照片导入。"; textSize = 14f })
+            jobs.forEach { job ->
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    minimumHeight = dp(65f).toInt()
+                    setPadding(0, dp(7f).toInt(), 0, dp(7f).toInt())
+                }
+                item.addView(TextView(this).apply { text = "${job.status.label()} · ${jobTitle(job)}"; textSize = 15f })
+                item.addView(TextView(this).apply {
+                    text = when (job.status) {
+                        GenerationStatus.PROCESSING -> "正在处理 · ${job.provider.displayName}"
+                        GenerationStatus.READY_TO_SAVE -> "正在另存为新版本"
+                        GenerationStatus.QUEUED -> "等待联网或可用冲洗名额"
+                        GenerationStatus.PAUSED -> job.lastError?.takeIf { it.isNotBlank() }?.take(200) ?: "旧任务未记录具体原因"
+                    }
+                    textSize = 12f; setTextColor(getColor(R.color.muted_white))
+                })
+                if (job.status == GenerationStatus.PAUSED) item.addView(TextView(this).apply {
+                    text = "查看详情与重试 · #${job.id.takeLast(6)}"
+                    gravity = Gravity.CENTER_VERTICAL
+                    minHeight = dp(48f).toInt()
+                    setOnClickListener {
+                        val live = generationStore.find(job.id)
+                        if (live?.status == GenerationStatus.PAUSED) {
+                            panel.dismiss()
+                            showPausedJob(live)
+                        } else renderQueue()
+                    }
+                })
+                if (job.status == GenerationStatus.QUEUED) item.addView(TextView(this).apply {
+                    text = "取消排队"; gravity = Gravity.CENTER_VERTICAL
+                    minHeight = dp(48f).toInt()
+                    setOnClickListener {
+                        if (!deletePendingGeneration(job, queuedOnly = true))
+                            showMoonNotice("任务已开始，未取消。", Toast.LENGTH_SHORT)
+                        renderQueue()
+                    }
+                })
+                body.addView(item)
+            }
+            if (scrollBeforeRefresh > 0) {
+                scroll.post {
+                    if (panel.isShowing) scroll.scrollTo(0, scrollBeforeRefresh.coerceAtMost((body.height - scroll.height).coerceAtLeast(0)))
+                }
+            }
+        }
+        queueSavedWhileOpen = false
+        generationQueuePanel = panel
+        refreshOpenGenerationQueue = ::renderQueue
+        panel.setOnDismissListener {
+            if (generationQueuePanel === panel) {
+                generationQueuePanel = null
+                refreshOpenGenerationQueue = null
+            }
+        }
+        renderQueue()
+        panel.show()
+        panel.window?.apply {
+            setGravity(Gravity.BOTTOM)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+    }
+
+    private fun showCameraPermissionError() {
+        playHaptic(HapticCue.REJECT)
+        val dialog = AlertDialog.Builder(this).setTitle("相机权限未开启")
+            .setMessage("开启权限后可继续拍摄；相册不需要开启相机权限。")
+            .setNeutralButton("去相册") { _, _ -> openPhotoLibrary() }
+            .setNegativeButton("稍后", null)
+        if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+            dialog.setPositiveButton("允许相机") { _, _ -> permissionLauncher.launch(Manifest.permission.CAMERA) }
+        } else {
+            dialog.setPositiveButton("打开系统设置") { _, _ ->
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", packageName, null))) }
+                    .onFailure { showMoonNotice("请在系统应用设置中开启 Moon 的相机权限", Toast.LENGTH_LONG) }
+            }
+        }
+        dialog.showMoonConfirmation(this, forceModern = settingsOpen)
+    }
+
+    private fun showError(title: String, message: String) {
+        playHaptic(HapticCue.REJECT)
+        AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("确定", null).showMoonConfirmation(this, forceModern = settingsOpen)
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        when (event.sensor.type) {
+            Sensor.TYPE_LIGHT -> updateNightExtensionForLux(event.values.firstOrNull() ?: return)
+            Sensor.TYPE_ROTATION_VECTOR -> {
+                val deviceMatrix = FloatArray(9)
+                val screenMatrix = FloatArray(9)
+                val orientation = FloatArray(3)
+                SensorManager.getRotationMatrixFromVector(deviceMatrix, event.values)
+                val (axisX, axisY) = when (binding.previewView.display?.rotation) {
+                    Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
+                    Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
+                    Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
+                    else -> SensorManager.AXIS_X to SensorManager.AXIS_Y
+                }
+                SensorManager.remapCoordinateSystem(deviceMatrix, axisX, axisY, screenMatrix)
+                SensorManager.getOrientation(screenMatrix, orientation)
+                binding.shutterLevel.updateLevel(
+                    roll = Math.toDegrees(orientation[2].toDouble()).toFloat(),
+                    deviceX = screenMatrix[6],
+                    deviceY = screenMatrix[7],
+                    deviceZ = screenMatrix[8]
+                )
+            }
+        }
+    }
+
+    private fun updateNightExtensionForLux(lux: Float) {
+        val manager = extensionsManager ?: return
+        val selector = if (usingFrontCamera) {
+            CameraSelector.DEFAULT_FRONT_CAMERA
+        } else {
+            CameraSelector.DEFAULT_BACK_CAMERA
+        }
+        val nightAvailable = runCatching {
+            manager.isExtensionAvailable(selector, ExtensionMode.NIGHT)
+        }.getOrDefault(false)
+        if (!nightAvailable) return
+
+        if (captureProfile != OriginalCaptureProfile.AUTO || videoMode || recording != null) return
+        val shouldUseNight = if (nightExtensionRequested) {
+            lux < NIGHT_EXIT_LUX
+        } else {
+            lux < NIGHT_ENTER_LUX
+        }
+        if (shouldUseNight == nightExtensionRequested) {
+            pendingNightExtension = null
+            binding.root.removeCallbacks(applyPendingNightExtension)
+            return
+        }
+        if (SystemClock.elapsedRealtime() - lastNightExtensionSwitchMs < NIGHT_SWITCH_COOLDOWN_MS) {
+            return
+        }
+        if (pendingNightExtension == shouldUseNight) return
+        pendingNightExtension = shouldUseNight
+        binding.root.removeCallbacks(applyPendingNightExtension)
+        binding.root.postDelayed(applyPendingNightExtension, NIGHT_SWITCH_DELAY_MS)
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+
+    override fun onDestroy() {
+        stopDirectorOneShot()
+        directorSpeech?.close()
+        directorSpeech = null
+        systemVideoDialog?.dismiss()
+        generationQueuePanel?.dismiss()
+        if (cameraSoundsDelegate.isInitialized()) cameraSounds?.release()
+        cameraExecutor.shutdown()
+        directorStream?.clearAnalyzer()
+        directorLivePose?.setRequest(0L)
+        binding.previewView.removeCallbacks(expireDirectorPose)
+        directorExecutor.shutdown()
+        profileProbeExecutor.shutdownNow()
+        filmExecutor.shutdown()
+        galleryExecutor.shutdownNow()
+        clearTimelineTiles()
+        previews.close()
+        super.onDestroy()
+    }
+}

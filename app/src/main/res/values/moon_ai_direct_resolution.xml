@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_ai_direct_resolution_title">AI 直出默认分辨率</string>
+    <string name="moon_ai_direct_resolution_note">仅调整直出成片的保存尺寸，不代表模型原生分辨率。不改原片，也不额外调用模型。</string>
+</resources>

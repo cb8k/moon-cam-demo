@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_intro_gesture_title">"撮影モードの切り替えとフィルター"</string>
+    <string name="moon_intro_gesture_body">"横にスワイプして動画・写真・AIダイレクトを切り替えます。下部の矢印を押すか、上にスワイプするとフィルターとレシピが開きます。"</string>
+    <string name="moon_intro_api_title">"画像編集APIを設定する"</string>
+    <string name="moon_intro_api_body">"撮影とローカルフィルターにキーは不要です。AI編集を使う場合は設定から提供元を選び、キーを入力します。"</string>
+    <string name="moon_intro_results_title">"原本とAI生成結果を比較する"</string>
+    <string name="moon_intro_results_body">"ギャラリーで原本と編集後の画像を比較できます。編集は別バージョンとして保存され、原本は上書きされません。"</string>
+    <string name="moon_intro_versions_title">"AI生成結果をテキストで編集する"</string>
+    <string name="moon_intro_versions_body">"AI生成結果を開いて変更点を入力します。確認すると、表示中の画像を使って編集します。"</string>
+    <string name="moon_intro_local_photo_title">"端末の写真を開く"</string>
+    <string name="moon_intro_local_photo_body">"Moonのギャラリーで「端末内」を選ぶと、許可した写真を開けます。自動ではアップロードしません。"</string>
+    <string name="moon_intro_import_prompt_title">"プロンプトをレシピとして取り込む"</string>
+    <string name="moon_intro_import_prompt_body">"アイコンを長押しして「プロンプトを取り込む」を選びます。取り込んだものと自作のものは「マイプロンプト」に表示されます。"</string>
+    <string name="moon_intro_video_specs_title">"動画の解像度とフレームレート"</string>
+    <string name="moon_intro_video_specs_body">"動画モードでは端末が対応する解像度とフレームレートを選べます。音声は既定で有効で、マイクの許可が必要です。"</string>
+    <string name="moon_intro_favorites_title">"レシピのお気に入りとカバー"</string>
+    <string name="moon_intro_favorites_body">"AI生成結果のレシピ名の横にある星でお気に入りに追加できます。レシピ名を押すとカバーに設定できます。"</string>
+    <string name="moon_intro_done">"完了"</string>
+    <string name="moon_intro_start">"撮影を始める"</string>
+    <string name="moon_intro_close">"閉じる"</string>
+    <string name="moon_intro_skip">"スキップ"</string>
+    <string name="moon_intro_continue">"次へ"</string>
+    <string name="moon_intro_counter">"全%2$dページ中%1$dページ目"</string>
+    <string name="moon_intro_next_hint">"%1$dページ目へ"</string>
+    <string name="moon_intro_illustration">"説明用イメージ・実機のスクリーンショットではありません"</string>
+</resources>

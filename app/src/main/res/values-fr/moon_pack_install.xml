@@ -1,0 +1,8 @@
+<resources>
+    <string name="moon_pack_install">Installer les modèles</string>
+    <string name="moon_pack_installed">Pack installé. Sélectionnez un guide dans Personnalisé.</string>
+    <string name="moon_pack_exists">Un pack du même nom existe déjà. Aucun remplacement.</string>
+    <string name="moon_pack_full">La limite de packs locaux est atteinte.</string>
+    <string name="moon_pack_install_failed">Échec. Aucun modèle existant remplacé.</string>
+    <string name="moon_pack_photo_failed">Format, dimensions, orientation ou proportions incorrects. Aucun modèle installé.</string>
+</resources>

@@ -1,0 +1,18 @@
+package io.github.mooncam.app
+
+internal fun GenerationStatus.label() = when (this) {
+    GenerationStatus.QUEUED -> "已排队"
+    GenerationStatus.PROCESSING -> "冲洗中"
+    GenerationStatus.READY_TO_SAVE -> "保存中"
+    GenerationStatus.PAUSED -> "已暂停"
+}
+
+internal fun jobTitle(job: PendingGeneration) =
+    job.recipe?.title?.takeIf { it.isNotBlank() } ?: "跟随相机影调"
+
+internal fun queueSummary(jobs: List<PendingGeneration>): String {
+    val counts = jobs.groupingBy { it.status }.eachCount()
+    return GenerationStatus.entries.mapNotNull { status ->
+        counts[status]?.let { "${status.label()} $it" }
+    }.joinToString(" · ")
+}

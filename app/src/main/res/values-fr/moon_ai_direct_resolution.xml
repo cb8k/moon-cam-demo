@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_ai_direct_resolution_title">Résolution par défaut de la capture IA</string>
+    <string name="moon_ai_direct_resolution_note">Redimensionne l’image IA enregistrée, sans modifier la résolution native du modèle ni l’original. Aucun appel supplémentaire.</string>
+</resources>

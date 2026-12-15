@@ -1,0 +1,8 @@
+<resources>
+    <string name="moon_pack_install">構図テンプレートをインストール</string>
+    <string name="moon_pack_installed">保存しました。「カスタム」から選べます。自動適用はしません。</string>
+    <string name="moon_pack_exists">同名のパックがあります。上書きしていません。</string>
+    <string name="moon_pack_full">端末のパック保存上限に達しました。</string>
+    <string name="moon_pack_install_failed">インストールできませんでした。既存のテンプレートは変更していません。</string>
+    <string name="moon_pack_photo_failed">写真の形式、サイズ、向き、または構図の比率が合いません。インストールしていません。</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_vision_profile_title">画像解析サービス</string>
+    <string name="moon_vision_profile_off">画像解析をオフにする</string>
+    <string name="moon_vision_profile_option">%1$s · %2$s · %3$s</string>
+    <string name="moon_vision_profile_use">「%1$s」を写真の提案とプロンプトの抽出に使用します（%2$s、%3$s）。画像生成サービスは変わりません。写真の送信や接続確認も行いません。</string>
+    <string name="moon_vision_profile_no_profiles">対応する設定がありません。OpenAI または Alibaba Cloud Model Studio（北京）を保存してください。画像生成は引き続き利用できます。</string>
+    <string name="moon_vision_reverse_confirm">参考画像を送信しますか？</string>
+    <string name="moon_vision_reverse_disclosure">EXIF を除いた縮小画像を %2$s（%3$s、プロファイル「%1$s」）に送信します。解析料金がかかる場合があります。画像生成は行いません。</string>
+    <string name="moon_vision_reverse_replace_draft">解析に成功した場合のみ下書きを置き換えます。失敗した場合は元の下書きが残ります。</string>
+    <string name="moon_vision_reverse_send">送信して抽出</string>
+    <string name="moon_vision_reverse_notice">確認後、画像解析サービスには EXIF を除いた縮小画像だけが送信されます。プロンプトの保存は端末内で行われます。</string>
+    <string name="moon_vision_analyze_disclosure">EXIF を除いた縮小画像と内蔵レシピ名を %2$s（%3$s、プロファイル「%1$s」）に送信します。解析料金がかかる場合があります。元画像や個人のプロンプトは送信せず、画像を生成しません。</string>
+    <string name="moon_vision_qwen_provider">Alibaba Cloud Model Studio（北京）</string>
+</resources>

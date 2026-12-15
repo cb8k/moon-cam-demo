@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="moon_archive_local_titles">
+        <item>"Minimalisme cinématographique en papier découpé"</item>
+        <item>"Pochette de disque conceptuelle"</item>
+        <item>"Collage psychédélique de l’Angura japonais"</item>
+        <item>"Perspective mécanique Art déco"</item>
+        <item>"Lithographie de cabaret Belle Époque"</item>
+        <item>"Affiche ornementale Art nouveau"</item>
+        <item>"Géométrie politique suprématiste"</item>
+        <item>"Photomontage constructiviste d’agit-prop"</item>
+        <item>"Photomontage touristique suisse"</item>
+        <item>"Photomontage politique dada"</item>
+        <item>"Typographie de scrapbook Merz"</item>
+        <item>"Anarchie typographique dada"</item>
+        <item>"Magazine d’avant-garde Merz"</item>
+        <item>"Affiche d’entreprise à calembour visuel"</item>
+        <item>"Portrait en silhouette psychédélique"</item>
+        <item>"Affiche de théâtre naïve polonaise"</item>
+        <item>"Graphisme populaire radical japonais"</item>
+        <item>"Portrait géométrique moderniste japonais"</item>
+        <item>"Photomontage surréaliste à la Cieślewicz"</item>
+        <item>"Affiche grotesque polonaise à l’eau-forte"</item>
+        <item>"Allégorie surréaliste polonaise"</item>
+        <item>"Lettrage de théâtre urbain vernaculaire"</item>
+        <item>"Typographie suisse Nouvelle Vague"</item>
+        <item>"Rythme typographique géométrique suisse"</item>
+        <item>"Modernisme photographique olympique"</item>
+        <item>"Affiche symbolique écologique japonaise"</item>
+        <item>"Photomontage de mode interculturel"</item>
+        <item>"Pop graphique pacifiste japonais"</item>
+        <item>"Symbolisme des droits humains au Japon"</item>
+        <item>"Psychédélisme vibrant de San Francisco"</item>
+        <item>"Lettrage liquide de la côte Ouest"</item>
+        <item>"Tract BD punk photocopié"</item>
+        <item>"Collage punk en lettres découpées"</item>
+        <item>"Déconstruction éditoriale grunge"</item>
+        <item>"Typographie éditoriale postmoderne britannique"</item>
+        <item>"Sérigraphie pop contestataire cubaine"</item>
+        <item>"Affiche de cinéma cubaine ICAIC"</item>
+        <item>"Estampe collective anti-apartheid"</item>
+        <item>"Bannière de cinéma ghanéenne peinte à la main"</item>
+        <item>"Affiche bollywoodienne peinte à la main"</item>
+        <item>"Étiquette populaire indienne de boîte d’allumettes"</item>
+        <item>"Typographie néerlandaise en grille modulaire"</item>
+        <item>"Lettrage critique néerlandais"</item>
+        <item>"Imprimé industriel typophotographique néerlandais"</item>
+        <item>"Titre éditorial à ligatures"</item>
+        <item>"Silhouette de mode italienne de mi-siècle"</item>
+        <item>"Collage typographique de marque italien"</item>
+        <item>"Marionnette géométrique futuriste italienne"</item>
+        <item>"Diagramme industriel ludique Olivetti"</item>
+        <item>"Typographie d’exposition Bauhaus"</item>
+        <item>"Constructivisme du magazine tchèque Devětsil"</item>
+        <item>"Constructivisme soviétique en spirale"</item>
+        <item>"Affiche d’objet Plakatstil"</item>
+        <item>"Identité op art de Mexico 68"</item>
+        <item>"Gravure mexicaine Calavera"</item>
+        <item>"Pochette pop Tropicália brésilienne"</item>
+        <item>"Lettrage chicha péruvien"</item>
+        <item>"Sérigraphie contestataire collective"</item>
+        <item>"Affiche critique de l’appropriation"</item>
+        <item>"Sérigraphie de propagande de rue"</item>
+        <item>"Pochette surréaliste d’archives 4AD"</item>
+        <item>"Pochette cosmique de contre-culture"</item>
+        <item>"Affiche japonaise à l’aérographe"</item>
+        <item>"Distorsion op art italienne"</item>
+        <item>"Métaphore surréaliste de produit italienne"</item>
+        <item>"Motif postmoderne Memphis"</item>
+        <item>"Surréalisme biomorphique polonais"</item>
+        <item>"Affiche de jazz picturale polonaise"</item>
+        <item>"Peinture de cinéma psychologique polonaise"</item>
+        <item>"Affiche de SF tchèque en trame"</item>
+        <item>"Portrait australien à pois psychédéliques"</item>
+        <item>"Psychédélisme métallique britannique"</item>
+        <item>"Illustration humoristique de l’ère Shōwa"</item>
+        <item>"Treillis fluorescent en risographie"</item>
+        <item>"Zine expérimental Emigre"</item>
+        <item>"Typographie déconstructive Cranbrook"</item>
+        <item>"Lettrage vernaculaire irrégulier"</item>
+        <item>"Calendrier publicitaire Yuefenpai de Shanghai"</item>
+        <item>"Affiche-caricature de cinéma hongkongais"</item>
+        <item>"Affiche vietnamienne de libération"</item>
+        <item>"Cinéma thaïlandais peint à la main"</item>
+        <item>"Illustration mythique moderniste chinoise"</item>
+        <item>"Affiche peinte du cinéma Yeşilçam"</item>
+        <item>"Métaphore optique pacifiste japonaise"</item>
+        <item>"Illustration satirique Push Pin"</item>
+        <item>"Effacement typographique polonais"</item>
+        <item>"Affiche de ballet photographique suisse"</item>
+        <item>"Géométrie musicale suisse"</item>
+        <item>"Système de pictogrammes de Munich"</item>
+        <item>"Typographie dynamique de course italienne"</item>
+        <item>"Symbole poétique antinucléaire japonais"</item>
+        <item>"Manifeste indépendant en letterpress"</item>
+        <item>"Livre asymétrique de la Nouvelle Typographie"</item>
+        <item>"Sérigraphie des vagues californiennes"</item>
+        <item>"Typographie optique conceptuelle allemande"</item>
+        <item>"Allusion cinématographique minimale polonaise"</item>
+        <item>"Double sens en espace négatif"</item>
+        <item>"Détournement féministe de panneau publicitaire"</item>
+        <item>"Corps comme support graphique"</item>
+        <item>"Monotype abstrait sur papier de registre"</item>
+        <item>"Portrait au collodion humide"</item>
+        <item>"Portrait au cyanotype"</item>
+        <item>"Portrait au tirage albuminé"</item>
+        <item>"Portrait à la gomme bichromatée"</item>
+        <item>"Portrait solarisé en chambre noire"</item>
+        <item>"Portrait sur papier salé"</item>
+        <item>"Portrait par contact gélatino-argentique"</item>
+        <item>"Portrait infrarouge en fausses couleurs"</item>
+        <item>"Portrait sur diapositive en traitement croisé"</item>
+        <item>"Portrait au sténopé en pose longue"</item>
+        <item>"Instantané au flash direct des années 90"</item>
+        <item>"Photogramme de la Nouvelle Vague"</item>
+        <item>"Portrait sur négatif couleur des années 70"</item>
+        <item>"Portrait noir aux ombres de store"</item>
+        <item>"Portrait en reflet sur vitre pluvieuse"</item>
+        <item>"Portrait sur photogramme 16 mm"</item>
+        <item>"Portrait éditorial en planche-contact"</item>
+        <item>"Portrait de rue à fort contraste"</item>
+        <item>"Portrait sous néons après fermeture"</item>
+        <item>"Portrait de film familial Super 8"</item>
+        <item>"Portrait fauve"</item>
+        <item>"Portrait expressionniste Die Brücke"</item>
+        <item>"Portrait néo-expressionniste à l’empâtement"</item>
+        <item>"Portrait cubiste analytique"</item>
+        <item>"Portrait de papier cubiste synthétique"</item>
+        <item>"Portrait chromatique orphiste"</item>
+        <item>"Portrait futuriste en mouvement"</item>
+        <item>"Portrait décoratif des Nabis"</item>
+        <item>"Portrait de peinture métaphysique"</item>
+        <item>"Portrait divisionniste en points de couleur"</item>
+        <item>"Portrait en gravure sur bois"</item>
+        <item>"Portrait en linogravure"</item>
+        <item>"Portrait à la pointe sèche"</item>
+        <item>"Portrait en manière noire"</item>
+        <item>"Portrait sérigraphié en demi-teintes"</item>
+        <item>"Portrait en risographie bichrome"</item>
+        <item>"Portrait en photocopie déformée"</item>
+        <item>"Portrait hachuré au stylo-bille"</item>
+        <item>"Portrait au fusain effacé"</item>
+        <item>"Portrait naïf au crayon de cire"</item>
+        <item>"Portrait de nouvel an chinois en xylographie"</item>
+        <item>"Portrait coréen populaire Minhwa"</item>
+        <item>"Portrait Ōkubi-e en ukiyo-e"</item>
+        <item>"Portrait Kalighat Pat"</item>
+        <item>"Portrait mexicain ex-voto"</item>
+        <item>"Portrait d’icône populaire éthiopienne"</item>
+        <item>"Portrait haïtien en silhouette de métal découpé"</item>
+        <item>"Portrait en batik indonésien"</item>
+        <item>"Portrait en mosaïque byzantine"</item>
+        <item>"Portrait brodé andin"</item>
+        <item>"Portrait éditorial en grille suisse"</item>
+        <item>"Tract punk au portrait photocopié"</item>
+        <item>"Portrait en collage Memphis"</item>
+        <item>"Portrait web éditorial anti-design"</item>
+        <item>"Portrait éditorial brutaliste"</item>
+        <item>"Portrait en photomontage dada"</item>
+        <item>"Portrait de déconstruction typographique"</item>
+        <item>"Photomontage d’idole en pages arrachées"</item>
+        <item>"Portrait en typographie de journal futuriste"</item>
+        <item>"Portrait en strates de livre d’artiste"</item>
+        <item>"Portrait éditorial naïf coréen"</item>
+        <item>"Portrait maladroit façon MS Paint"</item>
+        <item>"Portrait expressif au crayon d’enfant"</item>
+        <item>"Portrait à la gouache d’album indépendant"</item>
+        <item>"Portrait de BD underground lowbrow"</item>
+        <item>"Portrait gribouillé d’art brut"</item>
+        <item>"Portrait en papier découpé dépareillé"</item>
+        <item>"Portrait en argile à empreintes"</item>
+        <item>"Portrait de marionnette en papier mâché"</item>
+        <item>"Portrait de zine griffonné"</item>
+        <item>"Portrait tramé en quatre tons de console portable"</item>
+        <item>"Portrait en pixels 8 bits"</item>
+        <item>"Portrait en caractères ASCII"</item>
+        <item>"Portrait d’imprimante matricielle"</item>
+        <item>"Portrait phosphore CRT à lignes de balayage"</item>
+        <item>"Portrait VHS analogique à défaut de suivi"</item>
+        <item>"Portrait CGI des débuts en low-poly"</item>
+        <item>"Portrait en sculpture voxel"</item>
+        <item>"Portrait en nuage de points photogrammétrique"</item>
+        <item>"Portrait en imagerie thermique"</item>
+        <item>"Portrait en relief de papier superposé"</item>
+        <item>"Portrait en feutre à l’aiguille"</item>
+        <item>"Portrait brodé à la main"</item>
+        <item>"Portrait tissé en jacquard"</item>
+        <item>"Portrait en vitrail au plomb"</item>
+        <item>"Portrait en mosaïque d’éclats de céramique"</item>
+        <item>"Portrait en marqueterie de bois"</item>
+        <item>"Portrait en métal repoussé"</item>
+        <item>"Portrait en buste de cire translucide"</item>
+        <item>"Portrait en origami modulaire"</item>
+        <item>"Portrait en miroir fragmenté"</item>
+        <item>"Autoportrait en exposition multiple"</item>
+        <item>"Portrait en projection cartographiée"</item>
+        <item>"Portrait occulté en espace négatif"</item>
+        <item>"Portrait anamorphique en carton"</item>
+        <item>"Portrait surréaliste à échelle variable"</item>
+        <item>"Portrait de spécimen médico-légal"</item>
+        <item>"Portrait en plâtre écaillé"</item>
+        <item>"Portrait réfracté dans l’eau"</item>
+        <item>"Portrait à l’ombre autonome"</item>
+    </string-array>
+</resources>

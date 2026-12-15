@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_burst_title">同じ連写を比較</string>
+    <string name="moon_burst_pick">選別</string>
+    <string name="moon_burst_cancel_short">選別を終了</string>
+    <string name="moon_burst_tip">同じ連写の元画像を2〜8枚選択してください。プレビューの鮮明さと黒つぶれ・白飛びを端末内で比較します。送信、削除、編集は行いません。</string>
+    <string name="moon_burst_start">元画像を選ぶ</string>
+    <string name="moon_burst_count">元画像 %1$d 枚を比較</string>
+    <string name="moon_burst_limit">元画像は8枚までです。</string>
+    <string name="moon_burst_confirm">同じ連写の元画像ですか？被写体、サイズ、撮影時刻が一致しない場合は提案しません。</string>
+    <string name="moon_burst_compare">確認して比較</string>
+    <string name="moon_burst_processing">端末内で比較中…</string>
+    <string name="moon_burst_result">細部がより鮮明か、黒つぶれ・白飛びが少ない写真があります。目の開閉やカバーの変更は行いません。</string>
+    <string name="moon_burst_unreadable">元画像を読み込めないか、撮影時刻がありません。提案はありません。</string>
+    <string name="moon_burst_not_series">サイズ、撮影時刻、画面の違いが大きく、同じ連写と判断できません。</string>
+    <string name="moon_burst_no_clear">差がはっきりしないか、鮮明さと露出の評価が異なります。手動でお選びください。</string>
+    <string name="moon_burst_view">提案された元画像を見る</string>
+    <string name="moon_burst_selected">選択済みの元画像</string>
+    <string name="moon_burst_unselected">未選択の元画像</string>
+</resources>

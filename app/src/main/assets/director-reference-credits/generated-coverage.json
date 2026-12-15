@@ -1,0 +1,505 @@
+[
+  {
+    "id": "group-five-staggered",
+    "kind": "AI-generated",
+    "asset": "moon_ref_generated_group_five.jpg",
+    "promptInput": "Independently drawn Moon template; no upstream image or restricted coordinates",
+    "captureClaim": false,
+    "geometry": "individual manual full-body registration; same catalog and capture geometry",
+    "people": 5,
+    "eyeCenters": [
+      [
+        440,
+        155
+      ],
+      [
+        788,
+        173
+      ],
+      [
+        291,
+        419
+      ],
+      [
+        630,
+        407
+      ],
+      [
+        958,
+        416
+      ]
+    ],
+    "coordinateBasis": [
+      1254,
+      1254
+    ],
+    "sha256": "fec13abce5ddeebf4d3da9f912366221ccccc022c5e63d204e63a738af7e7dac"
+  },
+  {
+    "id": "selfie-shoulder-return",
+    "kind": "AI-generated",
+    "asset": "moon_ref_selfie_shoulder_return.jpg",
+    "promptInput": "Existing shoulder-return template: turn torso away and look back toward lens",
+    "captureClaim": false,
+    "geometry": "Manually registered eye and shoulder landmarks; common catalog and live preview projection",
+    "eyeCenters": [
+      [
+        373,
+        181
+      ]
+    ],
+    "coordinateBasis": [
+      600,
+      600
+    ],
+    "sha256": "df70ba6cb794a91ce148db227365205e30bb45042b978dc5ff9b970f44ff512a"
+  },
+  {
+    "id": "selfie-environment-space",
+    "kind": "AI-generated",
+    "asset": "moon_ref_selfie_environment_space.jpg",
+    "promptInput": "New environmental selfie template with subject on right and environmental depth on left",
+    "captureClaim": false,
+    "geometry": "Manually registered eye and shoulder landmarks; common catalog and live preview projection",
+    "eyeCenters": [
+      [
+        413,
+        216
+      ]
+    ],
+    "coordinateBasis": [
+      600,
+      600
+    ],
+    "sha256": "35157882f07c03d64722a45bf7daaff42678fb88a7135c85f1345c7dd4331c4b"
+  },
+  {
+    "id": "selfie-table-overhead",
+    "kind": "AI-generated",
+    "asset": "moon_ref_selfie_table_overhead.jpg",
+    "promptInput": "New high-angle table selfie, extended arm and visible foreground context",
+    "captureClaim": false,
+    "geometry": "Manually registered eye and shoulder landmarks; common catalog and live preview projection",
+    "eyeCenters": [
+      [
+        305,
+        202
+      ]
+    ],
+    "coordinateBasis": [
+      600,
+      600
+    ],
+    "sha256": "bfcacdc772595d43a4d64dec42866a1b6f910a84194ee7434426afe1cddf1917"
+  },
+  {
+    "id": "selfie-angle-window",
+    "kind": "AI-generated",
+    "asset": "moon_ref_selfie_angle_window.jpg",
+    "promptInput": "Existing window-side pose: turn toward light and retain both visible eyes",
+    "captureClaim": false,
+    "geometry": "Manually registered eye and shoulder landmarks; common catalog and live preview projection",
+    "eyeCenters": [
+      [
+        251,
+        152
+      ]
+    ],
+    "coordinateBasis": [
+      600,
+      600
+    ],
+    "sha256": "a202c1ed030a2bd4feaa02377b080d5db583874ea09d975815e21b19fc73761a"
+  },
+  {
+    "id": "doka-full-mirror",
+    "kind": "AI-generated",
+    "asset": "moon_ref_selfie_mirror_doka.jpg",
+    "captureClaim": false,
+    "coordinateBasis": [
+      375,
+      500
+    ],
+    "eyeCenters": [
+      [
+        187,
+        49
+      ]
+    ],
+    "geometry": "Original DokaCam normalized 3:4 overlay unchanged; full-body pose preview",
+    "source": "https://github.com/Wen-jh/DokaCam/blob/de69d83bf5a6fe313c5116eb9700dfae8e687c8d/app/src/main/java/com/dokacam/camera/data/model/PoseTemplates.kt",
+    "guideLicense": "MIT",
+    "sha256": "11510a3d77b6a547bd095069264a835604bea1e5ca67b06b0c8d8399722d3e69"
+  },
+  {
+    "id": "group-four-single-row",
+    "kind": "AI-generated",
+    "asset": "moon_ref_generated_group_four.jpg",
+    "promptInput": "Moon original four-person alignment guide; no upstream source photo or restricted coordinates",
+    "captureClaim": false,
+    "geometry": "manual registration with 13 strokes per person; same reference and camera geometry",
+    "people": 4,
+    "sha256": "d53c0c97592850547209223ad38a77398627d32c1b58d2ed7ac2bbe074fcc9ef",
+    "eyeCenters": [
+      [
+        226,
+        169
+      ],
+      [
+        486,
+        245
+      ],
+      [
+        770,
+        188
+      ],
+      [
+        1048,
+        223
+      ]
+    ],
+    "coordinateBasis": [
+      1254,
+      1254
+    ]
+  },
+  {
+    "id": "duo-back-to-back",
+    "kind": "AI-generated",
+    "asset": "moon_ref_generated_duo_back.jpg",
+    "promptInput": "Independently drawn Moon template; no upstream image or restricted coordinates",
+    "captureClaim": false,
+    "geometry": "individual manual full-body registration; same catalog and capture geometry",
+    "people": 2,
+    "eyeCenters": [
+      [
+        451,
+        128
+      ],
+      [
+        799,
+        216
+      ]
+    ],
+    "coordinateBasis": [
+      1254,
+      1254
+    ],
+    "sha256": "1999cd9a3f7d2260f97c79b07a31407f0cfd00522508de2adafd3dec6d60296d"
+  },
+  {
+    "id": "pilot-street-look-back",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pilot_street_look_back.jpg",
+    "promptInput": "Moon generated wide-street pilot, revised gaze and independent geometry",
+    "captureClaim": false,
+    "geometry": "shared manual alignment on uncropped portrait master",
+    "coordinateBasis": [
+      390,
+      520
+    ],
+    "people": 1,
+    "eyeCenters": [
+      [
+        232,
+        246
+      ]
+    ],
+    "slot": "P01",
+    "distribution": "local QA only",
+    "deviceValidated": false,
+    "sha256": "2076179e8fe570212ff67b42c31f66fb77e983ef0fc3809cb2f184a4d788d110"
+  },
+  {
+    "id": "pilot-cafe-cheek-rest",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pilot_cafe_cheek_rest.jpg",
+    "promptInput": "Private edited pilot based on user-supplied composition screenshot; source image not included",
+    "captureClaim": false,
+    "geometry": "shared manual alignment on uncropped portrait master",
+    "coordinateBasis": [
+      450,
+      600
+    ],
+    "people": 1,
+    "eyeCenters": [
+      [
+        334,
+        144
+      ]
+    ],
+    "slot": "S02",
+    "distribution": "local QA only",
+    "deviceValidated": false,
+    "sha256": "aa7e01313ff42f8cac39f14c23f0e377bda3989e7ead6daf07f41dfb756e84bd"
+  },
+  {
+    "id": "pilot-selfie-hat-brim",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pilot_selfie_hat.jpg",
+    "promptInput": "Independently drawn Moon-Cam guide and original generated photo; no upstream photo, no original-photo swap claim",
+    "captureClaim": false,
+    "geometry": "manual registration to the clean 3:4 photograph; not device validated",
+    "coordinateBasis": [
+      450,
+      600
+    ],
+    "people": 1,
+    "eyeCenters": [
+      [
+        264,
+        153
+      ]
+    ],
+    "slot": "S01",
+    "distribution": "local QA only",
+    "deviceValidated": false,
+    "sha256": "6893baea2c6e03e8a0542eec877a6000450256517c20124ce9ab3234d0fb0ede"
+  },
+  {
+    "id": "pilot-pedestrian-stride",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pilot_pedestrian_stride.jpg",
+    "promptInput": "Independently drawn Moon-Cam guide and original generated photo; no upstream photo, no original-photo swap claim",
+    "captureClaim": false,
+    "geometry": "manual registration to the clean 3:4 photograph; not device validated",
+    "coordinateBasis": [
+      450,
+      600
+    ],
+    "people": 1,
+    "eyeCenters": [
+      [
+        244,
+        119
+      ]
+    ],
+    "slot": "P02",
+    "distribution": "local QA only",
+    "deviceValidated": false,
+    "sha256": "0a3e5ed61bf56e96b4c59f68ca4fb46d17b2c8152b704fe3d9c2ff8c25bc6396"
+  },
+  {
+    "id": "pilot-duo-walk-talk",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pilot_duo_walk_talk.jpg",
+    "promptInput": "Independently drawn Moon-Cam guide and original generated photo; no upstream photo, no original-photo swap claim",
+    "captureClaim": false,
+    "geometry": "manual registration to the clean 3:4 photograph; not device validated",
+    "coordinateBasis": [
+      450,
+      600
+    ],
+    "people": 2,
+    "eyeCenters": [
+      [
+        162,
+        119
+      ],
+      [
+        300,
+        117
+      ]
+    ],
+    "slot": "D02",
+    "distribution": "local QA only",
+    "deviceValidated": false,
+    "sha256": "6a032e1cbc2bf88eea904b26058f5374338fcc7bfe1ddb3db91d8d3d77181c97"
+  },
+  {
+    "id": "couple-offset-pair",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pose_couple_offset_pair.jpg",
+    "promptInput": "Moon-Cam target layout diagram; no upstream photograph",
+    "captureClaim": false,
+    "coordinateBasis": [
+      500,
+      500
+    ],
+    "people": 2,
+    "eyeCenters": [
+      [
+        144,
+        148
+      ],
+      [
+        345,
+        208
+      ]
+    ],
+    "sha256": "342133dd5d27649b71e30f8ee3a4c46eb584880c019b2f3a3dab41dad8cbc4da",
+    "geometry": "Shared guide manually registered, with near/far order retained",
+    "visualQA": "Close left face higher, rear right face lower, two clear eye lines and natural gap.",
+    "deviceValidated": false
+  },
+  {
+    "id": "duo-side-by-side",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pose_duo_side_by_side.jpg",
+    "promptInput": "Moon-Cam target layout diagram; no upstream photograph",
+    "captureClaim": false,
+    "coordinateBasis": [
+      500,
+      500
+    ],
+    "people": 2,
+    "eyeCenters": [
+      [
+        141,
+        184
+      ],
+      [
+        365,
+        188
+      ]
+    ],
+    "sha256": "b0e378b13f5a7b96f7870f8d5760868dafc6e129f3b754c2f9e92cf0d5acc3b8",
+    "geometry": "Shared guide manually registered, with near/far order retained",
+    "visualQA": "Same-depth friends, both looking into camera, facial and shoulder spacing preserved.",
+    "deviceValidated": false
+  },
+  {
+    "id": "group-three-wedge",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pose_group_three_wedge.jpg",
+    "promptInput": "Moon-Cam target layout diagram; no upstream photograph",
+    "captureClaim": false,
+    "coordinateBasis": [
+      500,
+      500
+    ],
+    "people": 3,
+    "eyeCenters": [
+      [
+        250,
+        78
+      ],
+      [
+        111,
+        226
+      ],
+      [
+        386,
+        225
+      ]
+    ],
+    "sha256": "1987403652046a81a3da567624f8d50e1891563628d2c8d5005eef690ec0103a",
+    "geometry": "Shared guide manually registered, with near/far order retained",
+    "visualQA": "Exactly three; higher rear middle face and matched seated front eye level; no overlaps.",
+    "deviceValidated": false
+  },
+  {
+    "id": "stance-center",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pose_stance_center.jpg",
+    "promptInput": "Moon-Cam target layout diagram; no upstream photograph",
+    "captureClaim": false,
+    "coordinateBasis": [
+      500,
+      500
+    ],
+    "people": 1,
+    "eyeCenters": [
+      [
+        252,
+        64
+      ]
+    ],
+    "sha256": "136ffbbaa42bd0599cd229027aa0e3952dd21602ffa5a9e8eb1706a5fda3466b",
+    "geometry": "Shared guide manually registered, with near/far order retained",
+    "visualQA": "Full shoes, weight mostly on straight leg, other leg released diagonally; bent arm is at the waist and face is visible.",
+    "deviceValidated": false
+  },
+  {
+    "id": "doka-full-sline",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pose_doka_full_sline.jpg",
+    "promptInput": "Pinned MIT DokaCam diagram; no original photograph",
+    "captureClaim": false,
+    "coordinateBasis": [
+      450,
+      600
+    ],
+    "people": 1,
+    "eyeCenters": [
+      [
+        236,
+        54
+      ]
+    ],
+    "sha256": "35d87f015562bc94e2a72fc8f3d231b778b98893a787cfe170c1671dd63d3a8f",
+    "geometry": "Pinned upstream normalized guide unchanged",
+    "visualQA": "Loose weight shift with hip offset, left arm down, other hand at chest, both shoes in frame. Upstream visual key lines retained.",
+    "deviceValidated": false,
+    "guideLicense": "MIT"
+  },
+  {
+    "id": "doka-full-crossleg",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pose_doka_full_crossleg.jpg",
+    "promptInput": "Pinned MIT DokaCam diagram; no original photograph",
+    "captureClaim": false,
+    "coordinateBasis": [
+      450,
+      600
+    ],
+    "people": 1,
+    "eyeCenters": [
+      [
+        224,
+        55
+      ]
+    ],
+    "sha256": "d1aa4287fb8e24239458dbc60f74ac1d86341486e7ebd37ccb0000de0d1a64f5",
+    "geometry": "Pinned upstream normalized guide unchanged",
+    "visualQA": "Lower legs visibly cross near the shins; both arms down; both shoes in frame. Original eye/leg guide retained, shoe tip positions remain illustrative.",
+    "deviceValidated": false,
+    "guideLicense": "MIT"
+  },
+  {
+    "id": "doka-full-wall",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pose_doka_full_wall.jpg",
+    "promptInput": "Pinned MIT DokaCam diagram; no original photograph",
+    "captureClaim": false,
+    "coordinateBasis": [
+      450,
+      600
+    ],
+    "people": 1,
+    "eyeCenters": [
+      [
+        243,
+        44
+      ]
+    ],
+    "sha256": "9033548a3a30debfa5fc13ddd101fa463cd2ddc58b9f179b0c0324ffc8f6c022",
+    "geometry": "Pinned upstream normalized guide unchanged",
+    "visualQA": "Side-facing near-wall pose, folded arms, one bent lifted knee, other supporting, fully visible shoes. Original upstream projected guide retained.",
+    "deviceValidated": false,
+    "guideLicense": "MIT"
+  },
+  {
+    "id": "doka-full-walking",
+    "kind": "AI-generated",
+    "asset": "moon_ref_pose_doka_full_walking.jpg",
+    "promptInput": "Pinned MIT DokaCam diagram; no original photograph",
+    "captureClaim": false,
+    "coordinateBasis": [
+      450,
+      600
+    ],
+    "people": 1,
+    "eyeCenters": [
+      [
+        222,
+        56
+      ]
+    ],
+    "sha256": "e3dc9e83db8952f3a03dab12d41f1ab8b35db25e47efbcf7c1744b78fd6046d4",
+    "geometry": "Pinned upstream normalized guide unchanged",
+    "visualQA": "Revised hanging wrist to meet guide; asymmetric strides, rear heel lifted, chest hand and both shoes visible. Doka diagram remains unchanged.",
+    "deviceValidated": false,
+    "guideLicense": "MIT"
+  }
+]

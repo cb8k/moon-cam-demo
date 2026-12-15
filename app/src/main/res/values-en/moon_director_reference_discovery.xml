@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_director_reference_tab">Reference examples</string>
+    <string name="moon_director_reference_photo">Real photo</string>
+    <string name="moon_director_reference_ai">AI pose example</string>
+    <string name="moon_director_reference_local">Local reference</string>
+    <string name="moon_director_reference_diagram">Guides only</string>
+    <string name="moon_director_reference_ai_disclosure">AI-generated pose example, not a camera photograph. The pose lines match this example.</string>
+    <string name="moon_director_photo_hide">Hide guide</string>
+    <string name="moon_director_photo_source">Photo source</string>
+    <string name="moon_director_photo_license">License</string>
+    <string name="moon_director_photo_link_failed">Could not open the link</string>
+    <string name="moon_director_photo_changes_simple">Square crop and WebP conversion; no baked-in guides</string>
+    <string name="moon_director_photo_changes_clean">Square crop, resized and stripped of metadata for WebP; no baked-in guides</string>
+    <string name="moon_director_photo_pd_self">Released into the public domain by the creator</string>
+    <string name="moon_director_photo_credit_read">Real photograph by %1$s</string>
+    <string name="moon_director_photo_credit_line">Real photograph · %1$s\n%2$s · %3$s</string>
+<string name="moon_director_photo_changes_letterbox">Uncropped; proportionally resized, letterboxed, and converted to WebP without metadata or guides</string>
+    <string name="moon_director_lane_selfie">Selfie</string>
+    <string name="moon_director_lane_portrait">Portrait</string>
+    <string name="moon_director_lane_duo">Duo</string>
+    <string name="moon_director_lane_group">Group</string>
+</resources>

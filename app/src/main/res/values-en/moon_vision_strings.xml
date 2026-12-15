@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_vision_invalid_key">The image analysis key is invalid or lacks model access.</string>
+    <string name="moon_vision_unsupported">The current configuration or model does not support this request. You can select a recipe manually.</string>
+    <string name="moon_vision_too_large">The photo copy is too large to analyze.</string>
+    <string name="moon_vision_quota">The image analysis service is rate limited or out of quota.</string>
+    <string name="moon_vision_failed_status">The image analysis service did not finish (%1$d).</string>
+    <string name="moon_vision_response_large">The vision service returned too much data.</string>
+    <string name="moon_vision_malformed">Unexpected response from the vision service.</string>
+    <string name="moon_vision_incomplete">The photo analysis was incomplete.</string>
+    <string name="moon_vision_refused">This photo could not be analyzed. Choose a recipe manually.</string>
+    <string name="moon_vision_missing">No usable photo analysis was returned.</string>
+    <string name="moon_vision_bad_recipes">No valid recommendations were returned. Choose a recipe manually.</string>
+    <string name="moon_vision_select_openai">In Settings → AI Service, choose an image analysis profile (OpenAI or Alibaba Cloud Model Studio, Beijing).</string>
+    <string name="moon_vision_empty_catalog">No built-in recipes are available for analysis.</string>
+    <string name="moon_vision_need_openai">An OpenAI API key with vision access is needed. Image-generation services cannot replace it.</string>
+    <string name="moon_vision_copy_failed">The photo copy could not be prepared. No request was sent.</string>
+    <string name="moon_vision_profile_changed">The API profile changed. Please confirm again.</string>
+    <string name="moon_vision_unfinished">Photo analysis did not finish. If the request was sent, the provider may still charge.</string>
+</resources>

@@ -1,0 +1,647 @@
+package io.github.mooncam.app
+
+import android.text.InputType
+import android.content.Context
+import android.graphics.Typeface
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.BaseAdapter
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
+import kotlin.math.abs
+
+internal data class GradePickerState(var category: Int = 0, var query: String = "", var hasOpened: Boolean = false,
+    var favoriteOnly: Boolean = false, var mineOnly: Boolean = false, var first: Int = 0,
+    var offset: Int = 0, var focusId: String? = null, var subsection: String = "")
+
+internal fun AppCompatActivity.showPresetLibrary(
+    store: GradePresetStore,
+    title: String,
+    activeId: String,
+    onSelect: (GradePreset) -> Unit,
+    extraLabel: String? = null,
+    onExtra: (() -> Unit)? = null,
+    bindActualPreview: ((ImageView, GradePreset) -> Boolean)? = null,
+    state: GradePickerState = GradePickerState(),
+    onMore: (() -> Unit)? = null,
+    captureSheet: Boolean = false,
+    onClosed: (() -> Unit)? = null
+): AlertDialog {
+    fun dp(px: Int) = (px * resources.displayMetrics.density + 0.5f).toInt()
+    val optical = MoonOpticalChrome(this)
+    val retro = if (captureSheet) retroPaletteOrNull() else null
+    val ink = retro?.ink ?: optical.ink
+    val quietInk = retro?.muted ?: optical.quiet
+    val fill = retro?.panel ?: optical.base
+    val raised = retro?.plateStart ?: if (optical.day) 0xffeeeff2.toInt() else 0xff252930.toInt()
+    val all = store.all()
+    val favorites = store.favoriteIds().toMutableSet()
+    fun label(category: PresetCategory) = recipeCopy(when (category) {
+        PresetCategory.QUALITY -> "画质"
+        PresetCategory.COLOR -> "调色"
+        PresetCategory.STYLE, PresetCategory.ARTIST -> "风格"
+        PresetCategory.LAYOUT -> "版式"
+    })
+    val archive = store.archive
+    val mine = MoonRecipeSubjects.personalTab
+    val groups = MoonRecipeSubjects.browseTabs()
+    var category = state.category.coerceIn(groups.indices)
+    if (captureSheet && !state.hasOpened) category = groups.indexOf("收藏")
+    val subjectSubcategories = groups.associateWith { archive.browseTags(all, it, favorites) }
+    fun subcategories(tab: String) = subjectSubcategories[tab].orEmpty()
+    if (state.subsection !in subcategories(groups[category])) state.subsection = ""
+    var draft: GradePreset? = null
+    val body = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), dp(6), dp(14), 0)
+    }
+    val close = if (captureSheet) TextView(this).apply {
+        text = "×"
+        textSize = 24f
+        gravity = Gravity.CENTER
+        minWidth = dp(48)
+        contentDescription = recipeCopy("关闭 AI 方案")
+        setTextColor(ink)
+    } else null
+    val expandCue = if (captureSheet) TextView(this).apply {
+        gravity = Gravity.CENTER
+        textSize = 12f
+        minWidth = dp(100)
+        isFocusable = true
+        compoundDrawablePadding = dp(2)
+        setTextColor(ink)
+    } else null
+    val heading = if (captureSheet) {
+        LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(context).apply {
+                text = title
+                textSize = 20f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ink)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(expandCue, LinearLayout.LayoutParams(-2, dp(48)))
+            addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
+            body.addView(this)
+        }
+    } else null
+    val search = EditText(this).apply {
+        hint = if (captureSheet) recipeCopy("搜索方案") else recipeCopy("搜索名称、英文、标签或提示词")
+        contentDescription = recipeCopy("搜索方案")
+        setSingleLine(true)
+        inputType = InputType.TYPE_CLASS_TEXT
+        setText(state.query)
+        setTextColor(ink)
+        setHintTextColor(quietInk)
+        typeface = optical.type
+        if (retro == null) background = optical.surface(optical.surface, 22)
+        if (captureSheet) {
+            textSize = 14f
+            minHeight = dp(44)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(raised)
+            }.takeIf { retro != null } ?: optical.surface(optical.surface, 22)
+        }
+    }
+    val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    val tabs = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        contentDescription = recipeCopy("方案分类")
+        addView(chips)
+    }
+    val count = TextView(this).apply {
+        textSize = 11f
+        alpha = .75f
+        setPadding(0, dp(4), 0, dp(4))
+    }
+    val list = ListView(this).apply {
+        isNestedScrollingEnabled = true
+        divider = null
+        clipToPadding = false
+    }
+    val swipe = GradeCategorySwipe(this).apply { addView(list, FrameLayout.LayoutParams(-1, -1)) }
+    fun chip(title: String, action: (TextView) -> Unit) = TextView(this).apply {
+        text = title
+        textSize = 14f
+        gravity = Gravity.CENTER
+        minHeight = dp(48)
+        minWidth = dp(54)
+        setPadding(dp(10), 0, dp(10), 0)
+        setTextColor(ink)
+        setOnClickListener { action(this) }
+    }
+    fun remember() {
+        state.first = list.firstVisiblePosition
+        state.offset = list.getChildAt(0)?.top ?: 0
+        state.query = search.text.toString()
+        state.category = category
+    }
+    if (onExtra != null) body.addView(LinearLayout(this).apply {
+        gravity = Gravity.END
+        addView(chip(recipeCopy("＋ 新建")) { })
+        if (onMore != null) addView(chip("···") { onMore() }.apply { contentDescription = recipeCopy("导入或导出方案包") })
+    })
+    val searchRow = if (captureSheet) LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(search, LinearLayout.LayoutParams(0, -2, 1f))
+        body.addView(this)
+    } else null
+    if (searchRow == null) body.addView(search)
+    body.addView(tabs)
+    val subChips = LinearLayout(this)
+    val subTabs = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        contentDescription = recipeCopy("方案子分类")
+        addView(subChips)
+    }
+    body.addView(subTabs)
+    val collapsedScope = if (captureSheet) TextView(this).apply {
+        textSize = 12f
+        minHeight = dp(44)
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(8), 0, dp(8), 0)
+        setTextColor(ink)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        visibility = View.GONE
+        body.addView(this, LinearLayout.LayoutParams(-1, -2))
+    } else null
+    val noUpload = TextView(this).apply {
+        text = recipeCopy("只选方案，不上传、不扣费")
+        if (captureSheet) {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        textSize = 12f
+        setTextColor(ink)
+    }
+    val selectionLine = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(noUpload, LinearLayout.LayoutParams(0, -2, 1f))
+    }
+    val detailsButton = chip(recipeCopy("查看提示词")) {
+        val chosen = draft ?: return@chip
+        AlertDialog.Builder(this).setTitle(recipeTitle(chosen, archive))
+            .setMessage(MoonRecipePresentation.promptDetail(this, chosen)).setPositiveButton(recipeCopy("返回"), null).showMoonConfirmation(this)
+    }.apply { visibility = View.GONE; textSize = 12f }
+    selectionLine.addView(detailsButton)
+    val useButton = if (captureSheet) chip(recipeCopy("使用方案")) {}.apply {
+        setTypeface(null, Typeface.BOLD)
+        textSize = 14f
+        isEnabled = false
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(raised)
+        }
+        alpha = .40f
+    } else null
+    if (useButton != null) selectionLine.addView(useButton, LinearLayout.LayoutParams(-2, dp(48)).apply {
+        marginStart = dp(2)
+    })
+    if (!captureSheet) {
+        body.addView(selectionLine)
+        body.addView(count)
+    }
+    val empty = TextView(this).apply {
+        gravity = Gravity.CENTER
+        textSize = 13f
+        setTextColor(quietInk)
+        setPadding(dp(12), dp(4), dp(12), dp(4))
+        visibility = View.GONE
+    }
+    if (captureSheet) swipe.addView(empty, FrameLayout.LayoutParams(-1, -1))
+    body.addView(swipe, LinearLayout.LayoutParams(-1, 0, 1f))
+    if (captureSheet) body.addView(selectionLine)
+    body.isFocusableInTouchMode = true
+    body.requestFocus()
+    var confirmAction: TextView? = useButton
+    var rows = emptyList<GradePreset>()
+    val adapter = object : BaseAdapter() {
+        override fun getCount() = rows.size
+        override fun getItem(position: Int) = rows[position]
+        override fun getItemId(position: Int) = position.toLong()
+        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            val row = convertView as? GradePresetRow ?: GradePresetRow(this@showPresetLibrary, captureSheet, retro)
+            val p = getItem(position)
+            val mark = listOfNotNull(
+                when (p.id) { draft?.id -> recipeCopy("✓ 待使用"); activeId -> recipeCopy("当前"); else -> null },
+                recipeCopy("★ 已收藏").takeIf { p.id in favorites }
+            ).joinToString(" · ")
+            row.bind(p, recipeTitle(p, archive), mark, archive.discoveryTags(p, groups[category]).map { recipeCopy(it) }.joinToString(" · ").ifBlank { label(p.recipe.category) }, p.id == draft?.id, bindActualPreview)
+            return row
+        }
+    }
+    list.adapter = adapter
+    fun refresh() {
+        val q = search.text.toString().trim()
+        val tab = groups[category]
+        rows = archive.browseRecipes(all, tab, state.subsection, "", favorites)
+            .filter { MoonRecipePresentation.search(this, archive, it, tab, state.subsection, q) }
+        if (draft != null && rows.none { it.id == draft?.id }) {
+            draft = null
+            detailsButton.visibility = View.GONE
+            noUpload.text = recipeCopy("只选方案，不上传、不扣费")
+            confirmAction?.isEnabled = false
+            useButton?.alpha = .40f
+        }
+        if (captureSheet) {
+            empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+            empty.text = when {
+                q.isBlank() && tab == "收藏" -> recipeCopy("还没有收藏 · 去分类里长按方案即可收藏")
+                q.isBlank() && tab == mine -> recipeCopy("还没有保存的提示词")
+                else -> recipeCopy("没有匹配方案")
+            }
+        }
+        count.text = if (rows.isEmpty()) recipeCopy("没有匹配方案") else getString(R.string.moon_recipe_count, rows.size)
+        adapter.notifyDataSetChanged()
+    }
+    fun styleTab(view: TextView, selected: Boolean) {
+        view.isSelected = selected
+        view.typeface = if (selected) optical.heading else optical.type
+        view.alpha = if (selected) 1f else .8f
+        view.setTextColor(if (selected && retro == null) optical.selectedInk else ink)
+        view.background = if (retro == null) {
+            if (selected) optical.surface(optical.selection, 22, null) else null
+        } else if (!selected) null else object : android.graphics.drawable.Drawable() {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = ink
+            }
+            override fun draw(c: android.graphics.Canvas) {
+                val middle = bounds.exactCenterX()
+                val y = bounds.bottom.toFloat() - dp(3)
+                c.drawRoundRect(middle-dp(9),y,middle+dp(9),y+dp(2),dp(1).toFloat(),dp(1).toFloat(),paint)
+            }
+            override fun setAlpha(a:Int) { paint.alpha=a }
+            override fun setColorFilter(f:android.graphics.ColorFilter?) { paint.colorFilter=f }
+            @Deprecated("Drawable opacity") override fun getOpacity()=android.graphics.PixelFormat.TRANSLUCENT
+        }
+    }
+    var shortViewport = false
+    var usableHeight = Int.MAX_VALUE
+    fun viewport() = GradePickerViewport.decide(resources.configuration.screenHeightDp, usableHeight,
+        search.hasFocus(), subcategories(groups[category]).isNotEmpty())
+    fun updateSubVisibility() {
+        val layout = if (captureSheet) viewport() else null
+        val shown = layout?.showSubcategories ?: subcategories(groups[category]).isNotEmpty()
+        val visibility = if (shown) View.VISIBLE else View.GONE
+        if (subTabs.visibility != visibility) subTabs.visibility = visibility
+        collapsedScope?.let { indicator ->
+            val scope = layout?.collapsedScope(groups[category], state.subsection)
+            val target = if (scope == null) View.GONE else View.VISIBLE
+            if (indicator.visibility != target) indicator.visibility = target
+            if (scope != null) {
+                val clearable = state.subsection.isNotEmpty()
+                val message = if (clearable) getString(R.string.moon_recipe_scope_filter, recipeCopy(scope)) else getString(R.string.moon_recipe_scope_search, recipeCopy(scope))
+                if (indicator.text.toString() != message) indicator.text = message
+                indicator.isClickable = clearable
+                indicator.isFocusable = clearable
+            }
+        }
+    }
+    fun renderSub(resetScroll: Boolean) {
+        val groups = subcategories(groups[category])
+        updateSubVisibility()
+        subChips.removeAllViews()
+        if (resetScroll) subTabs.scrollTo(0,0)
+        val options = if (captureSheet) groups else listOf("") + groups
+        options.forEach { key ->
+            subChips.addView(chip(recipeCopy(key.ifEmpty { "全部" })) {
+                state.subsection = if (captureSheet && state.subsection == key) "" else key
+                for (i in 0 until subChips.childCount) styleTab(subChips.getChildAt(i) as TextView, options[i] == state.subsection)
+                refresh(); list.setSelection(0)
+            }.apply { minHeight=dp(44);textSize=13f;styleTab(this,key == state.subsection) })
+        }
+        if (resetScroll && state.subsection.isNotEmpty()) {
+            val selectedView = options.indexOf(state.subsection).takeIf { it >= 0 }?.let(subChips::getChildAt)
+            subTabs.post { if (selectedView != null) subTabs.scrollTo(selectedView.left,0) }
+        }
+    }
+    collapsedScope?.setOnClickListener {
+        if (state.subsection.isNotEmpty()) {
+            state.subsection = ""
+            renderSub(resetScroll = true)
+            refresh()
+            list.setSelection(0)
+        }
+    }
+    fun selectCategory(index: Int, animated: Boolean = true) {
+        val next = index.coerceIn(groups.indices)
+        if (next == category && chips.getChildAt(next)?.isSelected == true) return
+        val direction = (next - category).coerceIn(-1, 1)
+        if (next != category) state.subsection = ""
+        category = next
+        state.category = next
+        for (i in groups.indices) {
+            val chip = chips.getChildAt(i) as? TextView ?: continue
+            styleTab(chip, i == next)
+        }
+        renderSub(resetScroll = true)
+        val currentChip = chips.getChildAt(next)
+        tabs.post { tabs.smoothScrollTo(currentChip.left - tabs.width / 2 + currentChip.width / 2, 0) }
+        refresh()
+        list.setSelection(0)
+        list.animate().cancel()
+        if (animated && direction != 0 && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            list.translationX = direction * dp(28).toFloat()
+            list.alpha = .72f
+            list.animate().translationX(0f).alpha(1f).setDuration(170).start()
+        } else { list.translationX = 0f; list.alpha = 1f }
+    }
+    groups.forEachIndexed { index, text ->
+        chips.addView(TextView(this).apply {
+            this.text = recipeCopy(text)
+            textSize = 14f
+            minWidth = dp(44)
+            minHeight = dp(44)
+            gravity = Gravity.CENTER
+            setPadding(dp(9), 0, dp(9), 0)
+            setTextColor(ink)
+            setOnClickListener { selectCategory(index) }
+        })
+    }
+    swipe.onDrag = { dx ->
+        if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            list.animate().cancel()
+            list.translationX = (dx * .32f).coerceIn(-dp(58).toFloat(), dp(58).toFloat())
+        }
+    }
+    swipe.onSwipe = { delta ->
+        if (delta != 0 && category + delta in groups.indices) selectCategory(category + delta)
+        else if (android.animation.ValueAnimator.areAnimatorsEnabled())
+            list.animate().translationX(0f).alpha(1f).setDuration(155).start()
+        else list.translationX = 0f
+    }
+    search.doAfterTextChanged { updateSubVisibility(); refresh() }
+    if (retro == null) {
+        val drawable = optical.art().drawable.mutate()
+        if (drawable is android.graphics.drawable.BitmapDrawable) drawable.gravity = Gravity.FILL
+        drawable.alpha = if (captureSheet) 112 else 184
+        body.background = android.graphics.drawable.LayerDrawable(arrayOf(
+            android.graphics.drawable.ColorDrawable(fill), drawable
+        ))
+        body.setPadding(dp(14), dp(6), dp(14), 0)
+    }
+    val builder = AlertDialog.Builder(this).setView(body)
+    if (!captureSheet) builder.setTitle(title).setNegativeButton(recipeCopy("关闭"), null).setPositiveButton(recipeCopy("使用方案"), null)
+    val dialog = builder.create()
+    val visibleFrame = android.graphics.Rect()
+    fun adaptCaptureViewport() {
+        if (!captureSheet || body.height <= 0) return
+        body.getWindowVisibleDisplayFrame(visibleFrame)
+        val available = minOf(body.height, visibleFrame.height().takeIf { it > 0 } ?: body.height)
+        usableHeight = (available / resources.displayMetrics.density).toInt()
+        val layout = viewport()
+        val compact = layout.compact
+        if (shortViewport != compact) {
+            shortViewport = compact
+            expandCue?.visibility = if (compact) View.GONE else View.VISIBLE
+            heading?.visibility = if (compact) View.GONE else View.VISIBLE
+            val destination = if (compact) searchRow else heading
+            if (destination != null && close != null && close.parent !== destination) {
+                (close.parent as? ViewGroup)?.removeView(close)
+                destination.addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
+            }
+        }
+        val tabsVisibility = if (layout.showCategories) View.VISIBLE else View.GONE
+        if (tabs.visibility != tabsVisibility) tabs.visibility = tabsVisibility
+        val footerVisibility = if (layout.showConfirmation) View.VISIBLE else View.GONE
+        if (selectionLine.visibility != footerVisibility) selectionLine.visibility = footerVisibility
+        updateSubVisibility()
+    }
+    val viewportListener = android.view.ViewTreeObserver.OnGlobalLayoutListener { adaptCaptureViewport() }
+    if (captureSheet) search.setOnFocusChangeListener { _, _ -> adaptCaptureViewport() }
+    if (onExtra != null) (body.getChildAt(0) as? LinearLayout)?.getChildAt(0)?.setOnClickListener {
+        remember(); dialog.dismiss(); onExtra()
+    }
+    close?.setOnClickListener { dialog.dismiss() }
+    dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+        WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+    list.setOnItemClickListener { _, _, index, _ ->
+        val p = rows.getOrNull(index) ?: return@setOnItemClickListener
+        draft = p
+        noUpload.text = if (captureSheet) recipeCopy("已选 · 未上传") else getString(R.string.moon_recipe_chosen, recipeTitle(p, archive))
+        detailsButton.visibility = View.VISIBLE
+        (useButton ?: dialog.getButton(AlertDialog.BUTTON_POSITIVE))?.apply {
+            isEnabled = true
+            alpha = 1f
+        }
+        if (captureSheet && shortViewport && search.hasFocus()) {
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                ?.hideSoftInputFromWindow(search.windowToken, 0)
+            body.requestFocus()
+        }
+        adapter.notifyDataSetChanged()
+    }
+    list.setOnItemLongClickListener { _, _, index, _ ->
+        val p = rows.getOrNull(index) ?: return@setOnItemLongClickListener false
+        val draft = favorites.toMutableSet()
+        val enable = if (!draft.remove(p.id)) draft.add(p.id) else false
+        if (store.setFavorites(draft)) {
+            favorites.clear()
+            favorites.addAll(draft)
+            refresh()
+            showMoonNotice(if (enable) recipeCopy("已收藏") else recipeCopy("已取消收藏"))
+        }
+        true
+    }
+    dialog.setOnDismissListener {
+        if (captureSheet) body.viewTreeObserver.takeIf { it.isAlive }?.removeOnGlobalLayoutListener(viewportListener)
+        remember()
+        onClosed?.invoke()
+    }
+    dialog.show()
+    if (captureSheet) body.viewTreeObserver.addOnGlobalLayoutListener(viewportListener)
+    var expanded = false
+    fun resizeCaptureSheet(value: Boolean) {
+        val window = dialog.window ?: return
+        val availableDp = resources.configuration.screenHeightDp.takeIf { it > 0 } ?: 600
+        // Short and landscape screens start roomier for readable controls.
+        val fraction = if (value || availableDp < 420) .94f else if (availableDp < 500) .84f else .61f
+        val row = list.firstVisiblePosition
+        val offset = list.getChildAt(0)?.top ?: 0
+        expanded = value
+        expandCue?.apply {
+            text = if (value) recipeCopy("下拉收回") else recipeCopy("上拉展开")
+            contentDescription = if (value) recipeCopy("收起 AI 方案") else recipeCopy("展开 AI 方案")
+            setCompoundDrawablesRelativeWithIntrinsicBounds(
+                if (value) R.drawable.ic_chevron_down else R.drawable.ic_chevron_up, 0, 0, 0
+            )
+        }
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, dp((availableDp * fraction).toInt()))
+        if (list.childCount > 0) list.setSelectionFromTop(row, offset)
+    }
+    dialog.window?.let { window ->
+        if (captureSheet) {
+            window.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+                val radius = dp(22).toFloat()
+                cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+                setColor(fill)
+            })
+            window.setGravity(Gravity.BOTTOM)
+            window.setDimAmount(.08f)
+            resizeCaptureSheet(false)
+            expandCue?.setOnClickListener { resizeCaptureSheet(!expanded) }
+            expandCue?.installVerticalExpandCue(
+                onExpand = { if (!expanded) resizeCaptureSheet(true) },
+                onCollapse = { if (expanded) resizeCaptureSheet(false) else dialog.dismiss() }
+            )
+        } else {
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(fill))
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+    }
+    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(ink)
+    confirmAction = useButton ?: dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+    confirmAction?.apply {
+        if (retro != null) setTextColor(ink)
+        isEnabled = false
+        setOnClickListener {
+            val p = draft?.takeIf { chosen -> rows.any { it.id == chosen.id } } ?: return@setOnClickListener
+            remember()
+            dialog.dismiss()
+            onSelect(p)
+        }
+    }
+    val savedFirst = state.first
+    val savedOffset = state.offset
+    if (state.mineOnly) { state.mineOnly = false; selectCategory(groups.indexOf(mine), animated = false) }
+    else selectCategory(category, animated = false)
+    state.hasOpened = true
+    val focus = state.focusId
+    if (focus != null) {
+        val pos = rows.indexOfFirst { it.id == focus }
+        if (pos >= 0) list.setSelection(pos)
+        state.focusId = null
+    } else list.setSelectionFromTop(savedFirst.coerceIn(0, (rows.size - 1).coerceAtLeast(0)), savedOffset)
+    return dialog
+}
+
+private class GradePresetRow(context: Context, private val compact: Boolean, private val retro: MoonRetroPalette?) : LinearLayout(context) {
+    private fun dp(px: Int) = (px * resources.displayMetrics.density + 0.5f).toInt()
+    private val artwork = androidx.appcompat.widget.AppCompatImageView(context).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+    }
+    private val title = TextView(context).apply {
+        textSize = 15f
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        setTextColor(retro?.ink ?: context.getColor(R.color.chrome_fg))
+    }
+    private val details = TextView(context).apply {
+        textSize = 11f
+        setTextColor(retro?.muted ?: context.getColor(R.color.muted_white))
+    }
+    private val note = TextView(context).apply {
+        textSize = 12f
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        setTextColor(retro?.muted ?: context.getColor(R.color.muted_white))
+    }
+    private val marker = TextView(context).apply {
+        textSize = 12f
+        setTextColor(retro?.ink ?: context.getColor(R.color.chrome_fg))
+    }
+    private val tile: FrameLayout
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(if (compact) 52 else 76)
+        setPadding(dp(4), dp(5), dp(7), dp(5))
+        tile = FrameLayout(context).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            background = retro?.let { MoonRetroMaterial.plate(dp(6).toFloat(), palette = it) } ?: context.moonPickerOutline()
+            addView(artwork, FrameLayout.LayoutParams(-1, -1))
+        }
+        val meta = LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(title)
+            addView(details, LayoutParams(-1, -2).apply { topMargin = dp(3) })
+            if (!compact) addView(note, LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            addView(marker, LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        }
+        val tileSize = dp(if (compact) 42 else 64)
+        addView(tile, LayoutParams(tileSize, tileSize))
+        addView(meta, LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+    }
+
+    fun bind(preset: GradePreset, localizedTitle: String, mark: String, category: String, chosen: Boolean,
+             bindHistory: ((ImageView, GradePreset) -> Boolean)?) {
+        isActivated = chosen
+        androidx.core.view.ViewCompat.setStateDescription(this, if (chosen) context.recipeCopy("待使用") else null)
+
+        val actual = bindHistory?.invoke(artwork, preset) == true
+        tile.visibility = if (actual || compact) View.VISIBLE else View.GONE
+        tile.background = retro?.let { MoonRetroMaterial.plate(dp(6).toFloat(), chosen, it) } ?: context.moonPickerOutline(chosen)
+        title.text = localizedTitle
+        details.text = category + (if (preset.custom) context.recipeCopy(" · 自定义") else "") +
+            (if (actual) context.recipeCopy(" · 效果示意") else if (preset.id.startsWith("ml-")) { if (compact) context.recipeCopy(" · 无参考图") else context.recipeCopy(" · 待制图") } else "")
+        note.text = MoonRecipePresentation.summary(context, preset) ?: if (preset.custom || MoonRecipePresentation.isChinese(context))
+            preset.recipe.direction.substringAfterLast("\n\n").replace(Regex("\\s+"), " ")
+        else ""
+        marker.text = mark
+        marker.visibility = if (mark.isEmpty()) View.GONE else View.VISIBLE
+    }
+}
+
+private class GradeCategorySwipe(context: Context) : FrameLayout(context) {
+    var onSwipe: ((Int) -> Unit)? = null
+    var onDrag: ((Float) -> Unit)? = null
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private var x = 0f
+    private var y = 0f
+    private var captured = false
+    private var handlingEmptyList = false
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { x = event.x; y = event.y; captured = false; handlingEmptyList = false }
+            MotionEvent.ACTION_MOVE -> {
+                val dx = abs(event.x - x)
+                if (dx > slop && dx > abs(event.y - y) * 1.35f) {
+                    captured = true
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            handlingEmptyList = true
+            return true
+        }
+        if (!captured && !handlingEmptyList) return super.onTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> if (captured) onDrag?.invoke(event.x - x)
+            MotionEvent.ACTION_UP -> {
+                val delta = event.x - x
+                if (abs(delta) >= 35f * resources.displayMetrics.density && abs(delta) > abs(event.y - y) * 1.35f) {
+                    onSwipe?.invoke(if (delta < 0) 1 else -1)
+                } else onSwipe?.invoke(0)
+                captured = false
+                handlingEmptyList = false
+            }
+            MotionEvent.ACTION_CANCEL -> { onSwipe?.invoke(0); captured = false; handlingEmptyList = false }
+        }
+        return true
+    }
+}

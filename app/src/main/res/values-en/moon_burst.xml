@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_burst_title">Compare one burst</string>
+    <string name="moon_burst_pick">Pick best</string>
+    <string name="moon_burst_cancel_short">Exit picker</string>
+    <string name="moon_burst_tip">Select 2–8 original photos from one burst. Moon only compares preview sharpness and clipped shadows or highlights on this device. No upload, deletion, or edits.</string>
+    <string name="moon_burst_start">Select originals</string>
+    <string name="moon_burst_count">Compare %1$d originals</string>
+    <string name="moon_burst_limit">Select up to 8 originals.</string>
+    <string name="moon_burst_confirm">Are these originals from one burst? Moon declines to suggest a photo when scenes, dimensions, or capture times do not match.</string>
+    <string name="moon_burst_compare">Confirm and compare</string>
+    <string name="moon_burst_processing">Comparing previews on this device…</string>
+    <string name="moon_burst_result">One photo has noticeably sharper detail or less clipping. This does not assess eye state or change the cover.</string>
+    <string name="moon_burst_unreadable">An original could not be read, or its capture time is missing. No suggestion.</string>
+    <string name="moon_burst_not_series">The photos are too different in size, capture time or scene to treat as one burst.</string>
+    <string name="moon_burst_no_clear">There is no clear winner: detail is limited or sharpness and exposure disagree. Pick manually.</string>
+    <string name="moon_burst_view">View suggested original</string>
+    <string name="moon_burst_selected">Selected original</string>
+    <string name="moon_burst_unselected">Unselected original</string>
+</resources>

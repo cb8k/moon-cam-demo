@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_director_assist_arm">Arm one pose shot</string>
+    <string name="moon_director_assist_arm_explain">Only for templates with live pose guidance. After a stable pose, counts down 3 seconds and takes one photo. Tap the viewfinder hint to cancel.</string>
+    <string name="moon_director_assist_arm_unavailable">Select a live pose template and turn off flash, the regular timer, and high-resolution mode.</string>
+    <string name="moon_director_assist_waiting">Waiting for alignment · Tap to cancel</string>
+    <string name="moon_director_assist_countdown">Photo in %1$d s · Tap to cancel</string>
+    <string name="moon_director_assist_canceled">Pose shutter canceled</string>
+    <string name="moon_director_assist_speech">Offline voice guidance</string>
+    <string name="moon_director_assist_speech_explain">Uses an installed system voice that works offline. Text stays available without one.</string>
+    <string name="moon_director_assist_left">Move a little left in the frame.</string>
+    <string name="moon_director_assist_right">Move a little right in the frame.</string>
+    <string name="moon_director_assist_up">Frame the person a little higher.</string>
+    <string name="moon_director_assist_down">Frame the person a little lower.</string>
+    <string name="moon_director_assist_nearer">Make the person a little larger in frame.</string>
+    <string name="moon_director_assist_farther">Leave a little more room around the person.</string>
+    <string name="moon_director_assist_pose">Position looks close. Adjust the pose slightly.</string>
+    <string name="moon_director_assist_ready">Pose and position are aligned.</string>
+</resources>

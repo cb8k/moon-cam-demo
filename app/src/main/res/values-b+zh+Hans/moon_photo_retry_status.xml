@@ -1,0 +1,6 @@
+<resources>
+    <string name="moon_photo_retry_not_started">没有启动重试：任务状态已变更，或本机未能保存请求。请查看任务后再试。</string>
+    <string name="moon_photo_retry_scheduler_failed">已记录重试，后台任务暂未启动。请重新打开应用查看队列。</string>
+    <string name="moon_photo_retry_local_queued">已排队重试保存，不会再次发送照片。</string>
+    <string name="moon_photo_retry_remote_queued">未发送的任务已重新排队，尚未确认发送。</string>
+</resources>

@@ -1,0 +1,9 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/moon20_deck" />
+    <item android:width="60dp" android:height="60dp" android:gravity="center">
+        <shape android:shape="oval"><solid android:color="@android:color/transparent" /><stroke android:width="2dp" android:color="@color/chrome_fg" /></shape>
+    </item>
+    <item android:width="49dp" android:height="49dp" android:gravity="center">
+        <shape android:shape="oval"><solid android:color="@color/chrome_fg" /></shape>
+    </item>
+</layer-list>

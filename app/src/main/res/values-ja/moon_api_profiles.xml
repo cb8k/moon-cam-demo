@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_profile_add">API 設定を追加</string>
+    <string name="moon_profile_saved">保存済み API 設定</string>
+    <string name="moon_profile_select">設定を選択</string>
+    <string name="moon_profile_model">画像編集モデル</string>
+    <string name="moon_profile_alias">設定名</string>
+    <string name="moon_profile_verify">接続を確認</string>
+    <string name="moon_profile_use">画像編集に使用</string>
+    <string name="moon_profile_local">撮影のみ・アップロードなし</string>
+    <string name="moon_profile_save">設定を保存</string>
+    <string name="moon_profile_remove">設定を削除</string>
+    <string name="moon_profile_remove_title">「%1$s」を削除しますか？</string>
+    <string name="moon_profile_remove_notice">他の設定と保存済み写真は変わりません。未送信の処理に別のサービスは使われません。</string>
+    <string name="moon_profile_use_title">「%1$s」を使用しますか？</string>
+    <string name="moon_profile_use_notice">%1$s · %2$s。切り替えで画像は送信されず、待機中の処理も別のサービスに変更されません。</string>
+    <string name="moon_profile_save_first">先に変更を保存してください。</string>
+    <string name="moon_profile_storage_error">設定を読み込み、または保存できません。端末のロックを解除して再試行してください。</string>
+    <string name="moon_profile_keep_key">空欄の場合は現在のキーを維持</string>
+    <string name="moon_profile_enter_key">サービスの API キーを入力</string>
+    <string name="moon_profile_key_error">サービスの API キーをすべて入力してください。</string>
+    <string name="moon_profile_workspace_error">URL ではなく北京のワークスペース ID を入力してください。</string>
+    <string name="moon_profile_alias_error">1～60 文字の設定名を入力してください。</string>
+    <string name="moon_profile_saved_notice">保存しました。接続を確認するか、この設定を有効にできます。</string>
+    <string name="moon_profile_link_error">ブラウザーを開けません。</string>
+    <string name="moon_profile_no_probe">生成なしでは確認不可</string>
+    <string name="moon_profile_network">接続不可またはタイムアウト</string>
+    <string name="moon_profile_auth">キーが拒否されました</string>
+    <string name="moon_profile_denied">アクセス権がありません</string>
+    <string name="moon_profile_model_unlisted">接続済み・モデルは未掲載</string>
+    <string name="moon_profile_quota">利用枠または頻度の上限</string>
+    <string name="moon_profile_connected">接続確認済み</string>
+    <string name="moon_profile_model_listed">接続済み・モデル掲載あり</string>
+    <string name="moon_profile_probe_error">確認可能な応答がありません</string>
+    <string name="moon_profile_verifying">接続を確認中…</string>
+</resources>

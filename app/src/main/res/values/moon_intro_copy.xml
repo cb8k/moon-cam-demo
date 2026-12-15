@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_intro_gesture_title">"切换拍摄模式与展开滤镜"</string>
+    <string name="moon_intro_gesture_body">"横滑切换录像、拍照和 AI 直出。点底部箭头或上滑，展开滤镜与配方。"</string>
+    <string name="moon_intro_api_title">"配置图生图 API"</string>
+    <string name="moon_intro_api_body">"拍照和本地滤镜不用密钥。想用 AI 冲洗，可以之后在设置里选服务、填密钥。"</string>
+    <string name="moon_intro_results_title">"在相册比较原片与 AI 成片"</string>
+    <string name="moon_intro_results_body">"在相册里比较同一张照片的原片与成片。冲洗另存新版本，不覆盖原片。"</string>
+    <string name="moon_intro_versions_title">"用文字继续修改 AI 成片"</string>
+    <string name="moon_intro_versions_body">"点开 AI 成片，写下要改的地方。确认后，以当前这一版继续生成。"</string>
+    <string name="moon_intro_local_photo_title">"在 Moon 打开手机照片"</string>
+    <string name="moon_intro_local_photo_body">"在 Moon 相册切到「本机」，可以打开已授权的旧照片，不会自动上传。"</string>
+    <string name="moon_intro_import_prompt_title">"导入提示词并保存为方案"</string>
+    <string name="moon_intro_import_prompt_body">"长按桌面图标，点「导入提示词」。导入和自己创建的方案都在「我的提示词」。"</string>
+    <string name="moon_intro_video_specs_title">"设置录像分辨率与帧率"</string>
+    <string name="moon_intro_video_specs_body">"录像模式可选择设备支持的清晰度与帧率。录像默认有声，需要麦克风权限。"</string>
+    <string name="moon_intro_favorites_title">"收藏方案与更换封面"</string>
+    <string name="moon_intro_favorites_body">"成片上有方案名时，点星收藏。点方案名，还能把这张图设为封面。"</string>
+    <string name="moon_intro_done">"完成"</string>
+    <string name="moon_intro_start">"开始拍摄"</string>
+    <string name="moon_intro_close">"关闭"</string>
+    <string name="moon_intro_skip">"跳过"</string>
+    <string name="moon_intro_continue">"继续"</string>
+    <string name="moon_intro_counter">"第 %1$d 页，共 %2$d 页"</string>
+    <string name="moon_intro_next_hint">"前往第 %1$d 页"</string>
+    <string name="moon_intro_illustration">"操作示意 · 非实机截图"</string>
+</resources>

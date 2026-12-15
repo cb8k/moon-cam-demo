@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="moon_local_ref_import">＋ 导入参考图</string>
+    <string name="moon_local_ref_loading">正在载入参考图</string>
+    <string name="moon_local_ref_unavailable">参考图不可用</string>
+    <string name="moon_local_ref_original">看原图</string>
+    <string name="moon_local_ref_show_lines">显示构图线</string>
+    <string name="moon_local_ref_use">用此构图</string>
+    <string name="moon_local_ref_static">本机参考 · 静态构图线，不识别人物或物体</string>
+    <string name="moon_local_ref_empty">还没有导入本机参考图</string>
+    <string name="moon_local_ref_description">本机参考照片</string>
+    <string name="moon_local_ref_not_ready">%1$s，参考图未就绪</string>
+    <string name="moon_local_ref_custom_tab">自定义</string>
+    <string name="moon_local_ref_saved">参考图已保存。可在构图的「自定义」选择使用。</string>
+    <string name="moon_local_ref_save_failed">参考图无法读取，或本机参考图库已满</string>
+    <string name="moon_local_ref_import_title">导入参考图</string>
+    <string name="moon_local_ref_local_only">仅在本机使用</string>
+</resources>

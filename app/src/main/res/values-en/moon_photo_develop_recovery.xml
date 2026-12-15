@@ -1,0 +1,4 @@
+<resources>
+    <string name="moon_photo_develop_review_paused">Review paused job</string>
+    <string name="moon_photo_develop_new_charge">This is a separate edit and may be billed separately. The paused request will not be resent.</string>
+</resources>

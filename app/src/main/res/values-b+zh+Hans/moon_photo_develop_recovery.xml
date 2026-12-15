@@ -1,0 +1,4 @@
+<resources>
+    <string name="moon_photo_develop_review_paused">查看上次暂停的任务</string>
+    <string name="moon_photo_develop_new_charge">这是一次新的冲洗，可能另行扣费；不会重发上一次任务。</string>
+</resources>

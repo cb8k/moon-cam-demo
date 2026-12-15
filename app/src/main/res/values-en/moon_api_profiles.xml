@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_profile_add">Add API profile</string>
+    <string name="moon_profile_saved">Saved API profiles</string>
+    <string name="moon_profile_select">Choose a profile</string>
+    <string name="moon_profile_model">Image editing model</string>
+    <string name="moon_profile_alias">Profile name</string>
+    <string name="moon_profile_verify">Test connection</string>
+    <string name="moon_profile_use">Use for image editing</string>
+    <string name="moon_profile_local">Take photos without uploading</string>
+    <string name="moon_profile_save">Save profile</string>
+    <string name="moon_profile_remove">Remove profile</string>
+    <string name="moon_profile_remove_title">Remove “%1$s”?</string>
+    <string name="moon_profile_remove_notice">Other profiles and saved photos are unchanged. Pending jobs will not switch providers.</string>
+    <string name="moon_profile_use_title">Use “%1$s”?</string>
+    <string name="moon_profile_use_notice">%1$s · %2$s. Switching sends no images and does not reroute queued jobs.</string>
+    <string name="moon_profile_save_first">Save your changes first.</string>
+    <string name="moon_profile_storage_error">Could not read or save this profile. Unlock the device and try again.</string>
+    <string name="moon_profile_keep_key">Leave blank to keep the key</string>
+    <string name="moon_profile_enter_key">Enter the provider API key</string>
+    <string name="moon_profile_key_error">Enter the complete provider API key.</string>
+    <string name="moon_profile_workspace_error">Enter the Beijing workspace ID, not a URL.</string>
+    <string name="moon_profile_alias_error">Enter a profile name of 1–60 characters.</string>
+    <string name="moon_profile_saved_notice">Saved. You can test the connection or select this profile.</string>
+    <string name="moon_profile_link_error">Could not open the browser.</string>
+    <string name="moon_profile_no_probe">No non-generation test</string>
+    <string name="moon_profile_network">Connection timed out or unavailable</string>
+    <string name="moon_profile_auth">Key rejected</string>
+    <string name="moon_profile_denied">Access denied</string>
+    <string name="moon_profile_model_unlisted">Connected; model not listed</string>
+    <string name="moon_profile_quota">Quota or rate limit reached</string>
+    <string name="moon_profile_connected">Connection verified</string>
+    <string name="moon_profile_model_listed">Connected; model listed</string>
+    <string name="moon_profile_probe_error">No verifiable response</string>
+    <string name="moon_profile_verifying">Testing connection…</string>
+</resources>

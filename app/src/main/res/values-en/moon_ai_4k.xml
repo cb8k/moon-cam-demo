@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_ai_4k_action">Save 4K copy</string>
+    <string name="moon_ai_4k_confirm">Resize on this device to 3,840 pixels on the long edge, keeping the aspect ratio. This does not add native detail, use AI credits, or replace your photo.</string>
+    <string name="moon_ai_4k_saved">4K copy saved (%1$d × %2$d)</string>
+    <string name="moon_ai_4k_already">This photo already has at least 3,840 pixels on its long edge.</string>
+    <string name="moon_ai_4k_failed">Could not save a 4K copy. Your photo was not changed.</string>
+    <string name="moon_ai_4k_running">Saving 4K copy…</string>
+</resources>

@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/pageRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#110D11"
+    android:clipChildren="false"
+    android:clipToPadding="false">
+
+    <io.github.mooncam.app.MoonIntroFrameView
+        android:id="@+id/pageFrame"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:importantForAccessibility="no"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/pageContent"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ScrollView
+            android:id="@+id/pageScroll"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:fillViewport="true"
+            android:fadeScrollbars="true"
+            android:scrollbars="vertical"
+            app:layout_constraintBottom_toTopOf="@id/footerDivider"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <TextView
+                        android:id="@+id/pageEyebrow"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:minHeight="32dp"
+                        android:fontFamily="sans-serif-condensed"
+                        android:gravity="center_vertical"
+                        android:includeFontPadding="false"
+                        android:letterSpacing="0.16"
+                        android:maxLines="1"
+                        android:ellipsize="end"
+                        android:textColor="#DDC1C3"
+                        android:textSize="11sp"
+                        app:layout_constraintEnd_toStartOf="@id/pageSkip"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <TextView
+                        android:id="@+id/pageSkip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:minWidth="62dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="@string/moon_short_skip"
+                        android:textColor="#F3E8E5"
+                        android:textSize="14sp"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+
+                    <LinearLayout
+                        android:id="@+id/pageProgress"
+                        android:layout_width="120dp"
+                        android:layout_height="8dp"
+                        android:gravity="center_vertical"
+                        android:importantForAccessibility="no"
+                        android:orientation="horizontal"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toBottomOf="@id/pageSkip"
+                        app:layout_constraintBottom_toBottomOf="parent" />
+
+                </androidx.constraintlayout.widget.ConstraintLayout>
+
+                <TextView
+                    android:id="@+id/pageTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:textSize="38sp"
+                    android:fontFamily="sans-serif-condensed"
+                    android:gravity="start|center_vertical"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="-0.025"
+                    android:lineSpacingMultiplier="1.0"
+                    android:textColor="#F3E8E5"
+                    android:textStyle="bold"
+                    />
+
+                <TextView
+                    android:id="@+id/pageBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:fontFamily="sans-serif"
+                    android:lineSpacingExtra="3dp"
+                    android:textColor="#DDC1C3"
+                    android:textSize="15sp"
+                    />
+
+                <io.github.mooncam.app.OnboardingArtworkView
+                    android:id="@+id/pageArtwork"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginBottom="10dp"
+                    android:importantForAccessibility="no" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/moon_intro_illustration"
+                    android:textColor="#DDC1C3"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </ScrollView>
+
+        <View
+            android:id="@+id/footerDivider"
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:background="#533037"
+            app:layout_constraintBottom_toTopOf="@id/pageAction"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <TextView
+            android:id="@+id/pageAction"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:background="@android:color/transparent"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-condensed"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.18"
+            android:stateListAnimator="@animator/expressive_press"
+            android:text="@string/moon_short_continue"
+            android:textColor="#F3E8E5"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/pageCounter"
+            app:layout_constraintStart_toStartOf="parent" />
+
+        <TextView
+            android:id="@+id/pageCounter"
+            android:layout_width="76dp"
+            android:layout_height="52dp"
+            android:fontFamily="sans-serif-condensed"
+            android:gravity="center_vertical|end"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.1"
+            android:text="01 / 08"
+            android:textColor="#DDC1C3"
+            android:textSize="12sp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

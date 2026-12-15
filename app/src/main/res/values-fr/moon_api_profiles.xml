@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_profile_add">Ajouter un profil API</string>
+    <string name="moon_profile_saved">Profils API enregistrés</string>
+    <string name="moon_profile_select">Choisir un profil</string>
+    <string name="moon_profile_model">Modèle de retouche</string>
+    <string name="moon_profile_alias">Nom du profil</string>
+    <string name="moon_profile_verify">Tester la connexion</string>
+    <string name="moon_profile_use">Utiliser pour la retouche</string>
+    <string name="moon_profile_local">Prendre des photos sans envoi</string>
+    <string name="moon_profile_save">Enregistrer le profil</string>
+    <string name="moon_profile_remove">Supprimer le profil</string>
+    <string name="moon_profile_remove_title">Supprimer « %1$s » ?</string>
+    <string name="moon_profile_remove_notice">Les autres profils et les photos sont conservés. Les tâches en attente ne changeront pas de service.</string>
+    <string name="moon_profile_use_title">Utiliser « %1$s » ?</string>
+    <string name="moon_profile_use_notice">%1$s · %2$s. Le changement ne transmet pas de photo et ne redirige pas les tâches en attente.</string>
+    <string name="moon_profile_save_first">Enregistrez vos modifications.</string>
+    <string name="moon_profile_storage_error">Impossible de lire ou de sauvegarder le profil. Déverrouillez l’appareil et réessayez.</string>
+    <string name="moon_profile_keep_key">Laisser vide pour conserver la clé</string>
+    <string name="moon_profile_enter_key">Saisir la clé API du service</string>
+    <string name="moon_profile_key_error">Saisissez la clé API complète du service.</string>
+    <string name="moon_profile_workspace_error">Saisissez l’identifiant de l’espace Beijing, pas une URL.</string>
+    <string name="moon_profile_alias_error">Saisissez un nom de profil de 1 à 60 caractères.</string>
+    <string name="moon_profile_saved_notice">Profil enregistré. Vous pouvez tester la connexion ou activer ce profil.</string>
+    <string name="moon_profile_link_error">Impossible d’ouvrir le navigateur.</string>
+    <string name="moon_profile_no_probe">Aucun test sans génération</string>
+    <string name="moon_profile_network">Connexion indisponible ou expirée</string>
+    <string name="moon_profile_auth">Clé refusée</string>
+    <string name="moon_profile_denied">Accès refusé</string>
+    <string name="moon_profile_model_unlisted">Connecté ; modèle absent</string>
+    <string name="moon_profile_quota">Quota ou limite de fréquence atteint</string>
+    <string name="moon_profile_connected">Connexion vérifiée</string>
+    <string name="moon_profile_model_listed">Connecté ; modèle répertorié</string>
+    <string name="moon_profile_probe_error">Aucune réponse vérifiable</string>
+    <string name="moon_profile_verifying">Test de la connexion…</string>
+</resources>

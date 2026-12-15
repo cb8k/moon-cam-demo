@@ -1,0 +1,333 @@
+package io.github.mooncam.app
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.util.Log
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.core.app.NotificationCompat
+import androidx.work.ForegroundInfo
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+@ExperimentalCamera2Interop
+open class GenerationWorker(
+    appContext: Context,
+    workerParams: WorkerParameters
+) : Worker(appContext, workerParams) {
+    private val generationStore = GenerationStore(appContext)
+    private val budgetStore = MonthlyBudgetStore(appContext)
+    private val imageEditor = lazy { OpenAiImageEditor(appContext) }
+
+    override fun onStopped() {
+        if (imageEditor.isInitialized()) imageEditor.value.cancelRequests()
+        GenerationWorkScheduler.remoteWake.signal()
+        super.onStopped()
+    }
+
+    override fun doWork(): Result {
+        val local = inputData.getBoolean(GenerationWorkScheduler.SAVE_ONLY, false)
+
+        if (local) {
+            val job = LocalSaveRetryPolicy.next(
+                generationStore.list().filter { it.status == GenerationStatus.READY_TO_SAVE },
+                PendingGeneration::localSaveFailures,
+                PendingGeneration::createdAt
+            )
+            if (job != null) saveReadyResult(job)
+            // Do not use Result.retry(): backoff on this unique chain blocks all later outputs.
+            if (generationStore.list().any {
+                    it.status == GenerationStatus.READY_TO_SAVE && LocalSaveRetryPolicy.canTry(it.localSaveFailures)
+                }) {
+                GenerationWorkScheduler.enqueueLocal(applicationContext)
+            }
+            return Result.success()
+        }
+
+        return remoteOwner.withLock {
+            if (isStopped) return@withLock Result.success()
+            createNotificationChannel()
+            try {
+                setForegroundAsync(foregroundInfo("正在冲洗照片")).get(15, TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return@withLock Result.retry()
+            } catch (error: Exception) {
+                Log.w(LOG_TAG, "Foreground promotion failed; request not sent", error)
+                return@withLock Result.retry()
+            }
+            if (isStopped) return@withLock Result.retry()
+            generationStore.recoverInterruptedJobs()
+            val queue = GenerationParallelQueue(
+                slots = if (applicationContext.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true) 1 else REMOTE_SLOTS,
+                wake = GenerationWorkScheduler.remoteWake,
+                pending = {
+                    generationStore.list()
+                        .filter { it.status == GenerationStatus.QUEUED && !it.needsLocalResultSave }
+                        .sortedWith(compareBy(PendingGeneration::createdAt, PendingGeneration::id))
+                },
+                key = PendingGeneration::id,
+                stopped = { isStopped },
+                process = { job ->
+                    try { processQueuedJob(job) }
+                    catch (error: Exception) {
+                        Log.w(LOG_TAG, "Unable to complete queued image", error)
+                        val current = generationStore.find(job.id)
+                        if (current?.status == GenerationStatus.PROCESSING) {
+                            val message = "冲洗中断，已保留原片。请先核对服务商账单。"
+                            generationStore.pause(job.id, message)
+                            GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
+                        }
+                    }
+                },
+                cancelCalls = { if (imageEditor.isInitialized()) imageEditor.value.cancelRequests() }
+            )
+            try {
+                queue.drain()
+                Result.success()
+            } finally {
+                if (imageEditor.isInitialized()) imageEditor.value.close()
+            }
+        }
+    }
+
+    private fun processQueuedJob(job: PendingGeneration): Result {
+        if (isStopped || Thread.currentThread().isInterrupted || !generationStore.claimQueued(job.id)) return Result.success()
+        val source = File(job.sourcePath)
+        if (!source.isFile) {
+            check(generationStore.removeIfStatus(job.id, GenerationStatus.PROCESSING) != null) {
+                "Could not close the missing-source job"
+            }
+            budgetStore.release(job, status = "source_missing")
+            deleteTemporaryFiles(job)
+            GenerationEvents.notify(
+                applicationContext,
+                job.id,
+                GenerationEvents.STATUS_FAILED,
+                error = "找不到临时照片"
+            )
+            return Result.success()
+        }
+
+        val configuration = SecureApiKeyStore(applicationContext)
+        val profiles = openMoonApiProfiles(applicationContext)
+        val route = job.apiRoute()
+        val snapshot = MoonQueuedApiRouter.resolve(route, job.provider, job.quality, job.configRevision,
+            legacy = { provider, revision, model ->
+                runCatching {
+                    profiles.ticketForLegacy(provider, revision, model)?.let { ticket ->
+                        profiles.claim(ticket)?.let {
+                            MoonQueuedCredentials(it.secret, it.workspace, model) { profiles.recordImageOutput(ticket) }
+                        }
+                    }
+                }.getOrNull()
+            },
+            claim = { ticket ->
+                runCatching {
+                    profiles.claim(ticket)?.let {
+                        MoonQueuedCredentials(it.secret, it.workspace, ticket.model) { profiles.recordImageOutput(ticket) }
+                    }
+                }.getOrNull()
+            }
+        )
+        if (snapshot == null) {
+            val message = if (route == MoonQueuedApiRoute.Legacy && configuration.revision(job.provider) == job.configRevision)
+                "${job.provider.displayName} 的密钥或工作区不可用"
+            else "服务配置已变更或不可用。原片已保留，请从相册重新选择配方和服务。"
+            generationStore.pause(job.id, message, GenerationPauseEvidence.NOT_SENT)
+            GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
+            return Result.success()
+        }
+
+        GenerationEvents.notify(
+            applicationContext,
+            job.id,
+            GenerationEvents.STATUS_PROCESSING
+        )
+
+        return try {
+            val edit = imageEditor.value.enhanceBlocking(
+                source = source,
+                apiKey = snapshot.secret.forUse(),
+                workspace = snapshot.workspace,
+                recipe = job.recipe ?: GradePresetStore.cameraRecipe(job.look),
+                quality = job.quality,
+                provider = job.provider,
+                expectedModel = snapshot.model,
+                executionPrompt = job.executionPrompt,
+                canSend = { !isStopped && !Thread.currentThread().isInterrupted }
+            )
+            val resultFile = File(source.parentFile, "moon_result_${job.id}.jpg")
+            resultFile.outputStream().use { it.write(edit.jpegBytes) }
+            generationStore.markResultReady(job.id, resultFile.absolutePath, edit.actualCostUsd)
+            // Failure to save capability evidence must not demote a decoded, ready-to-save result.
+            runCatching(snapshot.recordImageOutput).onFailure { Log.w(LOG_TAG, "Unable to record provider capability") }
+            runCatching { budgetStore.reconcile(job, edit) }
+            GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_SAVING)
+            runCatching { GenerationWorkScheduler.enqueueLocal(applicationContext) }
+                .onFailure { Log.w(LOG_TAG, "Local result retained for next start", it) }
+            Result.success()
+        } catch (error: ImageEditException) {
+            // A timeout can arrive after a paid request was accepted. Never resend automatically.
+            val message = error.message ?: "冲洗已暂停"
+            val evidence = if (error.safeToRetryUnsent) GenerationPauseEvidence.NOT_SENT
+                           else GenerationPauseEvidence.SEND_UNCERTAIN
+            generationStore.pause(job.id, message, evidence)
+            GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
+            Result.success()
+        } catch (_: Exception) {
+            val message = "冲洗中断，扣费状态未知。请先核对服务商账单。"
+            generationStore.pause(job.id, message)
+            GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
+            Result.success()
+        }
+    }
+
+    private fun saveReadyResult(job: PendingGeneration) {
+        val source = File(job.sourcePath)
+        val resultFile = job.resultPath?.let(::File)
+        try {
+            val resolver = applicationContext.contentResolver
+            fun verify(uri: android.net.Uri) =
+                MoonAiDirectOutput.verifySaved(resolver, uri, job.outputLongEdge)
+            val names = MoonAiDirectOutput.saveNames(job.id, job.outputLongEdge)
+            var useName: String? = null
+            var completed: android.net.Uri? = null
+            for (name in names) {
+                val found = GallerySaver.findCompleted(applicationContext, name)
+                if (found == null) {
+                    if (useName == null) useName = name
+                    continue
+                }
+                try {
+                    verify(found)
+                    completed = found
+                    break
+                } catch (_: Exception) {
+                    // Do not delete or overwrite a MediaStore row from an earlier attempt.
+                }
+            }
+            if (completed == null && resultFile?.isFile != true) {
+                localSaveFailed(job, recoverable = false, "找不到设备上的成片文件。已保留原片，不会再次上传。")
+                return
+            }
+            val uri = completed ?: requireNotNull(resultFile).let { edited ->
+                val original = source.takeIf { it.isFile }
+                val name = checkNotNull(useName) { "No available local output name" }
+                MoonAiDirectOutput.withSizedResult(applicationContext.cacheDir, edited, job.outputLongEdge) { sized ->
+                    GallerySaver.saveEditedFile(applicationContext, sized, name, original ?: edited,
+                        preserveSourceCaptureTime = original != null && job.useCaptureTimeContext,
+                        verifyBeforePublish = if (job.outputLongEdge == null) null else ::verify)
+                }
+            }
+            job.originalGalleryUri?.let { original ->
+                ImportLinkStore(applicationContext).apply {
+                    check(link(uri, android.net.Uri.parse(original)))
+                    markDateNormalized(uri)
+                }
+            }
+            check(ImportLinkStore(applicationContext).recordResult(
+                uri,
+                (job.recipe ?: GradePresetStore.cameraRecipe(job.look)).title,
+                System.currentTimeMillis(),
+                (job.recipe ?: GradePresetStore.cameraRecipe(job.look)).category,
+                (job.recipe ?: GradePresetStore.cameraRecipe(job.look)).direction,
+                job.inputUri ?: job.originalGalleryUri, job.presetId, textEdit = job.textEdit
+            ))
+            RecipeCoverStore(applicationContext).first(job.presetId, uri)
+            generationStore.remove(job.id)
+            deleteTemporaryFiles(job)
+            GenerationEvents.notify(
+                applicationContext,
+                job.id,
+                GenerationEvents.STATUS_COMPLETED,
+                uri = uri,
+                inputUri = job.inputUri ?: job.originalGalleryUri
+            )
+        } catch (error: Exception) {
+            Log.e(LOG_TAG, "Unable to save completed Moon image", error)
+            localSaveFailed(job, recoverable = true, "成片已取得，但未能完成本机保存。")
+        }
+    }
+
+    private fun localSaveFailed(job: PendingGeneration, recoverable: Boolean, message: String) {
+        val status = generationStore.noteLocalSaveFailure(job.id, recoverable, message) ?: return
+        GenerationEvents.notify(
+            applicationContext, job.id,
+            if (status == GenerationStatus.PAUSED) GenerationEvents.STATUS_FAILED else GenerationEvents.STATUS_WAITING,
+            error = if (status == GenerationStatus.PAUSED) message else "本机暂未保存成片，将仅重试保存"
+        )
+    }
+
+    private fun deleteTemporaryFiles(job: PendingGeneration) {
+        File(job.sourcePath).delete()
+        if (job.previewPath != job.sourcePath) File(job.previewPath).delete()
+        job.resultPath?.let { File(it).delete() }
+    }
+
+    private fun foregroundInfo(message: String): ForegroundInfo {
+        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_moon_camera)
+            .setContentTitle("Moon 数字冲洗")
+            .setContentText(message)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    applicationContext,
+                    0,
+                    Intent(applicationContext, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(0, 0, true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .build()
+        val notificationId = if (inputData.getBoolean(GenerationWorkScheduler.SAVE_ONLY, false)) SAVE_NOTIFICATION_ID else NOTIFICATION_ID
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(
+                notificationId,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            ForegroundInfo(notificationId, notification)
+        }
+    }
+
+    private fun createNotificationChannel() {
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "Moon 冲洗进度",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "显示照片冲洗与保存进度"
+            setSound(null, null)
+        }
+        applicationContext.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(channel)
+    }
+
+    private fun timestamp(): String =
+        SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
+
+    private companion object {
+        const val CHANNEL_ID = MoonUpgradeCompat.NOTIFICATION_CHANNEL
+        const val NOTIFICATION_ID = 2201
+        const val SAVE_NOTIFICATION_ID = 2202
+        const val LOG_TAG = "MoonProcessing"
+        const val REMOTE_SLOTS = 2
+        val remoteOwner = ReentrantLock()
+    }
+}

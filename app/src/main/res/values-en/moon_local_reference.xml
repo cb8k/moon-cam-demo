@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="moon_local_ref_import">＋ Import reference photo</string>
+    <string name="moon_local_ref_loading">Loading reference photo</string>
+    <string name="moon_local_ref_unavailable">Reference photo unavailable</string>
+    <string name="moon_local_ref_original">View original</string>
+    <string name="moon_local_ref_show_lines">Show guide lines</string>
+    <string name="moon_local_ref_use">Use this composition</string>
+    <string name="moon_local_ref_static">On-device reference. Static lines only, no subject detection.</string>
+    <string name="moon_local_ref_empty">No reference photos imported yet</string>
+    <string name="moon_local_ref_description">On-device reference photo</string>
+    <string name="moon_local_ref_not_ready">%1$s, reference photo not ready</string>
+    <string name="moon_local_ref_custom_tab">Custom</string>
+    <string name="moon_local_ref_saved">Reference saved. Select it under Custom in Composition.</string>
+    <string name="moon_local_ref_save_failed">Reference photo unreadable or local reference library full</string>
+    <string name="moon_local_ref_import_title">Import reference photo</string>
+    <string name="moon_local_ref_local_only">On-device only</string>
+</resources>

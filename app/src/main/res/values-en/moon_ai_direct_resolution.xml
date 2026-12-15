@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_ai_direct_resolution_title">Default AI Direct resolution</string>
+    <string name="moon_ai_direct_resolution_note">Resizes the saved AI Direct image, not the model output. Keeps the original and makes no extra model call.</string>
+</resources>

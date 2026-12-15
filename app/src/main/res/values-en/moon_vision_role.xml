@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_vision_profile_title">Image analysis service</string>
+    <string name="moon_vision_profile_off">Turn off image analysis</string>
+    <string name="moon_vision_profile_option">%1$s · %2$s · %3$s</string>
+    <string name="moon_vision_profile_use">Use “%1$s” for photo suggestions and prompt extraction (%2$s, %3$s). This does not change the generation service, send a photo or verify access.</string>
+    <string name="moon_vision_profile_no_profiles">No supported profile is saved. Add OpenAI or Alibaba Cloud Model Studio (Beijing) first. Image generation still works independently.</string>
+    <string name="moon_vision_reverse_confirm">Send this reference image?</string>
+    <string name="moon_vision_reverse_disclosure">A smaller copy without EXIF will be sent to %2$s (%3$s, profile “%1$s”). Analysis charges may apply. No image will be generated.</string>
+    <string name="moon_vision_reverse_replace_draft">Your draft is replaced only after a successful response. If analysis fails, it stays unchanged.</string>
+    <string name="moon_vision_reverse_send">Send and extract</string>
+    <string name="moon_vision_reverse_notice">After confirmation, the image analysis service receives only a smaller copy without EXIF. Saving a prompt keeps it on this device.</string>
+    <string name="moon_vision_analyze_disclosure">A smaller copy without EXIF and the built-in recipe names will be sent to %2$s (%3$s, profile “%1$s”). Analysis charges may apply. No original file, personal prompt or image generation is involved.</string>
+    <string name="moon_vision_qwen_provider">Alibaba Cloud Model Studio (Beijing)</string>
+</resources>

@@ -1,0 +1,1134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/chrome_bg">
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/foldDivider"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_percent="0.5" />
+
+    <androidx.constraintlayout.widget.Guideline
+        android:id="@+id/phoneLandscapeDivider"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        app:layout_constraintGuide_end="150dp" />
+
+    <FrameLayout
+        android:id="@+id/viewfinderContainer"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/chrome_bg"
+        android:clipChildren="true"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <androidx.camera.view.PreviewView
+            android:id="@+id/previewView"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_gravity="center"
+            app:implementationMode="compatible"
+            app:scaleType="fillCenter" />
+    </FrameLayout>
+
+    <io.github.mooncam.app.CameraPreviewOverlayView
+        android:id="@+id/cameraPreviewOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clickable="false"
+        android:focusable="false"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <io.github.mooncam.app.CompositionOverlayView
+        android:id="@+id/compositionOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="@id/viewfinderContainer"
+        app:layout_constraintEnd_toEndOf="@id/viewfinderContainer"
+        app:layout_constraintStart_toStartOf="@id/viewfinderContainer"
+        app:layout_constraintTop_toTopOf="@id/viewfinderContainer" />
+
+    <FrameLayout
+        android:id="@+id/foldPreviewPanel"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginStart="1dp"
+        android:layout_marginTop="1dp"
+        android:layout_marginEnd="1dp"
+        android:layout_marginBottom="1dp"
+        android:background="@drawable/fold_preview_surface"
+        android:clickable="true"
+        android:clipToOutline="true"
+        android:elevation="8dp"
+        android:focusable="true"
+        android:outlineProvider="background"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/foldDivider"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageView
+            android:id="@+id/foldPreviewImage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_margin="10dp"
+            android:contentDescription="@string/fold_preview_description"
+            android:scaleType="fitCenter" />
+
+        <io.github.mooncam.app.GenerationEffectView
+            android:id="@+id/foldGenerationEffect"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_margin="10dp"
+            android:clickable="false"
+            android:focusable="false"
+            android:visibility="gone" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="24dp"
+            android:layout_marginTop="24dp"
+            android:background="@drawable/control_pill_compact"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.16"
+            android:paddingStart="14dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="8dp"
+            android:text="@string/moon_frame"
+            android:textColor="@color/chrome_fg"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="52dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="24dp"
+            android:background="@drawable/control_pill_compact"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingEnd="18dp">
+
+            <io.github.mooncam.app.ThumbnailLoadingView
+                android:id="@+id/foldProcessingAnimation"
+                android:layout_width="38dp"
+                android:layout_height="38dp" />
+
+            <TextView
+                android:id="@+id/foldProcessingStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginStart="9dp"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center_vertical"
+                android:letterSpacing="0.1"
+                android:maxLines="1"
+                android:text="@string/moon_ready"
+                android:textColor="@color/chrome_fg"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/settingsOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/chrome_bg"
+        android:clickable="true"
+        android:elevation="60dp"
+        android:focusable="true"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+    </FrameLayout>
+
+    <View
+        android:id="@+id/toolbarContrast"
+        android:layout_width="0dp"
+        android:layout_height="96dp"
+        android:background="@drawable/moon_toolbar_contrast"
+        android:elevation="13dp"
+        android:importantForAccessibility="no"
+        android:visibility="gone"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <LinearLayout
+        android:id="@+id/toolRow"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:background="@android:color/transparent"
+        android:elevation="14dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+    <ImageButton android:id="@+id/frontCameraButton" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" android:contentDescription="@string/moon_camera_front" />
+    <ImageButton android:id="@+id/quickLocalFilmButton" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" android:contentDescription="@string/moon_camera_local_film" />
+    <ImageButton android:id="@+id/quickPresetButton" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" android:contentDescription="@string/moon_camera_recipes" />
+    <LinearLayout android:id="@+id/topControls" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
+        <ImageButton android:id="@+id/flashButton" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" android:scaleType="center" android:src="@drawable/ph_lightning_slash" android:contentDescription="@string/moon_camera_light" app:tint="#FFFFFF" />
+        <ImageButton android:id="@+id/promptQuickButton" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" android:scaleType="center" android:src="@drawable/moon_viewer_text_edit" android:contentDescription="@string/shortcut_import" app:tint="#FFFFFF" />
+        <ImageButton android:id="@+id/qualityButton" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" android:scaleType="center" android:src="@drawable/moon_capture_resolution" android:contentDescription="@string/camera_resolution" app:tint="#FFFFFF" />
+        <ImageButton android:id="@+id/gridButton" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" android:scaleType="center" android:src="@drawable/ph_grid_nine" android:contentDescription="@string/moon_camera_grid_short" app:tint="#FFFFFF" />
+        <ImageButton android:id="@+id/settingsButton" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:background="@android:color/transparent" android:scaleType="center" android:src="@drawable/ph_gear_six" android:contentDescription="@string/moon_nav_settings" app:tint="#FFFFFF" />
+    </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/rollLoadedPill"
+        android:layout_width="wrap_content"
+        android:layout_height="38dp"
+        android:layout_marginTop="18dp"
+        android:alpha="0"
+        android:background="@drawable/control_pill_compact"
+        android:elevation="12dp"
+        android:fontFamily="sans-serif-medium"
+        android:gravity="center"
+        android:letterSpacing="0.1"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:text="新胶卷就绪"
+        android:textColor="@color/chrome_fg"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <View
+        android:id="@+id/focusRing"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
+        android:background="@drawable/focus_ring"
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <TextView
+        android:id="@+id/exposureGestureIndicator"
+        android:layout_width="68dp"
+        android:layout_height="34dp"
+        android:layout_marginEnd="18dp"
+        android:background="@drawable/control_pill_compact"
+        android:gravity="center"
+        android:text="EV 0.0"
+        android:textColor="@color/chrome_fg"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <androidx.constraintlayout.widget.Barrier
+        android:id="@+id/cameraStatusBottom"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:barrierAllowsGoneWidgets="false"
+        app:barrierDirection="bottom"
+        app:constraint_referenced_ids="toolRow,videoTimer" />
+
+    <TextView
+        android:id="@+id/focusLockBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginHorizontal="8dp"
+        android:elevation="17dp"
+        android:background="@drawable/dark_button"
+        android:gravity="center"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="4dp"
+        android:accessibilityLiveRegion="polite"
+        android:text="@string/camera_focus_locked"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:visibility="gone"
+        app:layout_constrainedWidth="true"
+        app:layout_constraintTop_toBottomOf="@id/cameraStatusBottom"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <TextView
+        android:id="@+id/cameraCountdown"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="#FFFFFF"
+        android:textSize="56sp"
+        android:shadowColor="#AA000000"
+        android:shadowRadius="4"
+        android:visibility="gone"
+        app:layout_constraintStart_toStartOf="@id/viewfinderContainer"
+        app:layout_constraintEnd_toEndOf="@id/viewfinderContainer"
+        app:layout_constraintTop_toTopOf="@id/viewfinderContainer"
+        app:layout_constraintBottom_toBottomOf="@id/viewfinderContainer" />
+
+    <LinearLayout
+        android:id="@+id/zoomGestureHUD"
+        android:layout_width="156dp"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="4dp"
+        android:background="@drawable/dark_button"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/filterHandle"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
+        <TextView android:id="@+id/zoomGestureValue" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#FFFFFF" android:textSize="14sp" android:singleLine="true" />
+        <ProgressBar android:id="@+id/zoomGestureProgress" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="5dp" android:max="1000"
+            android:progressTint="#E4D9CF" android:progressBackgroundTint="#664A4744"
+            android:importantForAccessibility="no" />
+    </LinearLayout>
+
+    <View
+        android:id="@+id/captureFlash"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:alpha="0"
+        android:background="@color/chrome_fg"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <LinearLayout
+        android:id="@+id/lensSelector"
+        android:layout_width="132dp"
+        android:layout_height="48dp"
+        android:background="@color/chrome_bg"
+        android:elevation="10dp"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:padding="0dp"
+        app:layout_constraintBottom_toTopOf="@id/lookSelector"
+        app:layout_constraintEnd_toEndOf="parent">
+
+        <TextView
+            android:id="@+id/lensUltraWideButton"
+            android:layout_width="47dp"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:stateListAnimator="@animator/expressive_press"
+            android:text="0.6×"
+            android:visibility="gone"
+            android:textColor="@color/muted_white"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <View
+            android:id="@+id/lensUltraDivider"
+            android:visibility="gone"
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/chrome_line" />
+
+        <TextView
+            android:id="@+id/lensWideButton"
+            android:layout_width="47dp"
+            android:layout_height="match_parent"
+            android:background="@drawable/selected_light"
+            android:gravity="center"
+            android:stateListAnimator="@animator/expressive_press"
+            android:text="1×"
+            android:textColor="@color/chrome_selected_fg"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <View
+            android:id="@+id/lensThreeDivider"
+            android:visibility="gone"
+            android:layout_width="1dp"
+            android:layout_height="match_parent"
+            android:background="@color/chrome_line" />
+
+        <TextView
+            android:id="@+id/lensCropButton"
+            android:layout_width="47dp"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:stateListAnimator="@animator/expressive_press"
+            android:text="3×"
+            android:visibility="gone"
+            android:textColor="@color/muted_white"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/captureRow"
+        android:layout_width="0dp"
+        android:layout_height="68dp"
+        android:elevation="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+    <FrameLayout
+        android:id="@+id/importButton"
+        android:layout_width="68dp"
+        android:layout_height="match_parent"
+        android:background="@drawable/thumbnail_square"
+        android:clickable="true"
+        android:clipToOutline="true"
+        android:contentDescription="@string/import_description"
+        android:focusable="true"
+        android:foreground="@drawable/thumbnail_square_ring"
+        android:outlineProvider="background"
+        android:stateListAnimator="@animator/expressive_press">
+
+        <ImageView
+            android:id="@+id/latestThumbnail"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/moon_latest_photo"
+            android:scaleType="centerCrop"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/importIcon"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_import" />
+
+        <io.github.mooncam.app.SquareLoadingView
+            android:id="@+id/thumbnailLoadingBorder"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clickable="false"
+            android:focusable="false"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/shutterButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@drawable/shutter_rect"
+        android:clickable="true"
+        android:contentDescription="@string/shutter_description"
+        android:focusable="true"
+        android:stateListAnimator="@animator/camera_mode_press">
+
+        <io.github.mooncam.app.ShutterLevelView
+            android:id="@+id/shutterLevel"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clickable="false"
+            android:focusable="false" />
+    </FrameLayout>
+
+    <ImageButton android:id="@+id/shutterFlip"
+        android:layout_width="68dp" android:layout_height="match_parent"
+        android:background="@android:color/transparent" android:src="@drawable/ph_camera_rotate"
+        android:scaleType="center" android:contentDescription="@string/moon_camera_flip"
+        app:tint="@color/chrome_fg" />
+
+    </LinearLayout>
+
+    <TextView android:id="@+id/filterHandle" android:layout_width="wrap_content" android:layout_height="48dp"
+        android:minWidth="104dp" android:gravity="center" android:paddingHorizontal="10dp"
+        android:clickable="true" android:focusable="true" android:contentDescription="@string/moon_camera_local_film_open"
+        android:text="@string/moon_camera_swipe_filters" android:textSize="12sp" android:textColor="@android:color/white"
+        android:drawablePadding="2dp" android:drawableStart="@drawable/ic_chevron_up" android:drawableTint="@android:color/white"
+        android:shadowColor="#C0000000" android:shadowRadius="3"
+        android:elevation="18dp" app:layout_constraintStart_toStartOf="@id/lensSelector"
+        app:layout_constraintEnd_toEndOf="@id/lensSelector" app:layout_constraintBottom_toTopOf="@id/lensSelector" />
+
+    <LinearLayout
+        android:id="@+id/cameraDrawer" android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_marginHorizontal="10dp" android:orientation="vertical"
+        android:padding="10dp" android:elevation="19dp" android:visibility="gone"
+        android:background="@drawable/moon20_drawer"
+        app:layout_constraintBottom_toTopOf="@id/lensSelector"
+        app:layout_constraintStart_toStartOf="@id/captureRow"
+        app:layout_constraintEnd_toEndOf="@id/captureRow" />
+
+    <TextView
+        android:id="@+id/videoMic" android:layout_width="58dp" android:layout_height="48dp"
+        android:gravity="center" android:visibility="gone" android:clickable="true" android:focusable="true"
+        android:background="@drawable/control_pill_compact" android:textColor="@color/chrome_fg"
+        android:elevation="17dp" android:text="@string/moon_camera_silent" android:layout_margin="10dp"
+        app:layout_constraintStart_toStartOf="@id/viewfinderContainer"
+        app:layout_constraintTop_toTopOf="@id/viewfinderContainer" />
+
+    <TextView
+        android:id="@+id/videoTimer" android:layout_width="80dp" android:layout_height="40dp"
+        android:gravity="center" android:visibility="gone" android:elevation="17dp"
+        android:background="@drawable/control_pill_compact" android:textColor="@color/chrome_fg"
+        android:text="● 00:00" android:layout_marginTop="10dp"
+        app:layout_constraintStart_toStartOf="@id/viewfinderContainer"
+        app:layout_constraintEnd_toEndOf="@id/viewfinderContainer"
+        app:layout_constraintTop_toBottomOf="@id/toolRow" />
+
+    <View
+        android:id="@+id/toolCaptureDivider"
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:background="@color/chrome_line"
+        android:elevation="20dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/captureRow" />
+
+    <View
+        android:id="@+id/captureModeDivider"
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:background="@color/chrome_line"
+        android:elevation="20dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="@id/lensSelector" />
+
+    <io.github.mooncam.app.MoonModeStrip
+        android:id="@+id/lookSelector"
+        android:layout_width="0dp"
+        android:layout_height="48dp"
+        android:background="@android:color/transparent"
+        android:contentDescription="@string/look_selector_description"
+        android:elevation="10dp"
+        app:layout_constraintBottom_toTopOf="@id/captureRow"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <TextView
+            android:id="@+id/colorLookButton"
+            style="@style/BottomLookOption"
+            android:text="@string/look_color_full"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/blackAndWhiteLookButton"
+            style="@style/BottomLookOption"
+            android:text="@string/look_black_and_white" />
+
+        <TextView
+            android:id="@+id/portraitLookButton"
+            style="@style/BottomLookOption"
+            android:text="@string/look_portrait_full" />
+    </io.github.mooncam.app.MoonModeStrip>
+
+    <FrameLayout android:id="@+id/retroFaceHost"
+        android:layout_width="0dp" android:layout_height="0dp" android:elevation="9dp"
+        android:visibility="gone" android:clickable="false" android:importantForAccessibility="no"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <LinearLayout
+        android:id="@+id/rollTimelineOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/chrome_bg"
+        android:clickable="true"
+        android:elevation="30dp"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp"
+            android:gravity="center_vertical" android:paddingHorizontal="12dp">
+            <TextView android:id="@+id/timelineCloseButton" android:layout_width="wrap_content"
+                android:layout_height="match_parent" android:minWidth="64dp" android:gravity="center"
+                android:text="@string/moon_short_back" android:textSize="16sp" android:textColor="@color/chrome_fg"
+                android:contentDescription="@string/moon_gallery_close" />
+            <TextView android:id="@+id/timelineTitle" android:layout_width="0dp" android:layout_height="match_parent"
+                android:layout_weight="1" android:gravity="center" android:text="Moon" android:textColor="@color/chrome_fg"
+                android:textSize="17sp" android:fontFamily="sans-serif-medium" />
+            <TextView android:id="@+id/timelineSelectButton" android:layout_width="wrap_content"
+                android:layout_height="match_parent" android:minWidth="48dp" android:gravity="center"
+                android:paddingHorizontal="4dp" android:textSize="14sp" android:textColor="@color/chrome_fg"
+                android:clickable="true" android:focusable="true" android:visibility="gone" />
+            <TextView android:id="@+id/timelineImportButton" android:layout_width="wrap_content"
+                android:layout_height="match_parent" android:minWidth="64dp" android:gravity="center"
+                android:text="@string/moon_device_gallery" android:textSize="16sp" android:textColor="@color/chrome_fg"
+                android:contentDescription="@string/moon_device_gallery_open" />
+        </LinearLayout>
+        <HorizontalScrollView android:id="@+id/timelineCategories" android:layout_width="match_parent" android:layout_height="44dp"
+            android:scrollbars="none" android:fillViewport="true" android:paddingHorizontal="12dp"
+            android:contentDescription="@string/moon_gallery_categories">
+            <LinearLayout android:id="@+id/timelineFilterChips" android:layout_width="wrap_content"
+                android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" />
+        </HorizontalScrollView>
+        <TextView android:id="@+id/timelineSubtitle" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+        <TextView android:id="@+id/timelineDevelopButton" android:layout_width="match_parent"
+            android:layout_height="48dp" android:gravity="center"
+            android:textSize="15sp" android:textColor="@color/chrome_fg"
+            android:clickable="true" android:focusable="true" android:visibility="gone" />
+        <TextView android:id="@+id/timelineFilterButton" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+        <io.github.mooncam.app.MoonAlbumSwipeSurface
+            android:id="@+id/timelineSwipeSurface"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/timelineScroll"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:overScrollMode="never"
+                android:paddingBottom="52dp"
+                android:scrollbars="none" />
+
+            <FrameLayout android:id="@+id/timelineAlternate"
+                android:layout_width="match_parent" android:layout_height="match_parent"
+                android:elevation="4dp" android:background="@color/chrome_bg" android:visibility="gone" />
+
+            <LinearLayout android:id="@+id/stickyMonthHeader" android:layout_width="match_parent"
+                android:layout_height="40dp" android:background="@color/chrome_bg" android:elevation="2dp"
+                android:gravity="center_vertical" android:orientation="horizontal"
+                android:paddingHorizontal="14dp" android:visibility="invisible">
+                <TextView android:id="@+id/stickyMonthTitle" android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" android:textColor="@color/chrome_fg"
+                    android:textSize="16sp" android:textStyle="bold" android:maxLines="1" android:text="月份" />
+                <TextView android:id="@+id/stickyMonthSubtitle" android:layout_width="0dp"
+                    android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp"
+                    android:textColor="@color/muted_white" android:textSize="12sp" android:maxLines="1" android:text="0 张" />
+                <TextView android:id="@+id/timelineQueueButton" android:layout_width="wrap_content"
+                    android:layout_height="match_parent" android:gravity="center" android:minWidth="58dp"
+                    android:textColor="@color/chrome_fg" android:textSize="12sp" android:visibility="gone" />
+            </LinearLayout>
+        </io.github.mooncam.app.MoonAlbumSwipeSurface>
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/importEditorOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/chrome_bg"
+        android:clickable="true"
+        android:elevation="34dp"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="12dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:fontFamily="sans-serif-medium"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.025"
+                android:text="@string/moon_photo_details"
+                android:textColor="@color/chrome_fg"
+                android:textSize="17sp" />
+
+            <ImageButton
+                android:id="@+id/importEditorCloseButton"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center_vertical|start"
+                android:background="@android:color/transparent"
+                android:contentDescription="@string/moon_gallery_back"
+                android:padding="11dp"
+                android:src="@drawable/ic_close"
+                android:stateListAnimator="@animator/expressive_press" />
+            <TextView
+                android:id="@+id/importPhotoDetails"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_gravity="center_vertical|end"
+                android:gravity="center"
+                android:text="@string/moon_short_details"
+                android:textColor="@color/chrome_fg"
+                android:textSize="14sp" />
+        </FrameLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@color/chrome_recess">
+
+            <ImageView
+                android:id="@+id/importPreviewImage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="待处理原片"
+                android:scaleType="fitCenter" />
+
+
+        </FrameLayout>
+
+
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="64dp"
+            android:paddingHorizontal="18dp" android:paddingVertical="8dp"
+            android:background="@color/chrome_bg" android:orientation="horizontal">
+            <TextView
+                android:id="@+id/importFilmButton"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginEnd="12dp"
+                android:background="@color/surface_container_high"
+                android:gravity="center"
+                android:text="@string/moon_camera_local_film"
+                android:textColor="@color/chrome_fg"
+                android:textSize="13sp" />
+            <TextView
+                android:id="@+id/importDevelopButton"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1.6"
+                android:background="@color/chrome_fg"
+                android:gravity="center"
+                android:letterSpacing="0.08"
+                android:stateListAnimator="@animator/expressive_press"
+                android:text="AI 冲洗"
+                android:textColor="@color/chrome_selected_fg"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/resultOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/chrome_bg"
+        android:clickable="true"
+        android:elevation="32dp"
+        android:focusable="true"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageView
+            android:id="@+id/resultImage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginBottom="110dp"
+            android:contentDescription="@string/result_ai"
+            android:focusable="true"
+            android:importantForAccessibility="yes"
+            android:scaleType="fitCenter" />
+
+        <io.github.mooncam.app.GenerationEffectView
+            android:id="@+id/generationEffect"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:layout_marginBottom="110dp"
+            android:clickable="false"
+            android:focusable="false"
+            android:visibility="gone" />
+
+        <View
+            android:id="@+id/viewerTopShade"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_gravity="top"
+            android:background="@drawable/viewer_top_scrim" />
+
+        <TextView
+            android:id="@+id/resultAiMark"
+            android:layout_width="30dp"
+            android:layout_height="24dp"
+            android:layout_gravity="bottom|left"
+            android:layout_marginLeft="16dp"
+            android:layout_marginBottom="78dp"
+            android:background="@drawable/ai_photo_type_badge"
+            android:gravity="center"
+            android:text="AI"
+            android:textColor="@color/chrome_selected_fg"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/resultTypeBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="2dp"
+            android:gravity="center"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:textColor="@color/white"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/viewerRecipeRow"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_gravity="top"
+            android:layout_marginTop="2dp"
+            android:layout_marginStart="54dp"
+            android:layout_marginEnd="86dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/viewerRecipeTitle"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:textColor="@color/chrome_fg"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/viewerRecipeFavorite"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@android:color/transparent"
+                android:padding="11dp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/closeResultButton"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="top|start"
+            android:layout_marginTop="2dp"
+            android:layout_marginStart="8dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/close_description"
+            android:padding="11dp"
+            android:src="@drawable/ic_close"
+            android:stateListAnimator="@animator/expressive_press" />
+
+        <ImageButton
+            android:id="@+id/viewerCoverMenu"
+            android:layout_width="44dp" android:layout_height="44dp"
+            android:layout_gravity="top|end" android:layout_marginEnd="8dp"
+            android:layout_marginTop="2dp" android:padding="11dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/recipe_cover_menu_description"
+            android:visibility="gone" />
+        <TextView android:id="@+id/resultPosition" android:layout_width="wrap_content"
+            android:layout_height="44dp" android:layout_gravity="top|end" android:layout_marginEnd="12dp"
+            android:gravity="center" android:textColor="@color/chrome_fg" android:textSize="12sp" />
+        <LinearLayout
+            android:id="@+id/resultProcessingIndicator"
+            android:layout_width="wrap_content"
+            android:layout_height="52dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="154dp"
+            android:background="@drawable/control_pill_compact"
+            android:elevation="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="8dp"
+            android:paddingTop="7dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="7dp"
+            android:visibility="gone">
+
+            <io.github.mooncam.app.ThumbnailLoadingView
+                android:id="@+id/resultProcessingAnimation"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:clickable="false"
+                android:focusable="false" />
+
+            <TextView
+                android:id="@+id/resultProcessingText"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginStart="9dp"
+                android:gravity="center_vertical"
+                android:letterSpacing="0.08"
+                android:maxLines="1"
+                android:text="AI 冲洗中"
+                android:textColor="@color/chrome_fg"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <HorizontalScrollView android:id="@+id/viewerThumbScroller"
+            android:layout_width="match_parent" android:layout_height="52dp"
+            android:layout_gravity="bottom" android:layout_marginHorizontal="18dp"
+            android:layout_marginBottom="55dp" android:elevation="13dp"
+            android:scrollbars="none" android:fillViewport="true" android:visibility="gone">
+            <LinearLayout android:id="@+id/viewerThumbRow" android:orientation="horizontal"
+                android:gravity="center" android:layout_width="wrap_content" android:layout_height="match_parent" />
+        </HorizontalScrollView>
+
+        <LinearLayout
+            android:id="@+id/viewerVersionTabs"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="99dp"
+            android:elevation="13dp"
+            android:orientation="horizontal"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/viewerOriginalVersion"
+                android:layout_width="68dp"
+                android:layout_height="match_parent"
+                android:layout_marginHorizontal="2dp"
+                android:background="@drawable/moon_mode_choice"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="原片"
+                android:textSize="12sp"
+                android:textColor="@color/chrome_fg" />
+            <TextView
+                android:id="@+id/viewerLocalVersion"
+                android:layout_width="68dp"
+                android:layout_height="match_parent"
+                android:layout_marginHorizontal="2dp"
+                android:background="@drawable/moon_mode_choice"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="本地"
+                android:textSize="12sp"
+                android:textColor="@color/chrome_fg" />
+            <TextView
+                android:id="@+id/viewerAiVersion"
+                android:layout_width="68dp"
+                android:layout_height="match_parent"
+                android:layout_marginHorizontal="2dp"
+                android:background="@drawable/moon_mode_choice"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="AI"
+                android:textSize="12sp"
+                android:textColor="@color/chrome_fg" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/viewerSourceActions"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_gravity="bottom"
+            android:layout_marginBottom="52dp"
+            android:layout_marginHorizontal="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:elevation="13dp"
+            android:visibility="gone">
+            <LinearLayout
+                android:id="@+id/viewerSourceOriginalAction"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:layout_marginHorizontal="3dp"
+                android:background="@drawable/moon_viewer_source_chip"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingHorizontal="8dp">
+                <ImageView
+                    android:id="@+id/viewerSourceOriginalThumb"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="@color/surface_container_high"
+                    android:scaleType="centerCrop"
+                    android:importantForAccessibility="no" />
+                <TextView
+                    android:id="@+id/viewerSourceOriginalLabel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="7dp"
+                    android:text="@string/moon_source_original_action"
+                    android:textColor="@color/chrome_fg"
+                    android:textSize="12sp"
+                    android:maxLines="2"
+                    android:ellipsize="end"
+                    android:importantForAccessibility="no" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/viewerSourceCurrentAction"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:layout_marginHorizontal="3dp"
+                android:background="@drawable/moon_viewer_source_chip"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingHorizontal="8dp">
+                <ImageView
+                    android:id="@+id/viewerSourceCurrentThumb"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="@color/surface_container_high"
+                    android:scaleType="centerCrop"
+                    android:importantForAccessibility="no" />
+                <TextView
+                    android:id="@+id/viewerSourceCurrentLabel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="7dp"
+                    android:text="@string/moon_source_current_action"
+                    android:textColor="@color/chrome_fg"
+                    android:textSize="12sp"
+                    android:maxLines="2"
+                    android:ellipsize="end"
+                    android:importantForAccessibility="no" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/viewerActionRow"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_gravity="bottom"
+            android:layout_marginHorizontal="8dp"
+            android:elevation="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="2dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="2dp"
+            android:paddingBottom="2dp">
+
+<TextView
+        android:id="@+id/viewerVersionsButton"
+        android:layout_width="50dp"
+        android:layout_height="44dp"
+        android:background="@drawable/dark_button"
+        android:gravity="center"
+        android:paddingHorizontal="6dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="版本"
+        android:textColor="@color/chrome_fg"
+        android:textSize="11sp"
+
+        android:visibility="gone" />
+<TextView
+        android:id="@+id/viewerDevelopButton"
+        android:layout_width="0dp" android:layout_weight="1"
+        android:layout_height="48dp"
+        android:gravity="center"
+        android:paddingHorizontal="6dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="AI 冲洗"
+        android:textColor="@color/chrome_fg"
+        android:textSize="12sp"
+
+        android:visibility="gone" />
+            <TextView
+                android:id="@+id/viewerTextEditButton"
+                android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="48dp"
+                android:gravity="center"
+                android:paddingHorizontal="2dp"
+                android:maxLines="1"
+                android:text="文字改图"
+                android:textColor="@color/chrome_fg"
+                android:textSize="12sp"
+                android:visibility="gone" />
+            <TextView
+                android:id="@+id/compareResultButton"
+                android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="48dp"
+                android:gravity="center"
+                android:letterSpacing="0.04"
+                android:stateListAnimator="@animator/expressive_press"
+                android:text="原片"
+                android:textColor="@color/chrome_fg"
+                android:textSize="12sp"
+
+                android:visibility="gone" />
+            <TextView android:id="@+id/viewerFilmButton" android:layout_width="0dp" android:layout_weight="1"
+     android:layout_height="48dp"
+     android:minHeight="42dp" android:gravity="center" android:paddingHorizontal="2dp" android:text="滤镜"
+     android:textColor="@color/chrome_fg" android:textSize="12sp"
+     android:clickable="true" android:focusable="true" />
+            <TextView android:id="@+id/shareResultButton" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="48dp" android:gravity="center"
+                android:text="分享" android:textColor="@color/chrome_fg" android:textSize="12sp" />
+            <TextView android:id="@+id/deleteResultButton" android:layout_width="0dp"
+                android:layout_weight="1" android:layout_height="48dp" android:gravity="center"
+                android:text="删除" android:textColor="@color/chrome_fg" android:textSize="12sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/moonDirectorHint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"
+        android:visibility="gone"
+        android:clickable="false"
+        android:focusable="false"
+        android:elevation="10dp"
+        android:gravity="center"
+        android:textSize="13sp"
+        android:textColor="@android:color/white"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        android:background="@drawable/control_pill_compact"
+        app:layout_constraintBottom_toTopOf="@id/filterHandle"
+        app:layout_constraintStart_toStartOf="@id/viewfinderContainer"
+        app:layout_constraintEnd_toEndOf="@id/viewfinderContainer" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

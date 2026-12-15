@@ -1,0 +1,5 @@
+<resources>
+    <string name="moon_pack_preview_title">Aperçu du pack de composition</string>
+    <string name="moon_pack_preview_summary">%1$s · version %2$d\n%3$d modèles, %4$d ressources\nLecture seule. Aucun modèle installé ni filtre appliqué.</string>
+    <string name="moon_pack_preview_failed">Aperçu impossible. Choisissez un ZIP de composition Moon valide.</string>
+</resources>

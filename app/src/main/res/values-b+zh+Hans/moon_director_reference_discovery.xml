@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_director_reference_tab">参考样片</string>
+    <string name="moon_director_reference_photo">真实摄影</string>
+    <string name="moon_director_reference_ai">AI 姿态示例</string>
+    <string name="moon_director_reference_local">本机参考</string>
+    <string name="moon_director_reference_diagram">仅构图线</string>
+    <string name="moon_director_reference_ai_disclosure">AI 生成的姿态示例，非实拍。线条按此图校准。</string>
+    <string name="moon_director_photo_hide">隐藏构图线</string>
+    <string name="moon_director_photo_source">作品来源</string>
+    <string name="moon_director_photo_license">许可条款</string>
+    <string name="moon_director_photo_link_failed">无法打开外部链接</string>
+    <string name="moon_director_photo_changes_simple">方裁并转为 WebP；未描入线条</string>
+    <string name="moon_director_photo_changes_clean">方裁、缩小、剔除元数据并转为 WebP；未描入线条</string>
+    <string name="moon_director_photo_pd_self">作者释出公有领域</string>
+    <string name="moon_director_photo_credit_read">真实摄影，%1$s</string>
+    <string name="moon_director_photo_credit_line">真实摄影 · %1$s\n%2$s · %3$s</string>
+<string name="moon_director_photo_changes_letterbox">保留完整构图；等比缩小、补暗边、剔除元数据并转为 WebP；未描入线条</string>
+    <string name="moon_director_lane_selfie">自拍</string>
+    <string name="moon_director_lane_portrait">他拍</string>
+    <string name="moon_director_lane_duo">合影</string>
+    <string name="moon_director_lane_group">集体照</string>
+</resources>

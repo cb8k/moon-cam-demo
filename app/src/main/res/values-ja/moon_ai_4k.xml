@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_ai_4k_action">4K コピーを保存</string>
+    <string name="moon_ai_4k_confirm">縦横比を保ち、端末内で長辺 3840 ピクセルに拡大します。新しい細部の追加や AI クレジットの消費、元画像の上書きはありません。</string>
+    <string name="moon_ai_4k_saved">4K コピーを保存しました（%1$d × %2$d）</string>
+    <string name="moon_ai_4k_already">この写真の長辺はすでに 3840 ピクセル以上です。</string>
+    <string name="moon_ai_4k_failed">4K コピーを保存できませんでした。元画像は変更されていません。</string>
+    <string name="moon_ai_4k_running">4K コピーを保存中…</string>
+</resources>

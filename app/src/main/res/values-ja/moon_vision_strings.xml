@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_vision_invalid_key">画像解析キーが無効か、モデルへのアクセス権がありません。</string>
+    <string name="moon_vision_unsupported">この設定またはモデルはリクエストに対応していません。レシピを手動で選べます。</string>
+    <string name="moon_vision_too_large">写真のコピーが大きすぎて解析できませんでした。</string>
+    <string name="moon_vision_quota">画像解析サービスのレート制限、または利用枠の不足です。</string>
+    <string name="moon_vision_failed_status">画像解析サービスが処理を完了しませんでした（%1$d）。</string>
+    <string name="moon_vision_response_large">写真解析サービスの応答が大きすぎます。</string>
+    <string name="moon_vision_malformed">写真解析サービスから想定外の応答が返りました。</string>
+    <string name="moon_vision_incomplete">写真解析が途中で終了しました。</string>
+    <string name="moon_vision_refused">この写真を解析できませんでした。レシピを手動で選んでください。</string>
+    <string name="moon_vision_missing">利用できる写真解析結果がありません。</string>
+    <string name="moon_vision_bad_recipes">有効なおすすめがありません。レシピを手動で選んでください。</string>
+    <string name="moon_vision_select_openai">設定 → AI サービスで画像解析用の設定を選択してください（OpenAI または Alibaba Cloud Model Studio 北京）。</string>
+    <string name="moon_vision_empty_catalog">写真解析に使える内蔵レシピがありません。</string>
+    <string name="moon_vision_need_openai">画像認識に対応するOpenAI APIキーが必要です。画像生成サービスでは代用できません。</string>
+    <string name="moon_vision_copy_failed">写真のコピーを準備できませんでした。解析リクエストは送信していません。</string>
+    <string name="moon_vision_profile_changed">APIプロファイルが変わりました。もう一度確認してください。</string>
+    <string name="moon_vision_unfinished">写真解析が完了しませんでした。リクエスト送信済みの場合は料金が発生することがあります。</string>
+</resources>

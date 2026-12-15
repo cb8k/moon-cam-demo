@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_vision_profile_title">读图服务</string>
+    <string name="moon_vision_profile_off">关闭读图服务</string>
+    <string name="moon_vision_profile_option">%1$s · %2$s · %3$s</string>
+    <string name="moon_vision_profile_use">将「%1$s」用于看图推荐和图片反推（%2$s，%3$s）。不改变生图服务，不发送照片，也不代表读图权限已验证。</string>
+    <string name="moon_vision_profile_no_profiles">还没有合适的配置。请先保存 OpenAI 或阿里云百炼北京配置；其他生图服务照常使用。</string>
+    <string name="moon_vision_reverse_confirm">确认发送参考图？</string>
+    <string name="moon_vision_reverse_disclosure">参考图将发送至 %2$s（%3$s，配置「%1$s」）。只发送缩小且已去除 EXIF 的副本，可能产生分析费用，不生成图片。</string>
+    <string name="moon_vision_reverse_replace_draft">只有成功返回后才替换当前草稿；失败会保留草稿。</string>
+    <string name="moon_vision_reverse_send">发送并反推</string>
+    <string name="moon_vision_reverse_notice">只有确认后才会用「读图服务」发送去除 EXIF 的缩图。保存提示词只写入本机。</string>
+    <string name="moon_vision_analyze_disclosure">选片缩图（不含 EXIF）和内置配方名称将发送至 %2$s（%3$s，配置「%1$s」），可能扣分析额度。不上传原文件或自定义提示词，不自动生图。</string>
+    <string name="moon_vision_qwen_provider">阿里云百炼（北京）</string>
+</resources>

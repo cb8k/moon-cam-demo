@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_vision_invalid_key">读图服务密钥无效，或未获模型权限。</string>
+    <string name="moon_vision_unsupported">当前配置或模型不支持此请求。可手选配方。</string>
+    <string name="moon_vision_too_large">图片副本太大，未完成分析。</string>
+    <string name="moon_vision_quota">读图服务暂时限流或额度不足。</string>
+    <string name="moon_vision_failed_status">读图服务没有完成分析（%1$d）。</string>
+    <string name="moon_vision_response_large">视觉服务返回内容超限。</string>
+    <string name="moon_vision_malformed">视觉服务返回内容异常。</string>
+    <string name="moon_vision_incomplete">视觉分析未完整返回。</string>
+    <string name="moon_vision_refused">视觉服务无法分析这张照片。请手选配方。</string>
+    <string name="moon_vision_missing">没有收到可用的视觉结果。</string>
+    <string name="moon_vision_bad_recipes">视觉服务未返回有效配方。请手选配方。</string>
+    <string name="moon_vision_select_openai">请在设置 → AI 服务中选择「读图服务」（OpenAI 或阿里云百炼北京）。</string>
+    <string name="moon_vision_empty_catalog">本机没有可用于分析的内置配方。</string>
+    <string name="moon_vision_need_openai">需要单独配置支持视觉分析的 OpenAI API Key；其他生图服务不能代替。</string>
+    <string name="moon_vision_copy_failed">无法准备照片副本。没有发出分析请求。</string>
+    <string name="moon_vision_profile_changed">API 配置已变更，请重新确认。</string>
+    <string name="moon_vision_unfinished">视觉分析未完成。若请求已发出，服务商仍可能计费。</string>
+</resources>

@@ -1,0 +1,103 @@
+plugins {
+    id("com.android.application")
+}
+
+val isolatedPose = providers.gradleProperty("moonIsolatedPose").orNull == "true"
+val directorPoseEnabled = providers.gradleProperty("moonDirectorPose").orNull == "true" || isolatedPose
+
+android {
+    namespace = "io.github.mooncam.app"
+    compileSdk = 37
+    buildToolsVersion = "37.0.0"
+
+    defaultConfig {
+        applicationId = "io.github.kinggoer2088.mooncam"
+        minSdk = 29
+        targetSdk = 37
+        if (providers.gradleProperty("moonQaAbi").orNull == "arm64-v8a") {
+            ndk.abiFilters.add("arm64-v8a")
+        }
+        versionCode = 175
+        versionName = "1.1.1"
+    }
+
+    sourceSets.named("main") {
+        kotlin.directories.add(when {
+            isolatedPose -> "src/isolatedPoseRuntime/java"
+            directorPoseEnabled -> "src/directorPose/java"
+            else -> "src/noDirectorPose/java"
+        })
+        if (isolatedPose) assets.directories.add("src/isolatedPose/assets")
+        else if (directorPoseEnabled) assets.directories.add("src/directorPose/assets")
+        if (isolatedPose) kotlin.directories.add("src/isolatedPose/java")
+    }
+
+    if (isolatedPose) {
+        androidResources.noCompress.add("task")
+        // Only the isolated service may ship. The GUI keeps INTERNET for explicit AI calls;
+        // the pose service runs as an isolated UID with no permission inheritance.
+        for (buildType in listOf("debug", "release")) {
+            sourceSets.named(buildType) { manifest.srcFile("src/isolatedPose/AndroidManifest.xml") }
+        }
+    } else if (directorPoseEnabled) {
+        // The official AAR unconditionally includes stats transport. The test APK must
+        // be unable to make network calls until the production backend is isolated.
+        sourceSets.named("debug") { manifest.srcFile("src/directorPose/AndroidManifest.xml") }
+    }
+
+    // APK download-size experiment only; compare install/startup before keeping.
+    if (providers.gradleProperty("moonCompressedDex").orNull == "true") {
+        packaging.dex.useLegacyPackaging = true
+    }
+
+    buildFeatures {
+        viewBinding = true
+    }
+
+    buildTypes {
+        debug {
+            // Recovery builds must not silently replace the existing Android app signer.
+            if (providers.gradleProperty("moonUnsignedCandidate").orNull == "true") signingConfig = null
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+}
+
+androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
+    // QA runs must never emit a release artifact. In-process pose stays debug-only
+    // because the upstream MediaPipe AAR includes telemetry transports.
+    if (directorPoseEnabled && !isolatedPose) it.enable = false
+}
+
+dependencies {
+    implementation("androidx.activity:activity-ktx:1.13.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("androidx.constraintlayout:constraintlayout:2.2.2")
+    implementation("androidx.core:core-ktx:1.19.0")
+    implementation("androidx.exifinterface:exifinterface:1.4.2")
+    implementation("androidx.viewpager2:viewpager2:1.1.0")
+    implementation("androidx.work:work-runtime-ktx:2.12.0")
+
+    val cameraXVersion = "1.6.2"
+    implementation("androidx.camera:camera-camera2:$cameraXVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
+    implementation("androidx.camera:camera-view:$cameraXVersion")
+    implementation("androidx.camera:camera-video:$cameraXVersion")
+    implementation("androidx.camera:camera-extensions:$cameraXVersion")
+
+    implementation("com.squareup.okhttp3:okhttp:5.5.0")
+    if (directorPoseEnabled) implementation("com.google.mediapipe:tasks-vision:0.10.35")
+}

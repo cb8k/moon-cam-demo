@@ -1,0 +1,8 @@
+<resources>
+    <string name="moon_pack_install">安装构图模板</string>
+    <string name="moon_pack_installed">已安装。可在「自定义」选择，不会自动应用。</string>
+    <string name="moon_pack_exists">同名模板包已安装，未覆盖。</string>
+    <string name="moon_pack_full">本机模板包已达到上限。</string>
+    <string name="moon_pack_install_failed">安装失败，未替换现有模板。</string>
+    <string name="moon_pack_photo_failed">照片格式、大小、朝向或构图比例不符。未安装任何模板。</string>
+</resources>

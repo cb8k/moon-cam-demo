@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_ai_4k_action">Enregistrer une copie 4K</string>
+    <string name="moon_ai_4k_confirm">Agrandit sur cet appareil le côté long à 3 840 pixels en conservant les proportions. Aucun détail natif ajouté, aucun crédit IA utilisé et aucune modification de la photo.</string>
+    <string name="moon_ai_4k_saved">Copie 4K enregistrée (%1$d × %2$d)</string>
+    <string name="moon_ai_4k_already">Le côté long de cette photo atteint déjà 3 840 pixels.</string>
+    <string name="moon_ai_4k_failed">Impossible de sauvegarder la copie 4K. La photo reste intacte.</string>
+    <string name="moon_ai_4k_running">Enregistrement de la copie 4K…</string>
+</resources>

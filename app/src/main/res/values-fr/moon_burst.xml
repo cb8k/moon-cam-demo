@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_burst_title">Comparer une rafale</string>
+    <string name="moon_burst_pick">Trier</string>
+    <string name="moon_burst_cancel_short">Quitter le tri</string>
+    <string name="moon_burst_tip">Sélectionnez 2 à 8 originaux de la même rafale. Moon compare sur cet appareil la netteté des aperçus et les ombres ou hautes lumières écrêtées. Aucun envoi, effacement ni modification.</string>
+    <string name="moon_burst_start">Choisir les originaux</string>
+    <string name="moon_burst_count">Comparer %1$d originaux</string>
+    <string name="moon_burst_limit">Sélectionnez au plus 8 originaux.</string>
+    <string name="moon_burst_confirm">Ces originaux sont-ils de la même rafale ? Moon ne propose rien si les scènes, dimensions ou heures de prise de vue ne concordent pas.</string>
+    <string name="moon_burst_compare">Confirmer et comparer</string>
+    <string name="moon_burst_processing">Comparaison des aperçus sur cet appareil…</string>
+    <string name="moon_burst_result">Une photo est sensiblement plus nette ou moins écrêtée. Moon ne vérifie pas les yeux et ne change pas la couverture.</string>
+    <string name="moon_burst_unreadable">Un original est illisible ou son heure de prise de vue manque. Aucune suggestion.</string>
+    <string name="moon_burst_not_series">Les dimensions, horaires ou scènes diffèrent trop pour une seule rafale.</string>
+    <string name="moon_burst_no_clear">Pas de gagnante claire : les détails manquent, ou la netteté et la lumière donnent des résultats opposés. Choisissez manuellement.</string>
+    <string name="moon_burst_view">Voir l’original proposé</string>
+    <string name="moon_burst_selected">Original sélectionné</string>
+    <string name="moon_burst_unselected">Original non sélectionné</string>
+</resources>

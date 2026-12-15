@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_ai_4k_action">另存 4K 副本</string>
+    <string name="moon_ai_4k_confirm">在本机等比放大至长边 3840 像素。不增加原生细节，不扣 AI 额度，不覆盖当前照片。</string>
+    <string name="moon_ai_4k_saved">已另存 4K 副本（%1$d × %2$d）</string>
+    <string name="moon_ai_4k_already">这张照片的长边已达到 3840 像素。</string>
+    <string name="moon_ai_4k_failed">无法保存 4K 副本，当前照片未更改。</string>
+    <string name="moon_ai_4k_running">正在保存 4K 副本…</string>
+</resources>

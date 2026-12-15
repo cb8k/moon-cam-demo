@@ -1,0 +1,4 @@
+<resources>
+    <string name="moon_photo_develop_review_paused">Consulter la tâche suspendue</string>
+    <string name="moon_photo_develop_new_charge">Ce développement est distinct et peut être facturé séparément. La demande suspendue ne sera pas renvoyée.</string>
+</resources>

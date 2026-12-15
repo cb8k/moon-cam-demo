@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_vision_invalid_key">La clé d’analyse n’est pas valide ou n’a pas accès au modèle.</string>
+    <string name="moon_vision_unsupported">Ce profil ou modèle ne prend pas en charge la demande. Choisissez une recette manuellement.</string>
+    <string name="moon_vision_too_large">La copie de la photo est trop volumineuse.</string>
+    <string name="moon_vision_quota">Le service d’analyse est limité ou son quota est épuisé.</string>
+    <string name="moon_vision_failed_status">Le service d’analyse n’a pas terminé (%1$d).</string>
+    <string name="moon_vision_response_large">La réponse du service visuel est trop volumineuse.</string>
+    <string name="moon_vision_malformed">Réponse inattendue du service visuel.</string>
+    <string name="moon_vision_incomplete">L’analyse de la photo est incomplète.</string>
+    <string name="moon_vision_refused">Cette photo n’a pas pu être analysée. Choisissez une recette.</string>
+    <string name="moon_vision_missing">Aucune analyse exploitable n’a été reçue.</string>
+    <string name="moon_vision_bad_recipes">Aucune recommandation valable n’a été reçue. Choisissez une recette.</string>
+    <string name="moon_vision_select_openai">Dans Réglages → Service IA, choisissez un service d’analyse (OpenAI ou Alibaba Cloud Model Studio, Pékin).</string>
+    <string name="moon_vision_empty_catalog">Aucune recette intégrée n’est disponible pour l’analyse.</string>
+    <string name="moon_vision_need_openai">Une clé API OpenAI avec accès à l’analyse visuelle est nécessaire. Les services de génération d’images ne peuvent pas la remplacer.</string>
+    <string name="moon_vision_copy_failed">Impossible de préparer la copie de la photo. Aucune demande n’a été envoyée.</string>
+    <string name="moon_vision_profile_changed">Le profil API a changé. Veuillez confirmer à nouveau.</string>
+    <string name="moon_vision_unfinished">L’analyse n’a pas abouti. Le fournisseur peut facturer une demande déjà envoyée.</string>
+</resources>

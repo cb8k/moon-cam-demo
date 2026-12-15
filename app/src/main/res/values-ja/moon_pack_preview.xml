@@ -1,0 +1,5 @@
+<resources>
+    <string name="moon_pack_preview_title">構図パックをプレビュー</string>
+    <string name="moon_pack_preview_summary">%1$s · バージョン %2$d\nテンプレート %3$d 件、素材 %4$d 件\n閲覧のみです。インストールやフィルター適用は行っていません。</string>
+    <string name="moon_pack_preview_failed">プレビューできません。有効な Moon 構図 ZIP を選んでください。</string>
+</resources>

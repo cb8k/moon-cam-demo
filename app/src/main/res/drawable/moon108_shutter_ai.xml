@@ -1,0 +1,5 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/moon103_shutter" />
+    <item android:width="27dp" android:height="27dp" android:gravity="center"
+        android:drawable="@drawable/moon108_ai_deboss" />
+</layer-list>

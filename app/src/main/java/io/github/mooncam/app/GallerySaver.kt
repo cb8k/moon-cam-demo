@@ -1,0 +1,223 @@
+package io.github.mooncam.app
+
+import android.content.ContentValues
+import android.content.ContentUris
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.exifinterface.media.ExifInterface
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+object GallerySaver {
+    data class SavedPhoto(
+        val uri: Uri,
+        val displayName: String,
+        val dateAddedSeconds: Long
+    )
+
+    fun saveFile(context: Context, source: File, displayName: String): Uri {
+        check(source.isFile && source.length() > 0) { "No photo data was captured" }
+        return save(context, displayName) { output ->
+            check(source.inputStream().use { it.copyTo(output) } > 0) { "Photo data became unavailable" }
+        }
+    }
+
+    fun saveImportedOriginal(context: Context, source: File): Uri {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(source.absolutePath, bounds)
+        val mime = bounds.outMimeType ?: error("Unsupported photo")
+        val extension = when (mime) {
+            "image/jpeg" -> "jpg"; "image/png" -> "png"; "image/webp" -> "webp"
+            "image/heif", "image/heic" -> "heic"; "image/avif" -> "avif"
+            "image/gif" -> "gif"; "image/bmp" -> "bmp"
+            else -> error("Unsupported photo")
+        }
+        return save(context, "MOONCAM_ORIGINAL_${java.util.UUID.randomUUID()}.$extension", mime) {
+            out -> source.inputStream().use { input -> check(input.copyTo(out) > 0) }
+        }
+    }
+
+    fun saveBytes(context: Context, bytes: ByteArray, displayName: String): Uri =
+        save(context, displayName) { output -> output.write(bytes) }
+
+    fun saveEditedFile(
+        context: Context,
+        editedFile: File,
+        displayName: String,
+        source: File,
+        preserveSourceCaptureTime: Boolean = true,
+        verifyBeforePublish: ((Uri) -> Unit)? = null
+    ): Uri {
+        return GalleryExportStaging.withCopy(context.cacheDir, editedFile) { temp ->
+            copyUsefulExif(source, temp, preserveSourceCaptureTime)
+            save(context, displayName, verifyBeforePublish = verifyBeforePublish) { out ->
+                check(temp.inputStream().use { it.copyTo(out) } > 0) { "Photo data became unavailable" }
+            }.also { uri ->
+                if (!preserveSourceCaptureTime) {
+                    markImportedResultAsNew(context, uri, System.currentTimeMillis())
+                }
+            }
+        }
+    }
+
+    fun findCompleted(context: Context, displayName: String): Uri? {
+        val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val known = (listOf(GalleryPaths.relative(GalleryPaths.classify(displayName))) +
+            MoonPhotoDestination.knownExportPaths(context)).distinct()
+        val pathColumn = MediaStore.Images.Media.RELATIVE_PATH
+        return known.chunked(100).firstNotNullOfOrNull { paths ->
+            val slots = paths.joinToString(",") { "?" }
+            context.contentResolver.query(
+                images, arrayOf(MediaStore.Images.Media._ID),
+                "${MediaStore.Images.Media.DISPLAY_NAME} = ? AND $pathColumn IN ($slots) AND ${MediaStore.Images.Media.IS_PENDING} = 0",
+                (listOf(displayName) + paths.map { it + "/" }).toTypedArray(),
+                "${MediaStore.Images.Media._ID} DESC"
+            )?.use { if (it.moveToFirst()) ContentUris.withAppendedId(images, it.getLong(0)) else null }
+        }
+    }
+
+    fun listEditedPhotos(context: Context): List<SavedPhoto> {
+        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val projection = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.DATE_ADDED
+        )
+        fun prefix(value: String) = value.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+        val moon = prefix("MOONCAM_")
+        val locations = GalleryPaths.Kind.entries.map { GalleryPaths.relative(it) + "/" to moon } +
+            MoonPhotoDestination.knownExportPaths(context).map { "$it/" to moon } +
+            listOf(
+                GalleryPaths.ROOT + "/" to moon,
+                Environment.DIRECTORY_PICTURES + "/${MoonUpgradeCompat.PREVIOUS_ALBUM}/" to prefix("${MoonUpgradeCompat.PREVIOUS_PREFIX}_")
+            )
+        val photos = mutableListOf<SavedPhoto>()
+        locations.distinct().chunked(100).forEach { batch ->
+            val selection = batch.joinToString(" OR ", prefix = "(", postfix = ") AND ${MediaStore.Images.Media.IS_PENDING} = 0") {
+                "(${MediaStore.Images.Media.RELATIVE_PATH} = ? AND ${MediaStore.Images.Media.DISPLAY_NAME} LIKE ? ESCAPE '!')"
+            }
+            val selectionArgs = batch.flatMap { (path, pattern) -> listOf(path, pattern) }.toTypedArray()
+            context.contentResolver.query(
+                collection, projection, selection, selectionArgs,
+                "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC"
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
+                val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
+                while (cursor.moveToNext()) {
+                    photos += SavedPhoto(
+                        uri = ContentUris.withAppendedId(collection, cursor.getLong(idColumn)),
+                        displayName = cursor.getString(nameColumn),
+                        dateAddedSeconds = cursor.getLong(dateColumn)
+                    )
+                }
+            }
+        }
+        return photos.sortedWith(compareByDescending<SavedPhoto> { it.dateAddedSeconds }
+            .thenByDescending { ContentUris.parseId(it.uri) })
+    }
+
+    fun delete(context: Context, uri: Uri): Boolean =
+        context.contentResolver.delete(uri, null, null) > 0
+
+    fun markImportedResultAsNew(context: Context, uri: Uri, createdAtMillis: Long) {
+        val resolver = context.contentResolver
+        runCatching {
+            resolver.openFileDescriptor(uri, "rw")?.use { descriptor ->
+                val exif = ExifInterface(descriptor.fileDescriptor)
+                val date = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US)
+                    .format(Date(createdAtMillis))
+                exif.setAttribute(ExifInterface.TAG_DATETIME, date)
+                exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, date)
+                exif.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, date)
+                exif.saveAttributes()
+            }
+        }
+        runCatching {
+            resolver.update(
+                uri,
+                ContentValues().apply {
+                    put(MediaStore.Images.Media.DATE_TAKEN, createdAtMillis)
+                    put(MediaStore.Images.Media.DATE_MODIFIED, createdAtMillis / 1_000L)
+                },
+                null,
+                null
+            )
+        }
+    }
+
+    private fun copyUsefulExif(
+        source: File,
+        destination: File,
+        preserveSourceCaptureTime: Boolean
+    ) {
+        runCatching {
+            val from = ExifInterface(source.absolutePath)
+            val to = ExifInterface(destination.absolutePath)
+            val tags = buildList {
+                if (preserveSourceCaptureTime) {
+                    add(ExifInterface.TAG_DATETIME)
+                    add(ExifInterface.TAG_DATETIME_ORIGINAL)
+                    add(ExifInterface.TAG_DATETIME_DIGITIZED)
+                    add(ExifInterface.TAG_OFFSET_TIME)
+                    add(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
+                    add(ExifInterface.TAG_OFFSET_TIME_DIGITIZED)
+                }
+                addAll(listOf(
+                ExifInterface.TAG_MAKE,
+                ExifInterface.TAG_MODEL,
+                ExifInterface.TAG_LENS_MAKE,
+                ExifInterface.TAG_LENS_MODEL,
+                ExifInterface.TAG_F_NUMBER,
+                ExifInterface.TAG_EXPOSURE_TIME,
+                ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+                ExifInterface.TAG_FOCAL_LENGTH,
+                ExifInterface.TAG_FLASH
+                ))
+            }
+            tags.forEach { tag -> from.getAttribute(tag)?.let { to.setAttribute(tag, it) } }
+            // Keep the provider result's orientation. Never copy the source orientation onto an edited JPEG.
+            to.setAttribute(ExifInterface.TAG_SOFTWARE, "Moon-Cam")
+            to.setAttribute(ExifInterface.TAG_USER_COMMENT, "Moon-Cam photographic development")
+            to.saveAttributes()
+        }
+    }
+
+    private fun save(
+        context: Context,
+        displayName: String,
+        mimeType: String? = null,
+        verifyBeforePublish: ((Uri) -> Unit)? = null,
+        writer: (java.io.OutputStream) -> Unit
+    ): Uri {
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Images.Media.MIME_TYPE, mimeType ?: if (displayName.endsWith(".png", true)) "image/png" else "image/jpeg")
+            put(
+                MediaStore.Images.Media.RELATIVE_PATH,
+                MoonPhotoDestination.writePath(context, GalleryPaths.classify(displayName))
+            )
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            ?: error("Unable to create the gallery file")
+
+        try {
+            resolver.openOutputStream(uri)?.use(writer)
+                ?: error("Unable to open the gallery file")
+            verifyBeforePublish?.invoke(uri)
+            values.clear()
+            values.put(MediaStore.Images.Media.IS_PENDING, 0)
+            check(resolver.update(uri, values, null, null) == 1) { "Unable to publish the gallery file" }
+            return uri
+        } catch (error: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw error
+        }
+    }
+}

@@ -1,0 +1,4 @@
+<resources>
+    <string name="moon_photo_develop_review_paused">中断した処理を確認</string>
+    <string name="moon_photo_develop_new_charge">別の現像として処理され、別料金がかかる場合があります。中断したリクエストは再送しません。</string>
+</resources>

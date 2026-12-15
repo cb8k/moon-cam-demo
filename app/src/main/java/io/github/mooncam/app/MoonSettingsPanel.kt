@@ -1,0 +1,890 @@
+package io.github.mooncam.app
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.text.InputType
+import android.text.method.PasswordTransformationMethod
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import kotlin.math.roundToInt
+
+/** A single settings overlay with real subpages; the camera stays suspended between them. */
+internal class MoonSettingsPanel(private val c: Context, private val host: FrameLayout) {
+    enum class Page(val title: Int, val parentPage: String? = null) {
+        HOME(R.string.moon_nav_settings), SHOOT(R.string.moon_nav_shoot), DEVELOP(R.string.moon_nav_develop), APPEARANCE(R.string.moon_nav_appearance), USAGE(R.string.moon_nav_usage),
+        SERVICE(R.string.moon_nav_connection, "DEVELOP"), STORAGE(R.string.moon_nav_storage, "HOME"),
+        PHOTO_DESTINATION(R.string.moon_nav_destination, "STORAGE"),
+        HELP(R.string.moon_nav_help), API_INTRO(R.string.moon_nav_ai_intro, "HELP"), HELP_ANSWER(R.string.moon_nav_help_topic, "HELP"), VIDEO(R.string.moon_nav_video), RETRO_BODY(R.string.moon_nav_retro),
+        AGREEMENT(R.string.moon_nav_terms, "HOME");
+    }
+
+    private val optical = MoonOpticalChrome(c)
+    private val fg = optical.ink
+    private val muted = optical.quiet
+    private val edge = optical.edge
+    private fun n(v: Int) = (v * c.resources.displayMetrics.density).roundToInt()
+    private fun line(icon: String, ink: Int = fg) = MoonLineIcon(icon, ink)
+    private fun column() = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+    private fun text(value: String, size: Float = 15f, secondary: Boolean = false) = TextView(c).apply {
+        text = value; textSize = size; typeface = optical.type; setTextColor(if (secondary) muted else fg)
+    }
+    private fun panel() = optical.surface()
+    
+    private inner class Segments(labels: List<String>, private val onSelect: (Int) -> Unit) : FrameLayout(c) {
+        private val thumb = View(c).apply {
+            background = optical.surface(optical.selection, 28, optical.edge)
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        private var index = 0
+        private val row = LinearLayout(c)
+        private val buttons = labels.mapIndexed { i, label ->
+            text(label, 15f).apply {
+                gravity = Gravity.CENTER
+                minHeight = n(48)
+                setPadding(n(4), n(7), n(4), n(7))
+                isFocusable = true
+                setOnClickListener { onSelect(i) }
+            }
+        }
+        init {
+            background = optical.surface(optical.track, 28, optical.edge)
+            addView(thumb, LayoutParams(0, n(48), Gravity.TOP or Gravity.START))
+            addView(row, LayoutParams(-1, -2))
+            buttons.forEach { row.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
+            row.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+                if (r-l != or-ol || b-t != ob-ot) render(false)
+            }
+            select(0, false)
+        }
+        fun select(value: Int, animated: Boolean) {
+            val next = value.coerceIn(buttons.indices)
+            val changed = next != index
+            index = next
+            buttons.forEachIndexed { i, option ->
+                option.isSelected = i == index
+                option.setTextColor(if (i == index) optical.selectedInk else fg)
+                androidx.core.view.ViewCompat.setStateDescription(option, if (i == index) "已选" else "未选")
+            }
+            render(changed && animated)
+        }
+        private fun render(animated: Boolean) {
+            val option = buttons[index]
+            if (option.width <= 0 || row.height <= 0) return
+            val params = thumb.layoutParams
+            if (params.width != option.width || params.height != row.height) {
+                params.width = option.width
+                params.height = row.height
+                thumb.layoutParams = params
+            }
+            thumb.animate().cancel()
+            if (animated && isShown && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                thumb.animate().translationX(option.left.toFloat()).setDuration(170L).start()
+            } else thumb.translationX = option.left.toFloat()
+        }
+    }
+
+    inner class Row(name: String, private val icon: String, trailing: String? = "next", secondary: String? = null) : LinearLayout(c) {
+        private val value = text("", 13f, true)
+        private val note = text(secondary.orEmpty(), 13f, true)
+        private val endIcon = ImageView(c)
+        private val nameLabel = text(name)
+        private val leading = ImageView(c).apply { setImageDrawable(line(icon)); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+        init {
+            orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = n(52)
+            setPadding(n(13), n(9), n(11), n(9))
+            addView(leading, LayoutParams(n(22), n(22)).also { it.marginEnd = n(12) })
+            val words = column()
+            words.addView(nameLabel)
+            words.addView(note)
+            note.visibility = if (secondary.isNullOrBlank()) GONE else VISIBLE
+            addView(words, LayoutParams(0, -2, 1f))
+            value.gravity = Gravity.END
+            value.maxWidth = n(120)
+            addView(value, LayoutParams(-2, -2).also { it.marginStart = n(6) })
+            value.visibility = GONE
+            addView(endIcon, LayoutParams(n(18), n(18)).also { it.marginStart = n(7) })
+            endIcon.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            mark(trailing)
+            if (trailing != null) {
+                background = RippleDrawable(ColorStateList.valueOf(edge), null, GradientDrawable().apply { setColor(Color.WHITE) })
+                isFocusable = true
+                ViewCompatRowGroup(this)
+            }
+        }
+        fun label(s: String) { nameLabel.text = s }
+        fun value(s: String) { value.text = s; value.visibility = if (s.isBlank()) GONE else VISIBLE }
+        fun note(s: String) { note.text = s; note.visibility = if (s.isBlank()) GONE else VISIBLE }
+        fun mark(s: String?) {
+            endIcon.visibility = if (s == null) GONE else VISIBLE
+            endIcon.setImageDrawable(s?.let { line(it) })
+        }
+        fun selectionState(active: Boolean, missing: Boolean = false) {
+            isSelected = active
+            androidx.core.view.ViewCompat.setStateDescription(
+                this, when {
+                    missing -> "需要重新授权"
+                    active -> "已选"
+                    else -> "未选"
+                }
+            )
+        }
+        fun attachBodyBadge(body: RetroCameraBody) {
+            leading.visibility = GONE
+            nameLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(MoonRetroBadge(body, n(15), muted), null, null, null)
+            nameLabel.compoundDrawablePadding = n(7)
+        }
+
+    }
+
+    private fun ViewCompatRowGroup(v: View) = androidx.core.view.ViewCompat.setScreenReaderFocusable(v, true)
+    private val root = column().apply { isFocusableInTouchMode = true }
+    val back = ImageView(c).apply {
+        setImageDrawable(line("back")); setPadding(n(13), n(13), n(13), n(13))
+        contentDescription = "返回"; isFocusable = true
+    }
+    private val title = text("设置", 25f).apply { typeface = optical.heading }
+    private val header = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val scroll = ScrollView(c).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER }
+    private val body = column().apply { setPadding(n(21), n(5), n(21), n(24)) }
+
+    val recoverOriginals = Row("重试保存原片", "camera", secondary = "只保存到本机，不会上传")
+    val state = Row("当前拍摄", "moon", null)
+    val director = Row("摄影智能", "camera", secondary = "构图模板与站姿辅助")
+    val shoot = Row(c.getString(R.string.moon_shoot_settings), "camera", secondary = c.getString(R.string.moon_camera_defaults))
+    val launchMode = Row(c.getString(R.string.moon_launch_mode), "camera")
+    val videoPage = Row(c.getString(R.string.moon_video_audio), "camera")
+    val retroBodyPage = Row(c.getString(R.string.moon_nav_retro), "film", secondary = c.getString(R.string.moon_retro_summary))
+    val privacyShortcut = Row(c.getString(R.string.moon_nav_storage), "lock")
+    val retroSound = Row("复古快门音", "camera", secondary = "系统强制快门音不受此开关影响")
+    val videoQuality = Row(c.getString(R.string.moon_video_configuration), "video")
+    val videoMic = Row("麦克风权限", "lock", secondary = "录制默认有声")
+    val retroBodyRows = RetroCameraBody.releaseBodies
+        .associateWith { body ->
+            Row("${body.nameZh}  ·  ${body.plate}", "film", "radio", body.stillRecipe.label)
+                .apply { attachBodyBadge(body) }
+        }
+    var onCameraStyleSelected: ((Boolean) -> Unit)? = null
+    var onReplayIntro: (() -> Unit)? = null
+    val develop = Row(c.getString(R.string.moon_settings_ai), "drop", secondary = "配方与生成方式")
+    private val language = Row(c.getString(R.string.moon_language), "help")
+        .apply { setOnClickListener { MoonLanguage.choose(c) } }
+    val appearance = Row(c.getString(R.string.moon_nav_appearance), "sun")
+    val usage = Row(c.getString(R.string.moon_nav_usage), "chart")
+    val help = Row(c.getString(R.string.moon_nav_help), "help")
+    private val agreement = Row(c.getString(R.string.moon_nav_terms), "lock", secondary = c.getString(R.string.moon_terms_summary))
+        .apply { setOnClickListener { show(Page.AGREEMENT) } }
+    val github = Row(c.getString(R.string.moon_github), "branch", "external", "@kinggoer2088")
+
+    val look = Row("默认影调", "tones")
+    val quality = Row("原片画质", "lens")
+    val grid = Row(c.getString(R.string.moon_composition_grid), "grid")
+    val film = Row("本地滤镜", "film")
+    val device = Row("机型适配", "device")
+    val ultra = Row("2 亿像素", "detail").apply { visibility = View.GONE }
+
+    val mode = Row("冲洗时机", "clock")
+    val aiDirectResolution = Row(c.getString(R.string.moon_ai_direct_resolution_title), "image", "down",
+        secondary = c.getString(R.string.moon_ai_direct_resolution_note))
+    val presets = Row(c.getString(R.string.moon_settings_ai_recipes), "layers")
+    val service = Row(c.getString(R.string.moon_settings_ai_service), "spark")
+    val provider = Row(c.getString(R.string.moon_profile_saved), "layers")
+    val visionProfile = Row(c.getString(R.string.moon_vision_profile_title), "image", "next")
+    val newProfile = Row(c.getString(R.string.moon_profile_add), "plus")
+    val verifyProfile = Row(c.getString(R.string.moon_profile_verify), "check")
+    val activateProfile = Row(c.getString(R.string.moon_profile_use), "check")
+    val useLocal = Row(c.getString(R.string.moon_profile_local), "camera")
+    val model = Row(c.getString(R.string.moon_profile_model), "layers")
+    val profileAlias = EditText(c).apply {
+        setSingleLine(true)
+        setHint(R.string.moon_profile_alias)
+        contentDescription = c.getString(R.string.moon_profile_alias)
+        setTextColor(fg); setHintTextColor(muted)
+        isSaveEnabled = false
+        setPadding(n(12), n(3), n(12), n(3))
+    }
+    private val providerConnection = Row(c.getString(R.string.moon_service_connection_status), "lens", null)
+    private val providerVision = Row(c.getString(R.string.moon_service_vision_status), "image", null)
+    private val providerImageEdit = Row(c.getString(R.string.moon_service_image_edit_status), "spark", null)
+
+    fun showServiceCapabilityStatus(status: MoonServiceCapabilityStatus,
+                                    signal: MoonApiSignal? = null, verifying: Boolean = false) {
+        fun label(value: MoonServiceCapabilityStatus.Status) = c.getString(when (value) {
+            MoonServiceCapabilityStatus.Status.NOT_APPLICABLE -> R.string.moon_service_status_not_applicable
+            MoonServiceCapabilityStatus.Status.NOT_INTEGRATED -> R.string.moon_service_status_not_integrated
+            MoonServiceCapabilityStatus.Status.NOT_CONFIGURED -> R.string.moon_service_status_not_configured
+            MoonServiceCapabilityStatus.Status.MISSING_WORKSPACE -> R.string.moon_service_status_missing_workspace
+            MoonServiceCapabilityStatus.Status.CONNECTION_UNTESTED -> R.string.moon_service_status_connection_untested
+            MoonServiceCapabilityStatus.Status.OUTPUT_UNVERIFIED -> R.string.moon_service_status_output_unverified
+            MoonServiceCapabilityStatus.Status.CURRENT_CONFIG_SUCCEEDED -> R.string.moon_service_status_current_succeeded
+            MoonServiceCapabilityStatus.Status.PAST_CONFIG_SUCCEEDED -> R.string.moon_service_status_past_succeeded
+        })
+        fun connectionLabel() = when (signal) {
+            null, MoonApiSignal.SAVED_ONLY, MoonApiSignal.NOT_TESTED -> label(status.connection)
+            MoonApiSignal.NO_FREE_PROBE -> c.getString(R.string.moon_profile_no_probe)
+            MoonApiSignal.NETWORK_UNAVAILABLE, MoonApiSignal.TIMEOUT -> c.getString(R.string.moon_profile_network)
+            MoonApiSignal.CREDENTIAL_REJECTED -> c.getString(R.string.moon_profile_auth)
+            MoonApiSignal.ACCESS_DENIED -> c.getString(R.string.moon_profile_denied)
+            MoonApiSignal.MODEL_UNAVAILABLE -> c.getString(R.string.moon_profile_model_unlisted)
+            MoonApiSignal.QUOTA_OR_RATE_LIMIT -> c.getString(R.string.moon_profile_quota)
+            MoonApiSignal.AUTHENTICATED -> c.getString(R.string.moon_profile_connected)
+            MoonApiSignal.REQUESTED_MODEL_LISTED -> c.getString(R.string.moon_profile_model_listed)
+            else -> c.getString(R.string.moon_profile_probe_error)
+        }
+        providerConnection.value(if (verifying) c.getString(R.string.moon_profile_verifying) else connectionLabel())
+        verifyProfile.isEnabled = !verifying
+        verifyProfile.alpha = if (verifying) .62f else 1f
+        providerVision.value(label(status.vision))
+        providerImageEdit.value(label(status.imageEdit))
+        providerImageEdit.note(if (status.imageEdit == MoonServiceCapabilityStatus.Status.PAST_CONFIG_SUCCEEDED)
+            c.getString(R.string.moon_service_status_current_not_verified) else "")
+    }
+    val modern = Row(c.getString(R.string.moon_style_modern), "camera", "radio")
+    val retro = Row(c.getString(R.string.moon_style_retro), "film", "radio")
+    val day = Row(c.getString(R.string.moon_settings_theme_light), "sun", "radio")
+    val night = Row(c.getString(R.string.moon_settings_theme_dark), "moon", "radio")
+    val system = Row(c.getString(R.string.moon_settings_theme_system), "tones", "radio")
+    val count = Row("生成张数", "image", null)
+    val cost = Row("预估费用", "receipt", null)
+    val photoDestination = Row(c.getString(R.string.moon_nav_destination), "folder")
+    private val originalFolder = Row("原片", "folder", trailing = null)
+    private val localFolder = Row("本地滤镜成片", "film", trailing = null)
+    private val aiFolder = Row("AI 成片", "spark", trailing = null)
+    private val moonPhotoFolder = Row("Moon 独立相册", "moon", "radio", "原片、本地滤镜和 AI 成片分开保存")
+    private val systemPhotoFolder = Row("系统相机相册", "camera", "radio", MoonPhotoDestination.SYSTEM_PATH)
+    private val customPhotoFolder = Row("自定义文件夹", "folder", "next")
+    private var requestCustomPhotoFolder: (() -> Unit)? = null
+
+    fun showPhotoDestinationOptions(onChooseCustom: () -> Unit) {
+        requestCustomPhotoFolder = onChooseCustom
+        show(Page.PHOTO_DESTINATION)
+    }
+
+    fun refreshPhotoDestination() {
+        val active = MoonPhotoDestination.choice(c)
+        val missingGrant = MoonPhotoDestination.activeGrantMissing(c)
+        photoDestination.note(if (missingGrant) "自定义文件夹需要重新授权" else active.label)
+        listOf(
+            originalFolder to GalleryPaths.Kind.ORIGINAL,
+            localFolder to GalleryPaths.Kind.LOCAL,
+            aiFolder to GalleryPaths.Kind.AI
+        ).forEach { (row, kind) -> row.note(MoonPhotoDestination.shownPath(c, kind)) }
+        moonPhotoFolder.mark(if (active == MoonPhotoDestination.Choice.MOON) "radio_on" else "radio")
+        systemPhotoFolder.mark(if (active == MoonPhotoDestination.Choice.SYSTEM) "radio_on" else "radio")
+        moonPhotoFolder.selectionState(active == MoonPhotoDestination.Choice.MOON)
+        systemPhotoFolder.selectionState(active == MoonPhotoDestination.Choice.SYSTEM)
+        customPhotoFolder.selectionState(active == MoonPhotoDestination.Choice.CUSTOM, missingGrant)
+        customPhotoFolder.mark(if (active == MoonPhotoDestination.Choice.CUSTOM && !missingGrant) "radio_on" else "next")
+        customPhotoFolder.note(
+            when {
+                missingGrant -> "授权失效，点此重新选择"
+                active == MoonPhotoDestination.Choice.CUSTOM -> MoonPhotoDestination.shownPath(c, GalleryPaths.Kind.ORIGINAL)
+                else -> "打开文件夹选择器，可选 DCIM 或 Pictures 下的子文件夹"
+            }
+        )
+    }
+    val album = Row("在相册查看", "image")
+    val apiKey = EditText(c).apply {
+        setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        isSaveEnabled = false
+        setTextColor(fg); setHintTextColor(muted); textSize = 14f
+        background = null
+        contentDescription = "API 密钥"
+        setPadding(n(12), n(3), n(3), n(3))
+    }
+    private val eye = ImageView(c).apply {
+        contentDescription = "显示密钥"; setImageDrawable(line("eye")); setPadding(n(13), n(13), n(13), n(13))
+        isFocusable = true
+        setOnClickListener {
+            val wasHidden = apiKey.transformationMethod is PasswordTransformationMethod
+            apiKey.transformationMethod = if (wasHidden) null else PasswordTransformationMethod.getInstance()
+            apiKey.setSelection(apiKey.length())
+            contentDescription = if (wasHidden) "隐藏密钥" else "显示密钥"
+        }
+    }
+    val workspaceId = EditText(c).apply {
+        setSingleLine(true)
+        hint = "百炼业务空间 ID（北京）"
+        contentDescription = "阿里云北京业务空间 ID"
+        setTextColor(fg)
+        setHintTextColor(muted)
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        isSaveEnabled = false
+        visibility = View.GONE
+    }
+    private val credentialsTitle = text("凭据", 13f, true)
+    private val credentialsLabel = Row("API 密钥", "lock", null)
+    private val officialProviderLink = Row("", "link")
+    private val officialBillingLink = Row("开通或管理 API 额度", "link", secondary = "在服务商官网操作")
+    private val credentialCard = column().apply {
+        background = panel()
+        addView(profileAlias, LinearLayout.LayoutParams(-1, n(54)))
+        addView(model)
+        addView(credentialsLabel)
+        addView(LinearLayout(c).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(apiKey, LinearLayout.LayoutParams(0, n(48), 1f))
+            addView(eye, LinearLayout.LayoutParams(n(48), n(48)))
+        })
+        addView(workspaceId, LinearLayout.LayoutParams(-1, n(52)))
+        addView(officialProviderLink)
+        addView(officialBillingLink)
+    }
+    val credentialBlock = column().apply {
+        addView(credentialsTitle, LinearLayout.LayoutParams(-1, -2).also { it.bottomMargin = n(8) })
+        addView(credentialCard)
+    }
+    fun showOfficialProviderHelp(help: MoonProviderHelp?, onOpen: (String) -> Unit) {
+        officialProviderLink.visibility = if (help != null) View.VISIBLE else View.GONE
+        officialProviderLink.label(help?.label.orEmpty())
+        officialProviderLink.note(help?.note.orEmpty())
+        officialProviderLink.setOnClickListener(if (help == null) null else View.OnClickListener { onOpen(help.url) })
+        val billing = help?.billing
+        officialBillingLink.visibility = if (billing != null) View.VISIBLE else View.GONE
+        officialBillingLink.setOnClickListener(if (billing == null) null else View.OnClickListener { onOpen(billing) })
+    }
+    val save = Row(c.getString(R.string.moon_profile_save), "check", "next")
+    val clear = Row(c.getString(R.string.moon_profile_remove), "close", "next")
+
+    var page = Page.HOME
+        private set
+
+    // The initial HOME render runs inside the constructor.
+    private val offsets = mutableMapOf<Page, Int>()
+    private val opticalArt = optical.art()
+    private val styleSwitch = Segments(listOf(c.getString(R.string.moon_style_modern), c.getString(R.string.moon_style_retro))) { if (it == 0) modern.performClick() else retro.performClick() }
+    private val themeSwitch = Segments(listOf(c.getString(R.string.moon_settings_theme_system), c.getString(R.string.moon_settings_theme_light), c.getString(R.string.moon_settings_theme_dark))) {
+        listOf(system, day, night)[it].performClick()
+    }
+    private fun settingSection(label: String, control: View, narrow: Boolean) {
+        // The cached control stays inside its old wrapper after the page is cleared.
+        (control.parent as? ViewGroup)?.removeView(control)
+        add(text(label, 18f).apply {
+            typeface = optical.heading
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+        }, 23)
+        add(LinearLayout(c).apply {
+            addView(control, LinearLayout.LayoutParams(0, -2, if (narrow) 2f else 3f))
+            if (narrow) addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
+        }, 10)
+    }
+    private fun opticalRows(vararg rows: Row, gap: Int = 10) {
+        val frame = column()
+        rows.forEachIndexed { index, row ->
+            (row.parent as? ViewGroup)?.removeView(row)
+            if (index > 0) frame.addView(View(c).apply { setBackgroundColor(edge) }, LinearLayout.LayoutParams(-1, 1))
+            frame.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+        add(frame, gap)
+    }
+    var serviceBackPage: Page = Page.HOME
+        private set
+
+    init {
+        header.apply {
+            setPadding(n(10), 0, n(18), 0)
+            addView(back, LinearLayout.LayoutParams(n(48), n(48)))
+            addView(title, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = n(8) })
+        }
+        androidx.core.view.ViewCompat.setAccessibilityHeading(title, true)
+        root.addView(header, LinearLayout.LayoutParams(-1, n(62)))
+        scroll.addView(body)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        host.setBackgroundColor(optical.base)
+        host.addView(opticalArt, FrameLayout.LayoutParams(-1, -1))
+        host.addView(root, FrameLayout.LayoutParams(-1, -1))
+        show(Page.HOME)
+    }
+
+    private fun add(v: View, gap: Int = 0) {
+        (v.parent as? LinearLayout)?.removeView(v)
+        body.addView(v, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(gap) })
+    }
+
+    private fun heading(s: String) {
+        val label = text(s, 13f, true)
+        androidx.core.view.ViewCompat.setAccessibilityHeading(label, true)
+        add(label, 16)
+    }
+
+    private fun group(caption: String?, vararg rows: Row, gap: Int = 8) {
+        if (caption != null) heading(caption)
+        val frame = column().apply {
+            background = panel(); clipToOutline = true
+        }
+        rows.forEachIndexed { index, row ->
+            (row.parent as? LinearLayout)?.removeView(row)
+            if (index > 0 && row !== ultra) frame.addView(View(c).apply { setBackgroundColor(edge) },
+                LinearLayout.LayoutParams(-1, 1).also { it.marginStart = n(47); it.marginEnd = n(12) })
+            frame.addView(row, LinearLayout.LayoutParams(-1, -2))
+        }
+        add(frame, gap)
+    }
+
+    fun captureState(title: String, detail: String) {
+        state.value("")
+        // The dynamic status stays readable even on narrow screens.
+        state.note(detail)
+        state.getChildAt(1).let { ((it as LinearLayout).getChildAt(0) as TextView).text = title }
+    }
+
+    fun theme(choice: MoonAppearance.Choice) {
+        appearance.value(choice.label)
+        themeSwitch.select(listOf(MoonAppearance.Choice.SYSTEM, MoonAppearance.Choice.DAY, MoonAppearance.Choice.NIGHT).indexOf(choice), true)
+        listOf(day, night, system).zip(MoonAppearance.Choice.entries).forEach { (row, option) ->
+            row.mark(if (choice == option) "radio_on" else "radio")
+            row.isSelected = choice == option
+        }
+    }
+
+    fun scrollPosition() = scroll.scrollY
+    fun restoreScroll(y: Int) { scroll.post { scroll.scrollTo(0, y) } }
+    fun cameraStyle(isRetro: Boolean) {
+        styleSwitch.select(if (isRetro) 1 else 0, true)
+        modern.mark(if (isRetro) "radio" else "radio_on")
+        retro.mark(if (isRetro) "radio_on" else "radio")
+        modern.isSelected = !isRetro
+        retro.isSelected = isRetro
+    }
+
+    fun settingsInk(secondary: Boolean = false) = if (secondary) muted else fg
+
+    fun selectedRetroBody(body: RetroCameraBody) {
+        retroBodyPage.value(body.plate)
+        retroBodyRows.forEach { (model, row) ->
+            row.mark(if (model == body) "radio_on" else "radio")
+            row.isSelected = model == body
+        }
+    }
+
+    private data class Topic(val id: String, val section: Int, val title: Int, val answer: Int, val words: String, val guide: String? = null)
+    private val topics = listOf(
+        Topic("api", R.string.moon_help_section_0, R.string.moon_help_api_question, R.string.moon_help_api_answer, "服务目录 API 密钥 阿里云 工作空间 配置 图生图", guide = "configuration"),
+        Topic("gesture", R.string.moon_help_section_1, R.string.moon_help_gesture_question, R.string.moon_help_gesture_answer, "箭头 手势 滤镜 冲洗 上滑 下滑 复古 现代", guide = "gestures"),
+        Topic("results", R.string.moon_help_section_0, R.string.moon_help_results_question, R.string.moon_help_results_answer, "成片 结果 找不到 排队 暂停"),
+        Topic("shutter", R.string.moon_help_section_1, R.string.moon_help_shutter_question, R.string.moon_help_shutter_answer, "黑屏 镜头 权限 存储"),
+        Topic("lens", R.string.moon_help_section_1, R.string.moon_help_lens_question, R.string.moon_help_lens_answer, "变焦 分辨率 像素"),
+        Topic("sound", R.string.moon_help_section_1, R.string.moon_help_sound_question, R.string.moon_help_sound_answer, "视频 麦克风 麦克 無聲"),
+        Topic("filters", R.string.moon_help_section_2, R.string.moon_help_filters_question, R.string.moon_help_filters_answer, "离线 收藏 上滑"),
+        Topic("versions", R.string.moon_help_section_0, R.string.moon_help_versions_question, R.string.moon_help_versions_answer, "二次生成 原片 提示词 双缩略图 对比"),
+        Topic("personal", R.string.moon_help_section_0, R.string.moon_help_personal_question, R.string.moon_help_personal_answer, "原图 方案 自定义 我的提示词 看图推荐 手选 发送"),
+        Topic("capture", R.string.moon_help_section_1, R.string.moon_help_capture_question, R.string.moon_help_capture_answer, "横屏 旋转 抓拍 快门 振动 涂抹 花屏"),
+        Topic("handoff", R.string.moon_help_section_0, R.string.moon_help_handoff_question, R.string.moon_help_handoff_answer, "Agent 回传 归档"),
+        Topic("privacy", R.string.moon_help_section_3, R.string.moon_help_privacy_question, R.string.moon_help_privacy_answer, "隐私 上传 定位"),
+        Topic("local_photo", R.string.moon_help_section_3, R.string.moon_help_local_photo_question, R.string.moon_help_local_photo_answer, "导入 系统照片"),
+        Topic("import_prompt", R.string.moon_help_section_0, R.string.moon_help_import_prompt_question, R.string.moon_help_import_prompt_answer, "提示词 自定义 桌面 快捷 粘贴 参考图 反推 导入"),
+        Topic("video_specs", R.string.moon_help_section_1, R.string.moon_help_video_specs_question, R.string.moon_help_video_specs_answer, "帧率 画质 清晰度 防抖 录像"),
+        Topic("favorites", R.string.moon_help_section_0, R.string.moon_help_favorites_question, R.string.moon_help_favorites_answer, "收藏 星标 配方名称 封面 AI 成片"),
+    )
+    private var helpQuery = ""
+    private var helpTopic = topics.first()
+    private var helpOffset = 0
+    private var answerFromApiIntro = false
+    internal data class HelpNavigation(val query: String, val topicTitle: String, val listOffset: Int, val viaApiIntro: Boolean)
+
+    fun currentHelpNavigation() = HelpNavigation(helpQuery, helpTopic.id, helpOffset, answerFromApiIntro)
+
+    fun restoreHelpNavigation(query: String?, topicTitle: String?, listOffset: Int, viaApiIntro: Boolean) {
+        answerFromApiIntro = viaApiIntro
+        helpQuery = query.orEmpty()
+        helpTopic = topics.firstOrNull { it.id == topicTitle || c.getString(it.title) == topicTitle } ?: topics.first()
+        helpOffset = listOffset.coerceAtLeast(0)
+    }
+    fun answerBackPage() = if (answerFromApiIntro) Page.API_INTRO else Page.HELP
+
+    private fun helpLink(topic: Topic): Row = Row(c.getString(topic.title), "help", secondary = c.getString(topic.section)).apply {
+        setOnClickListener { openHelpTopic(topic) }
+    }
+
+    private data class HelpPlate(val label: String, val topic: Topic)
+    private val helpPlates by lazy {
+        MoonIntroCatalog.chapters.mapNotNull { chapter ->
+            topics.firstOrNull { it.id == chapter.helpId }?.let { HelpPlate(c.getString(it.title), it) }
+        }
+    }
+
+    private fun openHelpTopic(topic: Topic) {
+        helpTopic = topic
+        helpOffset = scroll.scrollY
+        answerFromApiIntro = false
+        show(if (topic.guide == "configuration") Page.API_INTRO else Page.HELP_ANSWER)
+    }
+
+    private fun renderApiIntro() {
+        add(text(c.getString(R.string.moon_help_api_intro_title), 24f).apply {
+            typeface = optical.heading
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
+        }, 8)
+        add(text(c.getString(R.string.moon_help_api_intro_intro), 16f)
+            .apply { setLineSpacing(n(3).toFloat(), 1f) }, 13)
+        heading(c.getString(R.string.moon_help_api_intro_why))
+        add(text(c.getString(R.string.moon_help_api_intro_why_detail), 15f)
+            .apply { setLineSpacing(n(3).toFloat(), 1f) }, 11)
+        heading(c.getString(R.string.moon_help_api_intro_services))
+        add(text(c.getString(R.string.moon_help_api_intro_service_list), 15f)
+            .apply { setLineSpacing(n(3).toFloat(), 1f) }, 7)
+        add(text(c.getString(R.string.moon_help_api_intro_service_caveat), 13f, true), 12)
+        group(null, Row(c.getString(R.string.moon_help_api_intro_steps), "link").apply {
+            setOnClickListener {
+                helpTopic = topics.first { it.guide == "configuration" }
+                answerFromApiIntro = true
+                show(Page.HELP_ANSWER)
+            }
+        })
+    }
+
+    private fun helpPlate(plate: HelpPlate, index: Int): View = LinearLayout(c).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = n(56)
+        setPadding(0, n(9), 0, n(9))
+        addView(text((index + 1).toString().padStart(2, '0'), 13f, true), LinearLayout.LayoutParams(n(39), -2))
+        addView(text(plate.label, 16f), LinearLayout.LayoutParams(0, -2, 1f))
+        addView(ImageView(c).apply {
+            setImageDrawable(line("next"))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, LinearLayout.LayoutParams(n(19), n(19)))
+        contentDescription = plate.label
+        isFocusable = true
+        foreground = RippleDrawable(ColorStateList.valueOf(edge), null, optical.surface(Color.WHITE, 10, null))
+        setOnClickListener { openHelpTopic(plate.topic) }
+    }
+
+    private fun renderHelp() {
+        val input = android.widget.EditText(c).apply {
+            setSingleLine(true)
+            textSize = 15f
+            setTextColor(fg)
+            setHintTextColor(muted)
+            hint = c.getString(R.string.moon_help_hint)
+            contentDescription = c.getString(R.string.moon_help_search)
+            background = panel()
+            setPadding(n(14), 0, n(14), 0)
+            minimumHeight = n(52)
+            setText(helpQuery)
+        }
+        add(input, 12)
+        val results = column()
+        add(results, 8)
+        fun render(query: String) {
+            results.removeAllViews()
+            fun insert(caption: String, rows: List<Topic>) {
+                val label = text(caption, 13f, true)
+                androidx.core.view.ViewCompat.setAccessibilityHeading(label, true)
+                results.addView(label, LinearLayout.LayoutParams(-1, -2).apply { topMargin = n(14); bottomMargin = n(7) })
+                rows.forEach {
+                    results.addView(helpLink(it))
+                    results.addView(View(c).apply { setBackgroundColor(edge) }, LinearLayout.LayoutParams(-1, 1))
+                }
+            }
+            if (query.isBlank()) {
+                val index = text(c.getString(R.string.moon_help_manual), 18f).apply { typeface = optical.heading }
+                androidx.core.view.ViewCompat.setAccessibilityHeading(index, true)
+                results.addView(index, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = n(9) })
+                helpPlates.forEachIndexed { index, item ->
+                    results.addView(helpPlate(item, index), LinearLayout.LayoutParams(-1, -2))
+                    results.addView(View(c).apply { setBackgroundColor(edge) }, LinearLayout.LayoutParams(-1, 1))
+                }
+                results.addView(Row(c.getString(R.string.moon_help_replay), "help", secondary = c.getString(R.string.moon_help_swipe)).apply {
+                    setOnClickListener { onReplayIntro?.invoke() }
+                }, LinearLayout.LayoutParams(-1, -2))
+                topics.filterNot { topic -> helpPlates.any { it.topic == topic } }
+                    .groupBy { it.section }.forEach { (section, entries) -> insert(c.getString(section), entries) }
+            } else {
+                val matches = topics.filter { q ->
+                    query.trim().split(Regex("\\s+")).all { "${c.getString(q.title)} ${c.getString(q.section)} ${q.words} ${c.getString(q.answer)}".contains(it, true) }
+                }
+                if (matches.isEmpty()) results.addView(text(c.getString(R.string.moon_help_no_results), 14f, true))
+                else insert(c.getString(R.string.moon_help_results_header), matches)
+            }
+        }
+        render(helpQuery)
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                helpQuery = s?.toString().orEmpty()
+                render(helpQuery)
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+    }
+    private fun renderHelpAnswer() {
+        heading(c.getString(helpTopic.section))
+        val chapterTitle = helpPlates.firstOrNull { it.topic == helpTopic }?.label ?: c.getString(helpTopic.title)
+        add(text(chapterTitle, 24f).apply { typeface = optical.heading }, 8)
+        val key = helpTopic.guide
+        val shown = key?.let(::renderCaptureCards) ?: 0
+        if (shown == 0) {
+            if (key != null) add(text(c.getString(R.string.moon_help_no_verified_images), 13f, true), 9)
+            add(text(c.getString(helpTopic.answer), 16f).apply { setLineSpacing(n(5).toFloat(), 1f) }, 14)
+        }
+        group(c.getString(R.string.moon_help_related), *topics.filter { it.section == helpTopic.section && it != helpTopic }.take(2).map { topic ->
+            Row(c.getString(topic.title), "help").apply {setOnClickListener { openHelpTopic(topic); restoreScroll(0) } }
+        }.toTypedArray())
+    }
+
+    private fun renderCaptureCards(groupKey: String): Int {
+        val revision = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull()
+            ?: return 0
+        val base = "help-captures/$revision/$groupKey"
+        val shots = runCatching { c.assets.list(base).orEmpty() }.getOrDefault(emptyArray())
+            .filter { it.matches(Regex("""[0-9]{2}-[a-z0-9-]+[.]jpg""")) }.sorted()
+        var count = 0
+        shots.forEach { shot ->
+            val meta = runCatching {
+                c.assets.open("$base/${shot.removeSuffix(".jpg")}.json").bufferedReader().use {
+                    org.json.JSONObject(it.readText())
+                }
+            }.getOrNull() ?: return@forEach
+            val idx = meta.optInt("index", 0)
+            val title = meta.optString("title").trim()
+            val detail = meta.optString("detail").trim()
+            val focus = meta.optJSONArray("focus") ?: return@forEach
+            val crop = meta.optJSONArray("crop") ?: return@forEach
+            if (idx !in 1..20 || title.isBlank() || detail.isBlank() || focus.length() != 4 || crop.length() != 2) return@forEach
+            val (left, top, right, bottom) = List(4) { focus.optDouble(it).toFloat() }
+            val y0 = crop.optDouble(0).toFloat()
+            val y1 = crop.optDouble(1).toFloat()
+            if (!((left in 0f..1f) && (right in 0f..1f) && left < right &&
+                        (y0 in 0f..1f) && (y1 in 0f..1f) && y0 <= top && top < bottom && bottom <= y1)) return@forEach
+            val image = runCatching {
+                c.assets.open("$base/$shot").use { android.graphics.BitmapFactory.decodeStream(it) }
+            }.getOrNull() ?: return@forEach
+            val trimmedTop = (y0 * image.height).roundToInt().coerceIn(0, image.height - 1)
+            val trimmedBottom = (y1 * image.height).roundToInt().coerceIn(trimmedTop + 1, image.height)
+            val imageHeight = trimmedBottom - trimmedTop
+            val excerpt = android.graphics.Bitmap.createBitmap(image, 0, trimmedTop, image.width, imageHeight)
+            val target = android.graphics.RectF(left, (top * image.height - trimmedTop) / imageHeight,
+                right, (bottom * image.height - trimmedTop) / imageHeight)
+            if (excerpt !== image) image.recycle()
+            if (count++ == 0) heading("实际操作")
+            val guideCard = column().apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = n(16).toFloat()
+                    setColor(optical.surface)
+                }
+                clipToOutline = true
+            }
+            guideCard.addView(MoonGuideImage(c, target).apply {
+                setImageBitmap(excerpt)
+                contentDescription = c.getString(R.string.moon_help_image_description, idx, title)
+            }, LinearLayout.LayoutParams(-1, -2))
+            guideCard.addView(View(c).apply { setBackgroundColor(edge) },
+                LinearLayout.LayoutParams(-1, n(1)))
+            val instruction = column().apply { setPadding(n(17), n(15), n(17), n(17)) }
+            val eyebrow = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+            eyebrow.addView(text(idx.toString().padStart(2, '0'), 11f).apply {
+                setPadding(n(6), n(3), n(6), n(3))
+                setTextColor(optical.selectedInk)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                background = GradientDrawable().apply {
+                    cornerRadius = n(4).toFloat()
+                    setColor(optical.selection)
+                }
+            })
+            eyebrow.addView(text(c.getString(R.string.moon_help_instructions), 12f).apply {
+                setTextColor(muted)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                letterSpacing = .08f
+            }, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = n(8) })
+            instruction.addView(eyebrow)
+            instruction.addView(text(title, 24f).apply {
+                setTextColor(fg)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(7) })
+            instruction.addView(text(detail, 15f).apply {
+                setTextColor(muted)
+                setLineSpacing(n(4).toFloat(), 1f)
+            }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(5) })
+            guideCard.addView(instruction, LinearLayout.LayoutParams(-1, -2))
+            add(guideCard, 13)
+        }
+        return count
+    }
+
+    fun show(requested: Page) {
+        val next = if (requested == Page.RETRO_BODY && !RetroCameraBody.available) Page.HOME else requested
+        if (page == Page.SERVICE && next != Page.SERVICE) {
+            apiKey.clearFocus()
+            (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(apiKey.windowToken, 0)
+        }
+        val previous = page
+        if (next == Page.SERVICE && previous != Page.SERVICE)
+            serviceBackPage = if (previous == Page.DEVELOP) Page.DEVELOP else Page.HOME
+        optical.reveal(opticalArt, next != Page.HOME, previous != next)
+        if (previous == Page.HELP && next != Page.HELP) {
+            (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken, 0)
+        }
+        offsets[page] = scroll.scrollY
+        page = next
+        title.setText(next.title)
+        body.removeAllViews()
+        when (next) {
+            Page.HOME -> {
+                if (RetroCameraBody.available) settingSection(c.getString(R.string.moon_settings_camera_style), styleSwitch, true)
+                settingSection(c.getString(R.string.moon_settings_theme), themeSwitch, false)
+                launchMode.mark("down"); grid.mark("down"); videoQuality.mark("down")
+                opticalRows(launchMode, grid, videoQuality, gap = 17)
+                opticalRows(service, aiDirectResolution, presets, privacyShortcut, gap = 15)
+                heading(c.getString(R.string.moon_more_settings))
+                language.value(MoonLanguage.label(c))
+                opticalRows(language)
+                if (RetroCameraBody.available) opticalRows(shoot, director, videoPage, retroBodyPage, usage, help, agreement)
+                else opticalRows(shoot, director, videoPage, usage, help, agreement)
+                heading(c.getString(R.string.moon_recommended))
+                opticalRows(github)
+            }
+            Page.VIDEO -> {
+                if (RetroCameraBody.available) group("录像与声音", videoMic, retroSound)
+                else group("录像与声音", videoMic)
+            }
+            Page.RETRO_BODY -> { group("选择机身",*retroBodyRows.values.toTypedArray()) }
+            Page.SHOOT -> {
+                group("拍照默认", look, quality, film)
+                group("设备", device, ultra)
+            }
+            Page.DEVELOP -> {
+                group("配方", presets)
+                group("生成方式", service)
+            }
+            Page.APPEARANCE -> {
+                group("明暗主题", day, night, system)
+                add(text(c.getString(R.string.moon_settings_appearance_note), 13f, true), 12)
+            }
+            Page.USAGE -> {
+                group("本月", count, cost)
+                add(text("实际费用以服务商账单为准。", 13f, true), 12)
+            }
+            Page.SERVICE -> {
+                group(null, provider, newProfile, visionProfile, useLocal)
+                group(c.getString(R.string.moon_service_capability_header), providerConnection, providerVision, providerImageEdit)
+                credentialsTitle.setTextColor(muted)
+                credentialCard.background = panel()
+                add(credentialBlock, 16)
+                group(null, save, verifyProfile, activateProfile, clear, gap = 14)
+            }
+            Page.HELP -> renderHelp()
+            Page.API_INTRO -> renderApiIntro()
+            Page.HELP_ANSWER -> renderHelpAnswer()
+            Page.AGREEMENT -> {
+                add(text(MoonUsageTerms.edition, 12f, true), 2)
+                add(text(MoonUsageTerms.summary, 16f).apply {
+                    setLineSpacing(n(4).toFloat(), 1f)
+                }, 9)
+                MoonUsageTerms.sections().forEach { section ->
+                    heading(section.heading)
+                    add(text(section.body, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 3)
+                }
+            }
+            Page.PHOTO_DESTINATION -> {
+                refreshPhotoDestination()
+                moonPhotoFolder.setOnClickListener {
+                    MoonPhotoDestination.chooseBuiltIn(c, MoonPhotoDestination.Choice.MOON)
+                    refreshPhotoDestination()
+                }
+                systemPhotoFolder.setOnClickListener {
+                    MoonPhotoDestination.chooseBuiltIn(c, MoonPhotoDestination.Choice.SYSTEM)
+                    refreshPhotoDestination()
+                }
+                customPhotoFolder.setOnClickListener { requestCustomPhotoFolder?.invoke() }
+                group("新照片保存到", moonPhotoFolder, systemPhotoFolder, customPhotoFolder)
+                add(text("只影响之后保存的照片，不搬动旧照片。录像位置不变。", 13f, true), 10)
+            }
+            Page.STORAGE -> {
+                refreshPhotoDestination()
+                group("保存位置", photoDestination)
+                when {
+                    MoonPhotoDestination.activeGrantMissing(c) -> Unit
+                    MoonPhotoDestination.choice(c) == MoonPhotoDestination.Choice.MOON ->
+                        group("当前目录", originalFolder, localFolder, aiFolder)
+                    else -> add(text("当前目录：${MoonPhotoDestination.shownPath(c, GalleryPaths.Kind.ORIGINAL)}", 13f, true), 8)
+                }
+                group("原片恢复", recoverOriginals)
+                add(text("拍照和本地滤镜不会上传。只有确认在线冲洗后，所选服务才会收到照片副本。", 14f), 8)
+                add(text("处理结果另存，不覆盖原片。升级前的照片保留在原位置。", 13f, true), 12)
+            }
+        }
+        root.requestFocus()
+        restoreScroll(if (next == Page.HELP && (previous == Page.HELP_ANSWER || previous == Page.API_INTRO)) helpOffset else if (next == Page.HELP_ANSWER) 0 else offsets[next] ?: 0)
+    }
+}
+
+/** One glyph weight and twenty-four unit grid for all settings icons. */
+internal class MoonLineIcon(private val type: String, color: Int) : Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color; style = Paint.Style.STROKE; strokeWidth = 1.65f
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+    override fun draw(canvas: Canvas) {
+        canvas.save()
+        canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+        canvas.scale(bounds.width() / 24f, bounds.height() / 24f)
+        fun path(vararg xy: Int) {
+            val v = Path(); v.moveTo(xy[0].toFloat(), xy[1].toFloat())
+            for (i in 2 until xy.size step 2) v.lineTo(xy[i].toFloat(), xy[i + 1].toFloat())
+            canvas.drawPath(v, p)
+        }
+        fun circle(x: Int, y: Int, r: Int) = canvas.drawCircle(x.toFloat(), y.toFloat(), r.toFloat(), p)
+        fun rect(a: Int, b: Int, c: Int, d: Int, r: Int = 1) =
+            canvas.drawRoundRect(a.toFloat(), b.toFloat(), c.toFloat(), d.toFloat(), r.toFloat(), r.toFloat(), p)
+        fun moon() {
+            canvas.drawPath(Path().apply { moveTo(14f, 3f); cubicTo(3f, 3f, 0f, 17f, 10f, 21f); cubicTo(15f, 23f, 19f, 20f, 21f, 16f); cubicTo(13f, 18f, 8f, 10f, 14f, 3f) }, p)
+        }
+        when (type) {
+            "back" -> path(13, 4, 5, 12, 13, 20).also { path(5, 12, 21, 12) }
+            "next" -> path(9, 5, 16, 12, 9, 19)
+            "down" -> path(5, 9, 12, 16, 19, 9)
+            "video" -> { rect(3, 5, 16, 19, 2); path(16, 10, 22, 6, 22, 18, 16, 14) }
+            "external" -> { path(13, 4, 20, 4, 20, 11); path(20, 4, 10, 14); path(17, 13, 17, 20, 4, 20, 4, 7, 11, 7) }
+            "camera" -> { path(3, 7, 7, 7, 9, 4, 15, 4, 17, 7, 21, 7, 21, 20, 3, 20, 3, 7); circle(12, 13, 3) }
+            "drop" -> canvas.drawPath(Path().apply { moveTo(12f, 2f); cubicTo(10f, 7f, 5f, 10f, 5f, 15f); cubicTo(5f, 24f, 19f, 24f, 19f, 15f); cubicTo(19f, 10f, 14f, 7f, 12f, 2f) }, p)
+            "moon" -> moon()
+            "sun" -> { circle(12, 12, 4); path(12, 2, 12, 5); path(12, 19, 12, 22); path(2, 12, 5, 12); path(19, 12, 22, 12); path(5, 5, 7, 7); path(17, 17, 19, 19); path(19, 5, 17, 7); path(7, 17, 5, 19) }
+            "chart" -> { path(4, 20, 4, 14); path(12, 20, 12, 9); path(20, 20, 20, 4) }
+            "help" -> { circle(12, 12, 9); canvas.drawPath(Path().apply { moveTo(9f, 9f); quadTo(12f, 5f, 15f, 9f); quadTo(16f, 11f, 12f, 13f); lineTo(12f, 14f) }, p); circle(12, 17, 1) }
+            "branch" -> { circle(7, 5, 2); circle(7, 19, 2); circle(18, 5, 2); path(7, 7, 7, 17); canvas.drawPath(Path().apply { moveTo(18f, 7f); quadTo(18f, 12f, 12f, 12f); quadTo(7f, 12f, 7f, 16f) }, p) }
+            "tones" -> { circle(9, 14, 6); circle(15, 10, 6) }
+            "lens" -> { circle(12, 12, 9); circle(12, 12, 4) }
+            "grid" -> { rect(3, 3, 21, 21); path(9, 3, 9, 21); path(15, 3, 15, 21); path(3, 9, 21, 9); path(3, 15, 21, 15) }
+            "film" -> { rect(3, 6, 12, 20); rect(5, 3, 10, 6); path(12, 8, 21, 8, 21, 17, 12, 17); path(17, 11, 18, 11); path(17, 14, 18, 14) }
+            "device" -> { rect(6, 2, 18, 22, 2); path(10, 19, 14, 19) }
+            "detail" -> { path(2, 9, 7, 4, 17, 4, 22, 9, 12, 21, 2, 9, 22, 9); path(7, 4, 12, 21, 17, 4) }
+            "folder" -> path(3, 6, 9, 6, 11, 8, 21, 8, 21, 19, 3, 19, 3, 6)
+            "clock" -> { circle(12, 12, 9); path(12, 6, 12, 12, 16, 15) }
+            "layers" -> { path(2, 8, 12, 3, 22, 8, 12, 13, 2, 8); path(2, 12, 12, 17, 22, 12); path(2, 16, 12, 21, 22, 16) }
+            "link" -> { canvas.rotate(-43f, 12f, 12f); rect(2, 8, 13, 16, 3); rect(11, 8, 22, 16, 3) }
+            "radio", "radio_on" -> { circle(12, 12, 7); if (type == "radio_on") circle(12, 12, 3) }
+            "image" -> { rect(3, 4, 21, 20, 2); circle(16, 9, 2); path(3, 17, 9, 12, 13, 16, 16, 14, 21, 18) }
+            "receipt" -> { path(5, 3, 19, 3, 19, 21, 15, 18, 12, 21, 9, 18, 5, 21, 5, 3); path(8, 8, 16, 8); path(8, 12, 16, 12) }
+            "spark" -> path(12, 2, 15, 9, 22, 12, 15, 15, 12, 22, 9, 15, 2, 12, 9, 9, 12, 2)
+            "lock" -> { rect(5, 10, 19, 21, 2); canvas.drawArc(8f, 2f, 16f, 12f, 180f, 180f, false, p); path(8, 7, 8, 10); path(16, 7, 16, 10); path(12, 14, 12, 17) }
+            "eye" -> { canvas.drawPath(Path().apply { moveTo(2f, 12f); quadTo(12f, 1f, 22f, 12f); quadTo(12f, 23f, 2f, 12f) }, p); circle(12, 12, 3) }
+            "check" -> path(4, 12, 9, 17, 20, 6)
+            "share" -> { path(12, 15, 12, 3); path(8, 7, 12, 3, 16, 7); path(5, 12, 5, 21, 19, 21, 19, 12) }
+            "trash" -> { path(4, 6, 20, 6); path(9, 6, 9, 3, 15, 3, 15, 6); path(6, 6, 7, 21, 17, 21, 18, 6); path(10, 9, 10, 17); path(14, 9, 14, 17) }
+            "more" -> { circle(5, 12, 1); circle(12, 12, 1); circle(19, 12, 1) }
+            "close" -> { path(6, 6, 18, 18); path(18, 6, 6, 18) }
+        }
+        canvas.restore()
+    }
+    override fun setAlpha(alpha: Int) { p.alpha = alpha }
+    override fun setColorFilter(colorFilter: ColorFilter?) { p.colorFilter = colorFilter }
+    @Deprecated("Drawable opacity") override fun getOpacity() = PixelFormat.TRANSLUCENT
+}

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_burst_title">同次连拍挑片</string>
+    <string name="moon_burst_pick">挑片</string>
+    <string name="moon_burst_cancel_short">退出挑片</string>
+    <string name="moon_burst_tip">请自己选出同一次连拍的 2–8 张原片。相机会在本机比较清晰度和过暗、过曝程度；不会上传、删除或改动原片。</string>
+    <string name="moon_burst_start">开始选原片</string>
+    <string name="moon_burst_count">比较所选原片（%1$d 张）</string>
+    <string name="moon_burst_limit">最多选 8 张原片。</string>
+    <string name="moon_burst_confirm">确认所选照片来自同一次连拍？不同场景、不同画幅或无拍摄时间时不会给建议。</string>
+    <string name="moon_burst_compare">确认并比较</string>
+    <string name="moon_burst_processing">正在本机读取预览并比较…</string>
+    <string name="moon_burst_result">有一张在预览清晰度或保留亮暗细节方面明显较好。此建议不判断人物是否闭眼，也不会自动设为封面。</string>
+    <string name="moon_burst_unreadable">至少一张原片无法读取，或其拍摄时间缺失。没有给出建议。</string>
+    <string name="moon_burst_not_series">尺寸、拍摄时间或画面不够接近，无法确认是同一组。</string>
+    <string name="moon_burst_no_clear">没有明显优胜者；细节不足或清晰度与曝光各有取舍，请手动挑选。</string>
+    <string name="moon_burst_view">看建议原片</string>
+    <string name="moon_burst_selected">已选原片</string>
+    <string name="moon_burst_unselected">未选原片</string>
+</resources>

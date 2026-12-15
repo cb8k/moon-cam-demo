@@ -1,0 +1,23 @@
+{
+  "status": "local-candidate-not-device-tested",
+  "slots": {
+    "S01": "pilot-selfie-hat-brim",
+    "S02": "pilot-cafe-cheek-rest",
+    "P01": "pilot-street-look-back",
+    "P02": "pilot-pedestrian-stride",
+    "D01": "duo-back-to-back",
+    "D02": "pilot-duo-walk-talk",
+    "G01": "group-four-single-row",
+    "G02": "group-five-staggered"
+  },
+  "checkedSlots": [
+    "S02",
+    "P01",
+    "D01",
+    "G01",
+    "G02",
+    "S01",
+    "P02",
+    "D02"
+  ]
+}

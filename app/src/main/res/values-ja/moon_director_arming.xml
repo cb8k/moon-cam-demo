@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_director_assist_arm">ポーズ撮影を1枚だけ待機</string>
+    <string name="moon_director_assist_arm_explain">リアルタイムのポーズ対応テンプレートのみ。姿勢が安定すると3秒後に1枚撮影します。画面の案内をタップすると解除できます。</string>
+    <string name="moon_director_assist_arm_unavailable">対応テンプレートを選び、フラッシュ・通常タイマー・高画素モードをオフにしてください。</string>
+    <string name="moon_director_assist_waiting">ポーズ待機中 · タップで解除</string>
+    <string name="moon_director_assist_countdown">%1$d秒後に撮影 · タップで解除</string>
+    <string name="moon_director_assist_canceled">ポーズ撮影を解除しました</string>
+    <string name="moon_director_assist_speech">オフライン音声ガイド</string>
+    <string name="moon_director_assist_speech_explain">インストール済みのオフライン音声だけを使います。音声がない場合は文字で案内します。</string>
+    <string name="moon_director_assist_left">画面の少し左へ移動してください。</string>
+    <string name="moon_director_assist_right">画面の少し右へ移動してください。</string>
+    <string name="moon_director_assist_up">人物がもう少し上に来るように構えてください。</string>
+    <string name="moon_director_assist_down">人物がもう少し下に来るように構えてください。</string>
+    <string name="moon_director_assist_nearer">画面で人物がもう少し大きくなるようにしてください。</string>
+    <string name="moon_director_assist_farther">人物の周りに少し余白を作ってください。</string>
+    <string name="moon_director_assist_pose">位置が合ってきました。ポーズを少し調整してください。</string>
+    <string name="moon_director_assist_ready">ポーズと立ち位置が合いました。</string>
+</resources>

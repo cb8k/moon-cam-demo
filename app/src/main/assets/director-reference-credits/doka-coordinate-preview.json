@@ -1,0 +1,1870 @@
+{
+  "schemaVersion": 1,
+  "guides": [
+    {
+      "id": "doka:full_sline",
+      "name": "S 形站姿",
+      "originKind": "upstream_coordinates",
+      "upstreamId": "full_sline",
+      "upstreamSymbol": "SK_S_LINE",
+      "sourceCode": "https://github.com/Wen-jh/DokaCam/blob/de69d83bf5a6fe313c5116eb9700dfae8e687c8d/app/src/main/java/com/dokacam/camera/data/model/PoseTemplates.kt",
+      "sourceBlobSha256": "02a126e60b8ec5632b2340b1a6f27f97799824f3c4a1d9a70417403e18131d83",
+      "license": "MIT",
+      "licenseUrl": "https://github.com/Wen-jh/DokaCam/blob/de69d83bf5a6fe313c5116eb9700dfae8e687c8d/LICENSE",
+      "noticeFile": "DokaCam-MIT.txt",
+      "copyright": "Copyright (c) 2026 Wen-jh",
+      "authorProvidedAsset": null,
+      "referencePhotoAligned": false,
+      "changes": "Adapted sparse 33-index joint data into normalized preview paths. No weights copied into an analyzer, no upstream silhouette artwork or photo.",
+      "frame": {
+        "aspectWH": 0.75,
+        "fit": "contain",
+        "yDown": true,
+        "mirror": "x=1-x",
+        "normalization": {
+          "scaleX": 0.31968810916179335,
+          "scaleY": 0.23976608187134502,
+          "offsetX": 0.5,
+          "offsetY": 0.09,
+          "sourceTopY": -1.42,
+          "sourceBottomY": 2.0
+        }
+      },
+      "points": [
+        {
+          "joint": "NOSE",
+          "index": 0,
+          "sourceXY": [
+            -0.02,
+            -1.42
+          ],
+          "pointXY": [
+            0.493606,
+            0.09
+          ],
+          "weight": 0.5
+        },
+        {
+          "joint": "EAR_L",
+          "index": 7,
+          "sourceXY": [
+            -0.17,
+            -1.4
+          ],
+          "pointXY": [
+            0.445653,
+            0.094795
+          ],
+          "weight": 0.3
+        },
+        {
+          "joint": "EAR_R",
+          "index": 8,
+          "sourceXY": [
+            0.13,
+            -1.4
+          ],
+          "pointXY": [
+            0.541559,
+            0.094795
+          ],
+          "weight": 0.3
+        },
+        {
+          "joint": "SHOULDER_L",
+          "index": 11,
+          "sourceXY": [
+            -0.36,
+            -1.0
+          ],
+          "pointXY": [
+            0.384912,
+            0.190702
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "SHOULDER_R",
+          "index": 12,
+          "sourceXY": [
+            0.28,
+            -1.0
+          ],
+          "pointXY": [
+            0.589513,
+            0.190702
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ELBOW_L",
+          "index": 13,
+          "sourceXY": [
+            -0.4,
+            -0.48
+          ],
+          "pointXY": [
+            0.372125,
+            0.31538
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "WRIST_L",
+          "index": 15,
+          "sourceXY": [
+            -0.38,
+            0.04
+          ],
+          "pointXY": [
+            0.378519,
+            0.440058
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ELBOW_R",
+          "index": 14,
+          "sourceXY": [
+            0.36,
+            -0.52
+          ],
+          "pointXY": [
+            0.615088,
+            0.305789
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "WRIST_R",
+          "index": 16,
+          "sourceXY": [
+            0.2,
+            -0.78
+          ],
+          "pointXY": [
+            0.563938,
+            0.24345
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "HIP_L",
+          "index": 23,
+          "sourceXY": [
+            -0.1,
+            0.0
+          ],
+          "pointXY": [
+            0.468031,
+            0.430468
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "HIP_R",
+          "index": 24,
+          "sourceXY": [
+            0.3,
+            0.0
+          ],
+          "pointXY": [
+            0.595906,
+            0.430468
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "KNEE_L",
+          "index": 25,
+          "sourceXY": [
+            -0.16,
+            1.0
+          ],
+          "pointXY": [
+            0.44885,
+            0.670234
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "KNEE_R",
+          "index": 26,
+          "sourceXY": [
+            0.3,
+            0.96
+          ],
+          "pointXY": [
+            0.595906,
+            0.660643
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ANKLE_L",
+          "index": 27,
+          "sourceXY": [
+            -0.24,
+            1.92
+          ],
+          "pointXY": [
+            0.423275,
+            0.890819
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ANKLE_R",
+          "index": 28,
+          "sourceXY": [
+            0.3,
+            1.86
+          ],
+          "pointXY": [
+            0.595906,
+            0.876433
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "TOE_L",
+          "index": 31,
+          "sourceXY": [
+            -0.28,
+            2.0
+          ],
+          "pointXY": [
+            0.410487,
+            0.91
+          ],
+          "weight": 0.5
+        },
+        {
+          "joint": "TOE_R",
+          "index": 32,
+          "sourceXY": [
+            0.38,
+            1.94
+          ],
+          "pointXY": [
+            0.621481,
+            0.895614
+          ],
+          "weight": 0.5
+        }
+      ],
+      "strokes": [
+        [
+          [
+            0.445653,
+            0.094795
+          ],
+          [
+            0.493606,
+            0.09
+          ],
+          [
+            0.541559,
+            0.094795
+          ]
+        ],
+        [
+          [
+            0.384912,
+            0.190702
+          ],
+          [
+            0.589513,
+            0.190702
+          ]
+        ],
+        [
+          [
+            0.384912,
+            0.190702
+          ],
+          [
+            0.372125,
+            0.31538
+          ],
+          [
+            0.378519,
+            0.440058
+          ]
+        ],
+        [
+          [
+            0.589513,
+            0.190702
+          ],
+          [
+            0.615088,
+            0.305789
+          ],
+          [
+            0.563938,
+            0.24345
+          ]
+        ],
+        [
+          [
+            0.384912,
+            0.190702
+          ],
+          [
+            0.468031,
+            0.430468
+          ]
+        ],
+        [
+          [
+            0.589513,
+            0.190702
+          ],
+          [
+            0.595906,
+            0.430468
+          ]
+        ],
+        [
+          [
+            0.468031,
+            0.430468
+          ],
+          [
+            0.595906,
+            0.430468
+          ]
+        ],
+        [
+          [
+            0.468031,
+            0.430468
+          ],
+          [
+            0.44885,
+            0.670234
+          ],
+          [
+            0.423275,
+            0.890819
+          ],
+          [
+            0.410487,
+            0.91
+          ]
+        ],
+        [
+          [
+            0.595906,
+            0.430468
+          ],
+          [
+            0.595906,
+            0.660643
+          ],
+          [
+            0.595906,
+            0.876433
+          ],
+          [
+            0.621481,
+            0.895614
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "doka:full_walking",
+      "name": "行走站位",
+      "originKind": "upstream_coordinates",
+      "upstreamId": "full_walking",
+      "upstreamSymbol": "SK_WALKING",
+      "sourceCode": "https://github.com/Wen-jh/DokaCam/blob/de69d83bf5a6fe313c5116eb9700dfae8e687c8d/app/src/main/java/com/dokacam/camera/data/model/PoseTemplates.kt",
+      "sourceBlobSha256": "02a126e60b8ec5632b2340b1a6f27f97799824f3c4a1d9a70417403e18131d83",
+      "license": "MIT",
+      "licenseUrl": "https://github.com/Wen-jh/DokaCam/blob/de69d83bf5a6fe313c5116eb9700dfae8e687c8d/LICENSE",
+      "noticeFile": "DokaCam-MIT.txt",
+      "copyright": "Copyright (c) 2026 Wen-jh",
+      "authorProvidedAsset": null,
+      "referencePhotoAligned": false,
+      "changes": "Adapted sparse 33-index joint data into normalized preview paths. No weights copied into an analyzer, no upstream silhouette artwork or photo.",
+      "frame": {
+        "aspectWH": 0.75,
+        "fit": "contain",
+        "yDown": true,
+        "mirror": "x=1-x",
+        "normalization": {
+          "scaleX": 0.31968810916179335,
+          "scaleY": 0.23976608187134502,
+          "offsetX": 0.5,
+          "offsetY": 0.09,
+          "sourceTopY": -1.42,
+          "sourceBottomY": 2.0
+        }
+      },
+      "points": [
+        {
+          "joint": "NOSE",
+          "index": 0,
+          "sourceXY": [
+            0.0,
+            -1.42
+          ],
+          "pointXY": [
+            0.5,
+            0.09
+          ],
+          "weight": 0.5
+        },
+        {
+          "joint": "EAR_L",
+          "index": 7,
+          "sourceXY": [
+            -0.15,
+            -1.4
+          ],
+          "pointXY": [
+            0.452047,
+            0.094795
+          ],
+          "weight": 0.3
+        },
+        {
+          "joint": "EAR_R",
+          "index": 8,
+          "sourceXY": [
+            0.15,
+            -1.4
+          ],
+          "pointXY": [
+            0.547953,
+            0.094795
+          ],
+          "weight": 0.3
+        },
+        {
+          "joint": "SHOULDER_L",
+          "index": 11,
+          "sourceXY": [
+            -0.3,
+            -1.0
+          ],
+          "pointXY": [
+            0.404094,
+            0.190702
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "SHOULDER_R",
+          "index": 12,
+          "sourceXY": [
+            0.3,
+            -1.0
+          ],
+          "pointXY": [
+            0.595906,
+            0.190702
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ELBOW_L",
+          "index": 13,
+          "sourceXY": [
+            -0.4,
+            -0.52
+          ],
+          "pointXY": [
+            0.372125,
+            0.305789
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "WRIST_L",
+          "index": 15,
+          "sourceXY": [
+            -0.44,
+            -0.06
+          ],
+          "pointXY": [
+            0.359337,
+            0.416082
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ELBOW_R",
+          "index": 14,
+          "sourceXY": [
+            0.34,
+            -0.56
+          ],
+          "pointXY": [
+            0.608694,
+            0.296199
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "WRIST_R",
+          "index": 16,
+          "sourceXY": [
+            0.2,
+            -0.96
+          ],
+          "pointXY": [
+            0.563938,
+            0.200292
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "HIP_L",
+          "index": 23,
+          "sourceXY": [
+            -0.2,
+            0.0
+          ],
+          "pointXY": [
+            0.436062,
+            0.430468
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "HIP_R",
+          "index": 24,
+          "sourceXY": [
+            0.2,
+            0.0
+          ],
+          "pointXY": [
+            0.563938,
+            0.430468
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "KNEE_L",
+          "index": 25,
+          "sourceXY": [
+            -0.28,
+            0.94
+          ],
+          "pointXY": [
+            0.410487,
+            0.655848
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "KNEE_R",
+          "index": 26,
+          "sourceXY": [
+            0.38,
+            0.72
+          ],
+          "pointXY": [
+            0.621481,
+            0.603099
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ANKLE_L",
+          "index": 27,
+          "sourceXY": [
+            -0.4,
+            1.86
+          ],
+          "pointXY": [
+            0.372125,
+            0.876433
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ANKLE_R",
+          "index": 28,
+          "sourceXY": [
+            0.52,
+            1.66
+          ],
+          "pointXY": [
+            0.666238,
+            0.82848
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "TOE_L",
+          "index": 31,
+          "sourceXY": [
+            -0.48,
+            1.92
+          ],
+          "pointXY": [
+            0.34655,
+            0.890819
+          ],
+          "weight": 0.5
+        },
+        {
+          "joint": "TOE_R",
+          "index": 32,
+          "sourceXY": [
+            0.6,
+            1.74
+          ],
+          "pointXY": [
+            0.691813,
+            0.847661
+          ],
+          "weight": 0.5
+        }
+      ],
+      "strokes": [
+        [
+          [
+            0.452047,
+            0.094795
+          ],
+          [
+            0.5,
+            0.09
+          ],
+          [
+            0.547953,
+            0.094795
+          ]
+        ],
+        [
+          [
+            0.404094,
+            0.190702
+          ],
+          [
+            0.595906,
+            0.190702
+          ]
+        ],
+        [
+          [
+            0.404094,
+            0.190702
+          ],
+          [
+            0.372125,
+            0.305789
+          ],
+          [
+            0.359337,
+            0.416082
+          ]
+        ],
+        [
+          [
+            0.595906,
+            0.190702
+          ],
+          [
+            0.608694,
+            0.296199
+          ],
+          [
+            0.563938,
+            0.200292
+          ]
+        ],
+        [
+          [
+            0.404094,
+            0.190702
+          ],
+          [
+            0.436062,
+            0.430468
+          ]
+        ],
+        [
+          [
+            0.595906,
+            0.190702
+          ],
+          [
+            0.563938,
+            0.430468
+          ]
+        ],
+        [
+          [
+            0.436062,
+            0.430468
+          ],
+          [
+            0.563938,
+            0.430468
+          ]
+        ],
+        [
+          [
+            0.436062,
+            0.430468
+          ],
+          [
+            0.410487,
+            0.655848
+          ],
+          [
+            0.372125,
+            0.876433
+          ],
+          [
+            0.34655,
+            0.890819
+          ]
+        ],
+        [
+          [
+            0.563938,
+            0.430468
+          ],
+          [
+            0.621481,
+            0.603099
+          ],
+          [
+            0.666238,
+            0.82848
+          ],
+          [
+            0.691813,
+            0.847661
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "doka:full_crossleg",
+      "name": "交叉腿站姿",
+      "originKind": "upstream_coordinates",
+      "upstreamId": "full_crossleg",
+      "upstreamSymbol": "SK_CROSSED",
+      "sourceCode": "https://github.com/Wen-jh/DokaCam/blob/de69d83bf5a6fe313c5116eb9700dfae8e687c8d/app/src/main/java/com/dokacam/camera/data/model/PoseTemplates.kt",
+      "sourceBlobSha256": "02a126e60b8ec5632b2340b1a6f27f97799824f3c4a1d9a70417403e18131d83",
+      "license": "MIT",
+      "licenseUrl": "https://github.com/Wen-jh/DokaCam/blob/de69d83bf5a6fe313c5116eb9700dfae8e687c8d/LICENSE",
+      "noticeFile": "DokaCam-MIT.txt",
+      "copyright": "Copyright (c) 2026 Wen-jh",
+      "authorProvidedAsset": null,
+      "referencePhotoAligned": false,
+      "changes": "Adapted sparse 33-index joint data into normalized preview paths. No weights copied into an analyzer, no upstream silhouette artwork or photo.",
+      "frame": {
+        "aspectWH": 0.75,
+        "fit": "contain",
+        "yDown": true,
+        "mirror": "x=1-x",
+        "normalization": {
+          "scaleX": 0.3215686274509804,
+          "scaleY": 0.2411764705882353,
+          "offsetX": 0.5,
+          "offsetY": 0.09,
+          "sourceTopY": -1.42,
+          "sourceBottomY": 1.98
+        }
+      },
+      "points": [
+        {
+          "joint": "NOSE",
+          "index": 0,
+          "sourceXY": [
+            0.0,
+            -1.42
+          ],
+          "pointXY": [
+            0.5,
+            0.09
+          ],
+          "weight": 0.5
+        },
+        {
+          "joint": "EAR_L",
+          "index": 7,
+          "sourceXY": [
+            -0.15,
+            -1.4
+          ],
+          "pointXY": [
+            0.451765,
+            0.094824
+          ],
+          "weight": 0.3
+        },
+        {
+          "joint": "EAR_R",
+          "index": 8,
+          "sourceXY": [
+            0.15,
+            -1.4
+          ],
+          "pointXY": [
+            0.548235,
+            0.094824
+          ],
+          "weight": 0.3
+        },
+        {
+          "joint": "SHOULDER_L",
+          "index": 11,
+          "sourceXY": [
+            -0.3,
+            -1.0
+          ],
+          "pointXY": [
+            0.403529,
+            0.191294
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "SHOULDER_R",
+          "index": 12,
+          "sourceXY": [
+            0.3,
+            -1.0
+          ],
+          "pointXY": [
+            0.596471,
+            0.191294
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ELBOW_L",
+          "index": 13,
+          "sourceXY": [
+            -0.36,
+            -0.48
+          ],
+          "pointXY": [
+            0.384235,
+            0.316706
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "WRIST_L",
+          "index": 15,
+          "sourceXY": [
+            -0.34,
+            0.04
+          ],
+          "pointXY": [
+            0.390667,
+            0.442118
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ELBOW_R",
+          "index": 14,
+          "sourceXY": [
+            0.36,
+            -0.5
+          ],
+          "pointXY": [
+            0.615765,
+            0.311882
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "WRIST_R",
+          "index": 16,
+          "sourceXY": [
+            0.34,
+            -0.02
+          ],
+          "pointXY": [
+            0.609333,
+            0.427647
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "HIP_L",
+          "index": 23,
+          "sourceXY": [
+            -0.2,
+            0.0
+          ],
+          "pointXY": [
+            0.435686,
+            0.432471
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "HIP_R",
+          "index": 24,
+          "sourceXY": [
+            0.2,
+            0.0
+          ],
+          "pointXY": [
+            0.564314,
+            0.432471
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "KNEE_L",
+          "index": 25,
+          "sourceXY": [
+            -0.1,
+            1.0
+          ],
+          "pointXY": [
+            0.467843,
+            0.673647
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "KNEE_R",
+          "index": 26,
+          "sourceXY": [
+            0.1,
+            0.98
+          ],
+          "pointXY": [
+            0.532157,
+            0.668824
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ANKLE_L",
+          "index": 27,
+          "sourceXY": [
+            0.08,
+            1.9
+          ],
+          "pointXY": [
+            0.525725,
+            0.890706
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ANKLE_R",
+          "index": 28,
+          "sourceXY": [
+            -0.12,
+            1.82
+          ],
+          "pointXY": [
+            0.461412,
+            0.871412
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "TOE_L",
+          "index": 31,
+          "sourceXY": [
+            0.14,
+            1.98
+          ],
+          "pointXY": [
+            0.54502,
+            0.91
+          ],
+          "weight": 0.5
+        },
+        {
+          "joint": "TOE_R",
+          "index": 32,
+          "sourceXY": [
+            -0.06,
+            1.9
+          ],
+          "pointXY": [
+            0.480706,
+            0.890706
+          ],
+          "weight": 0.5
+        }
+      ],
+      "strokes": [
+        [
+          [
+            0.451765,
+            0.094824
+          ],
+          [
+            0.5,
+            0.09
+          ],
+          [
+            0.548235,
+            0.094824
+          ]
+        ],
+        [
+          [
+            0.403529,
+            0.191294
+          ],
+          [
+            0.596471,
+            0.191294
+          ]
+        ],
+        [
+          [
+            0.403529,
+            0.191294
+          ],
+          [
+            0.384235,
+            0.316706
+          ],
+          [
+            0.390667,
+            0.442118
+          ]
+        ],
+        [
+          [
+            0.596471,
+            0.191294
+          ],
+          [
+            0.615765,
+            0.311882
+          ],
+          [
+            0.609333,
+            0.427647
+          ]
+        ],
+        [
+          [
+            0.403529,
+            0.191294
+          ],
+          [
+            0.435686,
+            0.432471
+          ]
+        ],
+        [
+          [
+            0.596471,
+            0.191294
+          ],
+          [
+            0.564314,
+            0.432471
+          ]
+        ],
+        [
+          [
+            0.435686,
+            0.432471
+          ],
+          [
+            0.564314,
+            0.432471
+          ]
+        ],
+        [
+          [
+            0.435686,
+            0.432471
+          ],
+          [
+            0.467843,
+            0.673647
+          ],
+          [
+            0.525725,
+            0.890706
+          ],
+          [
+            0.54502,
+            0.91
+          ]
+        ],
+        [
+          [
+            0.564314,
+            0.432471
+          ],
+          [
+            0.532157,
+            0.668824
+          ],
+          [
+            0.461412,
+            0.871412
+          ],
+          [
+            0.480706,
+            0.890706
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "doka:full_wall",
+      "name": "靠墙屈膝",
+      "originKind": "upstream_coordinates",
+      "upstreamId": "full_wall",
+      "upstreamSymbol": "SK_WALL_LEAN",
+      "sourceCode": "https://github.com/Wen-jh/DokaCam/blob/de69d83bf5a6fe313c5116eb9700dfae8e687c8d/app/src/main/java/com/dokacam/camera/data/model/PoseTemplates.kt",
+      "sourceBlobSha256": "02a126e60b8ec5632b2340b1a6f27f97799824f3c4a1d9a70417403e18131d83",
+      "license": "MIT",
+      "licenseUrl": "https://github.com/Wen-jh/DokaCam/blob/de69d83bf5a6fe313c5116eb9700dfae8e687c8d/LICENSE",
+      "noticeFile": "DokaCam-MIT.txt",
+      "copyright": "Copyright (c) 2026 Wen-jh",
+      "authorProvidedAsset": null,
+      "referencePhotoAligned": false,
+      "changes": "Adapted sparse 33-index joint data into normalized preview paths. No weights copied into an analyzer, no upstream silhouette artwork or photo.",
+      "frame": {
+        "aspectWH": 0.75,
+        "fit": "contain",
+        "yDown": true,
+        "mirror": "x=1-x",
+        "normalization": {
+          "scaleX": 0.3293172690763052,
+          "scaleY": 0.2469879518072289,
+          "offsetX": 0.5,
+          "offsetY": 0.09,
+          "sourceTopY": -1.38,
+          "sourceBottomY": 1.94
+        }
+      },
+      "points": [
+        {
+          "joint": "NOSE",
+          "index": 0,
+          "sourceXY": [
+            0.12,
+            -1.38
+          ],
+          "pointXY": [
+            0.539518,
+            0.09
+          ],
+          "weight": 0.5
+        },
+        {
+          "joint": "EAR_L",
+          "index": 7,
+          "sourceXY": [
+            0.02,
+            -1.38
+          ],
+          "pointXY": [
+            0.506586,
+            0.09
+          ],
+          "weight": 0.3
+        },
+        {
+          "joint": "EAR_R",
+          "index": 8,
+          "sourceXY": [
+            0.18,
+            -1.36
+          ],
+          "pointXY": [
+            0.559277,
+            0.09494
+          ],
+          "weight": 0.3
+        },
+        {
+          "joint": "SHOULDER_L",
+          "index": 11,
+          "sourceXY": [
+            -0.22,
+            -1.0
+          ],
+          "pointXY": [
+            0.42755,
+            0.183855
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "SHOULDER_R",
+          "index": 12,
+          "sourceXY": [
+            0.14,
+            -0.96
+          ],
+          "pointXY": [
+            0.546104,
+            0.193735
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ELBOW_L",
+          "index": 13,
+          "sourceXY": [
+            -0.06,
+            -0.64
+          ],
+          "pointXY": [
+            0.480241,
+            0.272771
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "WRIST_L",
+          "index": 15,
+          "sourceXY": [
+            0.1,
+            -0.56
+          ],
+          "pointXY": [
+            0.532932,
+            0.29253
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ELBOW_R",
+          "index": 14,
+          "sourceXY": [
+            0.16,
+            -0.6
+          ],
+          "pointXY": [
+            0.552691,
+            0.282651
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "WRIST_R",
+          "index": 16,
+          "sourceXY": [
+            -0.02,
+            -0.54
+          ],
+          "pointXY": [
+            0.493414,
+            0.29747
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "HIP_L",
+          "index": 23,
+          "sourceXY": [
+            -0.16,
+            0.0
+          ],
+          "pointXY": [
+            0.447309,
+            0.430843
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "HIP_R",
+          "index": 24,
+          "sourceXY": [
+            0.14,
+            0.0
+          ],
+          "pointXY": [
+            0.546104,
+            0.430843
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "KNEE_L",
+          "index": 25,
+          "sourceXY": [
+            0.3,
+            0.06
+          ],
+          "pointXY": [
+            0.598795,
+            0.445663
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "KNEE_R",
+          "index": 26,
+          "sourceXY": [
+            0.24,
+            0.92
+          ],
+          "pointXY": [
+            0.579036,
+            0.658072
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ANKLE_L",
+          "index": 27,
+          "sourceXY": [
+            0.34,
+            0.76
+          ],
+          "pointXY": [
+            0.611968,
+            0.618554
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ANKLE_R",
+          "index": 28,
+          "sourceXY": [
+            0.2,
+            1.86
+          ],
+          "pointXY": [
+            0.565863,
+            0.890241
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "TOE_L",
+          "index": 31,
+          "sourceXY": [
+            0.38,
+            0.84
+          ],
+          "pointXY": [
+            0.625141,
+            0.638313
+          ],
+          "weight": 0.5
+        },
+        {
+          "joint": "TOE_R",
+          "index": 32,
+          "sourceXY": [
+            0.24,
+            1.94
+          ],
+          "pointXY": [
+            0.579036,
+            0.91
+          ],
+          "weight": 0.5
+        }
+      ],
+      "strokes": [
+        [
+          [
+            0.506586,
+            0.09
+          ],
+          [
+            0.539518,
+            0.09
+          ],
+          [
+            0.559277,
+            0.09494
+          ]
+        ],
+        [
+          [
+            0.42755,
+            0.183855
+          ],
+          [
+            0.546104,
+            0.193735
+          ]
+        ],
+        [
+          [
+            0.42755,
+            0.183855
+          ],
+          [
+            0.480241,
+            0.272771
+          ],
+          [
+            0.532932,
+            0.29253
+          ]
+        ],
+        [
+          [
+            0.546104,
+            0.193735
+          ],
+          [
+            0.552691,
+            0.282651
+          ],
+          [
+            0.493414,
+            0.29747
+          ]
+        ],
+        [
+          [
+            0.42755,
+            0.183855
+          ],
+          [
+            0.447309,
+            0.430843
+          ]
+        ],
+        [
+          [
+            0.546104,
+            0.193735
+          ],
+          [
+            0.546104,
+            0.430843
+          ]
+        ],
+        [
+          [
+            0.447309,
+            0.430843
+          ],
+          [
+            0.546104,
+            0.430843
+          ]
+        ],
+        [
+          [
+            0.447309,
+            0.430843
+          ],
+          [
+            0.598795,
+            0.445663
+          ],
+          [
+            0.611968,
+            0.618554
+          ],
+          [
+            0.625141,
+            0.638313
+          ]
+        ],
+        [
+          [
+            0.546104,
+            0.430843
+          ],
+          [
+            0.579036,
+            0.658072
+          ],
+          [
+            0.565863,
+            0.890241
+          ],
+          [
+            0.579036,
+            0.91
+          ]
+        ]
+      ]
+    },
+    {
+      "id": "doka:full_mirror",
+      "name": "对镜举机",
+      "originKind": "upstream_coordinates",
+      "upstreamId": "full_mirror",
+      "upstreamSymbol": "SK_MIRROR_SELFIE",
+      "sourceCode": "https://github.com/Wen-jh/DokaCam/blob/de69d83bf5a6fe313c5116eb9700dfae8e687c8d/app/src/main/java/com/dokacam/camera/data/model/PoseTemplates.kt",
+      "sourceBlobSha256": "02a126e60b8ec5632b2340b1a6f27f97799824f3c4a1d9a70417403e18131d83",
+      "license": "MIT",
+      "licenseUrl": "https://github.com/Wen-jh/DokaCam/blob/de69d83bf5a6fe313c5116eb9700dfae8e687c8d/LICENSE",
+      "noticeFile": "DokaCam-MIT.txt",
+      "copyright": "Copyright (c) 2026 Wen-jh",
+      "authorProvidedAsset": null,
+      "referencePhotoAligned": false,
+      "changes": "Adapted sparse 33-index joint data into normalized preview paths. No weights copied into an analyzer, no upstream silhouette artwork or photo.",
+      "frame": {
+        "aspectWH": 0.75,
+        "fit": "contain",
+        "yDown": true,
+        "mirror": "x=1-x",
+        "normalization": {
+          "scaleX": 0.31968810916179335,
+          "scaleY": 0.23976608187134502,
+          "offsetX": 0.5,
+          "offsetY": 0.09,
+          "sourceTopY": -1.42,
+          "sourceBottomY": 2.0
+        }
+      },
+      "points": [
+        {
+          "joint": "NOSE",
+          "index": 0,
+          "sourceXY": [
+            0.0,
+            -1.42
+          ],
+          "pointXY": [
+            0.5,
+            0.09
+          ],
+          "weight": 0.5
+        },
+        {
+          "joint": "EAR_L",
+          "index": 7,
+          "sourceXY": [
+            -0.15,
+            -1.4
+          ],
+          "pointXY": [
+            0.452047,
+            0.094795
+          ],
+          "weight": 0.3
+        },
+        {
+          "joint": "EAR_R",
+          "index": 8,
+          "sourceXY": [
+            0.15,
+            -1.4
+          ],
+          "pointXY": [
+            0.547953,
+            0.094795
+          ],
+          "weight": 0.3
+        },
+        {
+          "joint": "SHOULDER_L",
+          "index": 11,
+          "sourceXY": [
+            -0.32,
+            -1.0
+          ],
+          "pointXY": [
+            0.3977,
+            0.190702
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "SHOULDER_R",
+          "index": 12,
+          "sourceXY": [
+            0.32,
+            -1.0
+          ],
+          "pointXY": [
+            0.6023,
+            0.190702
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ELBOW_L",
+          "index": 13,
+          "sourceXY": [
+            -0.4,
+            -0.5
+          ],
+          "pointXY": [
+            0.372125,
+            0.310585
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "WRIST_L",
+          "index": 15,
+          "sourceXY": [
+            -0.26,
+            -0.1
+          ],
+          "pointXY": [
+            0.416881,
+            0.406491
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ELBOW_R",
+          "index": 14,
+          "sourceXY": [
+            0.46,
+            -0.62
+          ],
+          "pointXY": [
+            0.647057,
+            0.281813
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "WRIST_R",
+          "index": 16,
+          "sourceXY": [
+            0.26,
+            -1.18
+          ],
+          "pointXY": [
+            0.583119,
+            0.147544
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "HIP_L",
+          "index": 23,
+          "sourceXY": [
+            -0.2,
+            0.0
+          ],
+          "pointXY": [
+            0.436062,
+            0.430468
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "HIP_R",
+          "index": 24,
+          "sourceXY": [
+            0.2,
+            0.0
+          ],
+          "pointXY": [
+            0.563938,
+            0.430468
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "KNEE_L",
+          "index": 25,
+          "sourceXY": [
+            -0.2,
+            1.0
+          ],
+          "pointXY": [
+            0.436062,
+            0.670234
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "KNEE_R",
+          "index": 26,
+          "sourceXY": [
+            0.2,
+            1.0
+          ],
+          "pointXY": [
+            0.563938,
+            0.670234
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ANKLE_L",
+          "index": 27,
+          "sourceXY": [
+            -0.22,
+            1.92
+          ],
+          "pointXY": [
+            0.429669,
+            0.890819
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "ANKLE_R",
+          "index": 28,
+          "sourceXY": [
+            0.22,
+            1.92
+          ],
+          "pointXY": [
+            0.570331,
+            0.890819
+          ],
+          "weight": 1.0
+        },
+        {
+          "joint": "TOE_L",
+          "index": 31,
+          "sourceXY": [
+            -0.24,
+            2.0
+          ],
+          "pointXY": [
+            0.423275,
+            0.91
+          ],
+          "weight": 0.5
+        },
+        {
+          "joint": "TOE_R",
+          "index": 32,
+          "sourceXY": [
+            0.24,
+            2.0
+          ],
+          "pointXY": [
+            0.576725,
+            0.91
+          ],
+          "weight": 0.5
+        }
+      ],
+      "strokes": [
+        [
+          [
+            0.452047,
+            0.094795
+          ],
+          [
+            0.5,
+            0.09
+          ],
+          [
+            0.547953,
+            0.094795
+          ]
+        ],
+        [
+          [
+            0.3977,
+            0.190702
+          ],
+          [
+            0.6023,
+            0.190702
+          ]
+        ],
+        [
+          [
+            0.3977,
+            0.190702
+          ],
+          [
+            0.372125,
+            0.310585
+          ],
+          [
+            0.416881,
+            0.406491
+          ]
+        ],
+        [
+          [
+            0.6023,
+            0.190702
+          ],
+          [
+            0.647057,
+            0.281813
+          ],
+          [
+            0.583119,
+            0.147544
+          ]
+        ],
+        [
+          [
+            0.3977,
+            0.190702
+          ],
+          [
+            0.436062,
+            0.430468
+          ]
+        ],
+        [
+          [
+            0.6023,
+            0.190702
+          ],
+          [
+            0.563938,
+            0.430468
+          ]
+        ],
+        [
+          [
+            0.436062,
+            0.430468
+          ],
+          [
+            0.563938,
+            0.430468
+          ]
+        ],
+        [
+          [
+            0.436062,
+            0.430468
+          ],
+          [
+            0.436062,
+            0.670234
+          ],
+          [
+            0.429669,
+            0.890819
+          ],
+          [
+            0.423275,
+            0.91
+          ]
+        ],
+        [
+          [
+            0.563938,
+            0.430468
+          ],
+          [
+            0.563938,
+            0.670234
+          ],
+          [
+            0.570331,
+            0.890819
+          ],
+          [
+            0.576725,
+            0.91
+          ]
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_ai_direct_resolution_title">AI ダイレクトの既定の解像度</string>
+    <string name="moon_ai_direct_resolution_note">保存する AI ダイレクト画像のサイズを調整します。モデルの標準解像度とは異なり、元の写真の変更や追加のモデル呼び出しはありません。</string>
+</resources>

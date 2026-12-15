@@ -1,0 +1,6 @@
+<resources>
+    <string name="moon_photo_retry_not_started">再試行できませんでした。処理の状態が変わったか、保存できませんでした。待ち行列を確認してください。</string>
+    <string name="moon_photo_retry_scheduler_failed">再試行は記録されましたが、バックグラウンド処理は開始されていません。アプリを開き直して待ち行列を確認してください。</string>
+    <string name="moon_photo_retry_local_queued">保存の再試行を予約しました。写真は再送しません。</string>
+    <string name="moon_photo_retry_remote_queued">未送信の処理を待ち行列に戻しました。送信はまだ確認されていません。</string>
+</resources>
