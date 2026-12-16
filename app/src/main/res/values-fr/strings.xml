@@ -117,7 +117,7 @@
     <string name="moon_retro_summary">Finition et filtres sans changer le mode de prise de vue</string>
     <string name="moon_director_mode">Mode réalisateur</string>
     <string name="moon_github">Profil GitHub</string>
-    <string name="moon_composition_grid">Grille de composition</string>
+    <string name="moon_composition_grid">Lignes de composition</string>
     <plurals name="moon_photo_count">
         <item quantity="one">%d photo</item>
         <item quantity="other">%d photos</item>

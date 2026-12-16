@@ -1702,7 +1702,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         }
         val grids = CompositionGrid.entries
-        row("构图网格", grids.map { it.label }, grids.indexOf(compositionGrid)) { i ->
+        row("构图线条", grids.map { it.label }, grids.indexOf(compositionGrid)) { i ->
             setCameraGrid(grids[i]); true
         }
         if (!videoMode) {
@@ -1848,7 +1848,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         if (!retroChrome && !videoMode && !ultraSelected) actions += ("画幅 · " + stillFrame.label) to { showStillFrames() }
         if (!videoMode) actions += "原片画质" to { showOriginalCaptureOptions() }
-        actions += "构图网格" to { showGridOptions() }
+        actions += "构图线条" to { showGridOptions() }
         if (videoMode && recording == null) {
             actions += (if (silentNextVideo) "恢复有声" else "本次静音") to {
                 silentNextVideo = !silentNextVideo
@@ -3224,8 +3224,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun showGridOptions() {
         val choices = CompositionGrid.entries
-        val builder = AlertDialog.Builder(this).setTitle("构图网格")
-            .setSingleChoiceItems(choices.map { it.label }.toTypedArray(), choices.indexOf(compositionGrid)) { dialog, i ->
+        val builder = AlertDialog.Builder(this).setTitle("构图线条")
+            .setSingleChoiceItems(choices.map { "${it.label} · ${it.note}" }.toTypedArray(), choices.indexOf(compositionGrid)) { dialog, i ->
                 setCameraGrid(choices[i])
                 dialog.dismiss()
             }.setNegativeButton("关闭", null)

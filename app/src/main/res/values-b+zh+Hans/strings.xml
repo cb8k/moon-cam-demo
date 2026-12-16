@@ -117,7 +117,7 @@
     <string name="moon_retro_summary">机身材质与配套滤镜，不切换拍摄模式</string>
     <string name="moon_director_mode">导演模式</string>
     <string name="moon_github">GitHub 主页</string>
-    <string name="moon_composition_grid">构图网格</string>
+    <string name="moon_composition_grid">构图线条</string>
     <plurals name="moon_photo_count">
         <item quantity="other">%d 张</item>
     </plurals>

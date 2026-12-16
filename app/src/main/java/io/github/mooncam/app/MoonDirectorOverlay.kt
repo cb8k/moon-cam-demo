@@ -68,7 +68,7 @@ class MoonDirectorOverlay(context: Context) : View(context) {
                 projected.right - density, projected.bottom - density, Path.Direction.CW)
             drawPath(canvas, curve, .65f, 150)
         }
-        for (line in MoonDirectorGuideGeometry.strokes(item)) {
+        for ((strokeIndex, line) in MoonDirectorGuideGeometry.strokes(item).withIndex()) {
             val head = line.points.firstOrNull() ?: continue
             curve.rewind()
             val first = projected.point(head)
@@ -78,7 +78,11 @@ class MoonDirectorOverlay(context: Context) : View(context) {
                 curve.lineTo(next.x,next.y)
             }
             if (line.closed) curve.close()
-            drawPath(canvas, curve, 1.6f, 237)
+            // First stroke is the main guide; the rest support it.
+            if (strokeIndex == 0) drawPath(canvas, curve, 1.6f, 237) else drawPath(canvas, curve, 1.0f, 150)
+            curve.rewind()
+            curve.addCircle(first.x, first.y, 1.9f * density, Path.Direction.CW)
+            drawPath(canvas, curve, 1.2f, 220)
         }
         val fashion = MoonDirectorFashion.art(item.id)
         if (fashion != null && !jointsOnly) {
@@ -113,6 +117,8 @@ class MoonDirectorOverlay(context: Context) : View(context) {
     private fun drawContour(canvas: Canvas, w: Float, h: Float, variant: DirectorBody.Variant) {
         val leaning = variant == DirectorBody.Variant.CONTRAPPOSTO
         val bust = variant == DirectorBody.Variant.PORTRAIT
+        val sitting = variant == DirectorBody.Variant.SITTING
+        val walking = variant == DirectorBody.Variant.WALKING
         curve.rewind()
         fun start(x: Float,y: Float) = curve.moveTo(x*w,y*h)
         fun q(x1: Float,y1: Float,x2: Float,y2: Float) = curve.quadTo(x1*w,y1*h,x2*w,y2*h)
@@ -138,7 +144,17 @@ class MoonDirectorOverlay(context: Context) : View(context) {
                 q(.25f,.19f,.25f,.10f); l(.21f,-.10f)
             }
             q(.16f,-.04f,.22f,.06f); q(.25f,.14f,.20f,.20f)
-            if (leaning) {
+            if (sitting) {
+                q(.30f,.16f,.42f,.24f); q(.44f,.34f,.34f,.44f)
+                q(.28f,.50f,.16f,.50f); q(.10f,.42f,.02f,.30f)
+                q(-.06f,.40f,-.16f,.46f); q(-.26f,.50f,-.34f,.48f)
+                q(-.38f,.40f,-.26f,.28f); q(-.24f,.14f,-.21f,-.02f)
+            } else if (walking) {
+                q(.22f,.26f,.34f,.40f); q(.44f,.48f,.32f,.50f)
+                q(.22f,.44f,.08f,.30f); q(-.02f,.36f,-.16f,.44f)
+                q(-.28f,.50f,-.36f,.46f); q(-.30f,.32f,-.24f,.18f)
+                q(-.26f,.06f,-.21f,-.02f)
+            } else if (leaning) {
                 q(.15f,.31f,.08f,.43f); q(.19f,.50f,.07f,.50f)
                 q(-.02f,.50f,-.07f,.46f); q(-.10f,.39f,.01f,.12f)
                 q(-.02f,.21f,-.12f,.32f); q(-.19f,.41f,-.15f,.47f)

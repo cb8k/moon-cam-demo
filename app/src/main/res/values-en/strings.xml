@@ -117,7 +117,7 @@
     <string name="moon_retro_summary">Camera finish and filters without changing shooting mode</string>
     <string name="moon_director_mode">Director mode</string>
     <string name="moon_github">GitHub profile</string>
-    <string name="moon_composition_grid">Composition grid</string>
+    <string name="moon_composition_grid">Composition lines</string>
     <plurals name="moon_photo_count">
         <item quantity="one">%d photo</item>
         <item quantity="other">%d photos</item>

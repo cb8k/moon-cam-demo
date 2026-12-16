@@ -117,7 +117,7 @@
     <string name="moon_retro_summary">撮影モードを変えずに外観とフィルターを変更</string>
     <string name="moon_director_mode">ディレクターモード</string>
     <string name="moon_github">GitHub プロフィール</string>
-    <string name="moon_composition_grid">構図グリッド</string>
+    <string name="moon_composition_grid">構図ライン</string>
     <plurals name="moon_photo_count">
         <item quantity="other">%d 枚</item>
     </plurals>
