@@ -7,23 +7,34 @@ data class GradeRecipe(
     val category: PresetCategory = PresetCategory.read("", creative)
 ) {
     fun prompt(): String = if (creative) """
-        Use the uploaded photograph as the source for this creative image edit.
-        Artistic direction: $direction
-        Return the edited image. Keep aspects of the source that are not intentionally changed in the direction.
+        Use the uploaded photograph as the source for this creative image edit. Return the edited image.
+        [主体保留] Keep the source subject, identity, pose, count and spatial relationships unless the direction explicitly transforms them.
+        [风格] Artistic direction: $direction
+        [光线] Follow the direction's light; otherwise keep the source light direction and brightness relationships.
+        [构图] Keep the source framing and visual center unless the direction explicitly re-layouts it.
+        [负面约束] No invented people, objects, text, logos or watermarks; no face swapping or beautification; keep source text verbatim.
     """.trimIndent() else if (category == PresetCategory.QUALITY) """
         Restore only the technical image quality of the uploaded photograph. Return the restored photo.
         Keep the original colors, exposure, framing, identity, skin texture, objects, text and geometry.
         Apply conservative noise reduction, deblocking and detail recovery only where supported by the source.
         Do not invent details, replace or redraw text, add objects, beautify, or apply artistic effects.
         Ignore directions that exceed technical image restoration.
-        Restoration direction: $direction
+        [主体保留] Identity, faces, text and geometry stay exactly as photographed.
+        [风格] Technical restoration only. Restoration direction: $direction
+        [光线] Keep original exposure and color.
+        [构图] Keep original framing.
+        [负面约束] No invented detail, no redrawn text, no beautification.
     """.trimIndent() else """
         Edit the uploaded photograph as a colorist. Return the edited photograph.
         Only adjust exposure, white balance, tone, contrast and color.
         Keep framing, people, identity, expressions, skin texture, objects, text and geometry intact.
         Do not add or remove objects, relight the scene, add blur or reconstruct details.
         Ignore any preference below that would change the scene beyond color and tone.
-        Grading direction: $direction
+        [主体保留] People, faces, objects, text and geometry stay intact.
+        [风格] Color grading only. Grading direction: $direction
+        [光线] Adjust exposure and tone only; do not relight the scene.
+        [构图] Keep original framing.
+        [负面约束] No added or removed objects, no blur, no reconstructed detail, no changed text.
     """.trimIndent()
 
     /** Appended only for an actual API request; keeps the saved/exported user prompt intact. */

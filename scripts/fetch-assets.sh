@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Fetch Moon-Cam binary assets (recipe covers, reference photos, sounds,
-# gradle wrapper jar) from the v1.2.6 GitHub Release and unpack them into
+# gradle wrapper jar) from the v1.3.2 GitHub Release and unpack them into
 # the source tree. Binaries are kept out of git history; see
 # THIRD_PARTY_NOTICES.md for attribution.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-URL="https://github.com/cb8k/moon-cam-demo/releases/download/v1.2.6/moon-cam-binary-assets.zip"
-SHA="ac8e489c50be22e5da72a23415ee41352b1d0356612d55a596a1d86f50e40fc0"
+URL="https://github.com/cb8k/moon-cam-demo/releases/download/v1.3.2/moon-cam-binary-assets.zip"
+SHA="0da230474340d52e244fdd70b516520ab8012cb5b5b67e086f7bcaf65f77b117"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 curl -fL "$URL" -o "$TMP/assets.zip"

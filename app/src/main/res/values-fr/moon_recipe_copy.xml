@@ -234,4 +234,9 @@
     <string name="moon_recipe_external">"Brouillon externe · %1$s"</string>
     <string name="moon_recipe_title_format">"Recette : %1$s"</string>
     <string name="moon_recipe_prompt_warning">"Prompt original utilisé pour la génération."</string>
+    <string name="moon_subject_person">"Personnes"</string>
+    <string name="moon_subject_food">"Cuisine"</string>
+    <string name="moon_subject_close">"Gros plan"</string>
+    <string name="moon_subject_far">"Paysage"</string>
+    <string name="moon_subject_diy">"Remix DIY"</string>
 </resources>

@@ -105,7 +105,7 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
         if (tab != "全部" && tab !in MoonRecipeSubjects.groups) return emptyList()
         val tags = browseRecipes(recipes, tab, "", "", favorites).asSequence().filterNot { it.custom }
             .flatMap { discoveryTags(it, tab).asSequence() }.toSet()
-        val featured = listOf("单人", "群像", "画质", "调色", "海报", "平面", "未来影像")
+        val featured = listOf("单人", "群像", "画质", "调色", "海报", "平面", "未来影像", "版式", "艺术家")
         return featured.filter { it in tags } + (tags - featured.toSet()).sorted()
     }
 
@@ -126,13 +126,9 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
         ).keys
         // Hand-reviewed directions whose primary subject is a new glyph, mark or type layout.
         // Do not infer from tags: photo-led collage, editorial layouts and portraits stay visible.
-        private val retiredFromDiscovery = setOf(
-            "ml-va-0011", "ml-va-0012", "ml-va-0014", "ml-va-0022", "ml-va-0024", "ml-va-0029",
-            "ml-va-0031", "ml-va-0041", "ml-va-0042", "ml-va-0043", "ml-va-0044", "ml-va-0045",
-            "ml-va-0047", "ml-va-0049", "ml-va-0054", "ml-va-0057", "ml-va-0058", "ml-va-0062",
-            "ml-va-0076", "ml-va-0077", "ml-va-0086", "ml-va-0088", "ml-va-0089", "ml-va-0092",
-            "ml-va-0095"
-        )
+        // 2026-12-16 prompt-library cleanup removed glyph/type-led and slogan entries
+        // from the bundled archive outright; nothing is merely hidden any more.
+        private val retiredFromDiscovery = emptySet<String>()
         val volumes = VisualArchiveTaxonomy.displayGroups
         val empty = MoonVisualArchive(emptyList())
         fun read(json: String): MoonVisualArchive {

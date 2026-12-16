@@ -234,4 +234,9 @@
     <string name="moon_recipe_external">"外部アプリの下書き・%1$s"</string>
     <string name="moon_recipe_title_format">"レシピ：%1$s"</string>
     <string name="moon_recipe_prompt_warning">"生成に使われる元のプロンプトです。"</string>
+    <string name="moon_subject_person">"人物"</string>
+    <string name="moon_subject_food">"グルメ"</string>
+    <string name="moon_subject_close">"近景"</string>
+    <string name="moon_subject_far">"遠景"</string>
+    <string name="moon_subject_diy">"DIYリミックス"</string>
 </resources>

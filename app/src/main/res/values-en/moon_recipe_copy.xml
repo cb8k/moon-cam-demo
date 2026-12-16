@@ -234,4 +234,9 @@
     <string name="moon_recipe_external">"External draft · %1$s"</string>
     <string name="moon_recipe_title_format">"Recipe: %1$s"</string>
     <string name="moon_recipe_prompt_warning">"Original prompt used for generation."</string>
+    <string name="moon_subject_person">"People"</string>
+    <string name="moon_subject_food">"Food"</string>
+    <string name="moon_subject_close">"Close-up"</string>
+    <string name="moon_subject_far">"Landscape"</string>
+    <string name="moon_subject_diy">"DIY Remix"</string>
 </resources>

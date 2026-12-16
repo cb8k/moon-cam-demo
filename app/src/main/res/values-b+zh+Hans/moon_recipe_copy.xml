@@ -234,4 +234,9 @@
     <string name="moon_recipe_external">"外部草稿 · %1$s"</string>
     <string name="moon_recipe_title_format">"方案：%1$s"</string>
     <string name="moon_recipe_prompt_warning">"以下为原始提示词（生成时使用）。"</string>
+    <string name="moon_subject_person">"人物"</string>
+    <string name="moon_subject_food">"美食"</string>
+    <string name="moon_subject_close">"近景"</string>
+    <string name="moon_subject_far">"远景"</string>
+    <string name="moon_subject_diy">"DIY发散"</string>
 </resources>

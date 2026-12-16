@@ -99,6 +99,82 @@ internal fun AppCompatActivity.showPresetLibrary(
             body.addView(this)
         }
     } else null
+    // AI 直出上滑面板顶部：当前正在用的提示词方案名+内容预览，点开看全文；下方列表切换。
+    var updateCurrentCard: () -> Unit = {}
+    if (captureSheet) {
+        val active = all.firstOrNull { it.id == activeId }
+        val cardTitle = TextView(this).apply {
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ink)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val cardPreview = TextView(this).apply {
+            textSize = 12f
+            setTextColor(quietInk)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val cardWords = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(cardTitle)
+            addView(cardPreview, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+        }
+        val card = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(raised)
+            }
+            addView(cardWords, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(TextView(context).apply {
+                text = "›"
+                textSize = 18f
+                setTextColor(quietInk)
+                setPadding(dp(8), 0, 0, 0)
+            })
+            isFocusable = true
+            setOnClickListener {
+                val shown = draft ?: active
+                if (shown != null) {
+                    AlertDialog.Builder(this@showPresetLibrary)
+                        .setTitle(recipeTitle(shown, archive))
+                        .setMessage(MoonRecipePresentation.promptDetail(this@showPresetLibrary, shown) +
+                            "\n\n" + recipeCopy("切换方案：在下方列表选一个，点「使用方案」生效。编辑自定义提示词在设置 · 方案库。"))
+                        .setPositiveButton(recipeCopy("返回"), null)
+                        .showMoonConfirmation(this@showPresetLibrary)
+                }
+            }
+        }
+        updateCurrentCard = {
+            val shown = draft ?: active
+            when {
+                shown == null || shown.recipe.direction.isBlank() -> {
+                    cardTitle.text = recipeCopy("当前提示词 · 还没选方案")
+                    cardPreview.text = recipeCopy("在下方列表选一个方案，点「使用方案」后，拍摄就按这个提示词冲洗。")
+                    card.contentDescription = recipeCopy("当前没有提示词方案，在下方列表选择")
+                }
+                draft != null && draft?.id != active?.id -> {
+                    cardTitle.text = recipeCopy("待使用") + " · " + recipeTitle(shown, archive)
+                    cardPreview.text = (MoonRecipePresentation.summary(this, shown)
+                        ?: shown.recipe.direction).replace(Regex("\\s+"), " ")
+                    card.contentDescription = recipeCopy("待使用提示词") + "：" + recipeTitle(shown, archive) + recipeCopy("，点开看全文")
+                }
+                else -> {
+                    cardTitle.text = recipeCopy("当前提示词") + " · " + recipeTitle(shown, archive)
+                    cardPreview.text = (MoonRecipePresentation.summary(this, shown)
+                        ?: shown.recipe.direction).replace(Regex("\\s+"), " ")
+                    card.contentDescription = recipeCopy("当前提示词") + "：" + recipeTitle(shown, archive) + recipeCopy("，点开看全文")
+                }
+            }
+        }
+        updateCurrentCard()
+        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(4); bottomMargin = dp(8)
+        })
+    }
     val search = EditText(this).apply {
         hint = if (captureSheet) recipeCopy("搜索方案") else recipeCopy("搜索名称、英文、标签或提示词")
         contentDescription = recipeCopy("搜索方案")
@@ -255,6 +331,7 @@ internal fun AppCompatActivity.showPresetLibrary(
             .filter { MoonRecipePresentation.search(this, archive, it, tab, state.subsection, q) }
         if (draft != null && rows.none { it.id == draft?.id }) {
             draft = null
+            updateCurrentCard()
             detailsButton.visibility = View.GONE
             noUpload.text = recipeCopy("只选方案，不上传、不扣费")
             confirmAction?.isEnabled = false
@@ -435,6 +512,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     list.setOnItemClickListener { _, _, index, _ ->
         val p = rows.getOrNull(index) ?: return@setOnItemClickListener
         draft = p
+        updateCurrentCard()
         noUpload.text = if (captureSheet) recipeCopy("已选 · 未上传") else getString(R.string.moon_recipe_chosen, recipeTitle(p, archive))
         detailsButton.visibility = View.VISIBLE
         (useButton ?: dialog.getButton(AlertDialog.BUTTON_POSITIVE))?.apply {

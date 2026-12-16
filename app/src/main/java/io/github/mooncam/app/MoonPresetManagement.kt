@@ -195,7 +195,7 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         if (onManagement != null) addView(action(recipeCopy("管理")) { hideKeyboard(); onManagement() })
     })
     listPage.addView(results, LinearLayout.LayoutParams(-1, 0, 1f))
-    var all = store.all()
+    var all = runCatching { store.all() }.getOrElse { MoonErrorLog.record(this, "preset-library", "store.all: ${it.message}"); GradePresetStore.BUILT_INS }
     val favoriteIds = store.favoriteIds().toMutableSet()
     val archive = store.archive
     var metadata = all.associate { it.id to archive.find(it) }
@@ -215,8 +215,13 @@ internal fun AppCompatActivity.showMoonPresetManagement(
     lateinit var adapter: BaseAdapter
     fun refresh(reset: Boolean = false) {
         val q = search.text.toString().trim()
-        rows = archive.browseRecipes(all, state.tab, state.tag, "", favoriteIds)
-            .filter { MoonRecipePresentation.search(this, archive, it, state.tab, state.tag, q) }
+        rows = runCatching {
+            archive.browseRecipes(all, state.tab, state.tag, "", favoriteIds)
+                .filter { MoonRecipePresentation.search(this, archive, it, state.tab, state.tag, q) }
+        }.getOrElse {
+            MoonErrorLog.record(this, "preset-library", "browse: ${it.message}")
+            all.filter { p -> !p.custom || state.tab == mine }
+        }
         summary.text = getString(R.string.moon_recipe_group_count, recipeCopy(state.tab), rows.size)
         empty.text = when {
             q.isNotEmpty() -> recipeCopy("没有找到匹配的方案")
@@ -364,7 +369,7 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             val p = getItem(position)
             val art = (row.getChildAt(0) as FrameLayout).getChildAt(1) as ImageView
             art.setImageDrawable(null)
-            bindPreview?.invoke(art, p)
+            runCatching { bindPreview?.invoke(art, p) }
             val meta = row.getChildAt(1) as LinearLayout
             (meta.getChildAt(0) as TextView).text = recipeTitle(p, archive)
             (meta.getChildAt(1) as TextView).text = recipeCopy(categoryLabel(p))
@@ -403,7 +408,8 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         }
     }
     fun renderTags() {
-        val options = archive.browseTags(all, state.tab, favoriteIds)
+        val options = runCatching { archive.browseTags(all, state.tab, favoriteIds) }
+            .getOrElse { MoonErrorLog.record(this, "preset-library", "tags: ${it.message}"); emptyList() }
         if (state.tag !in options) state.tag = ""
         tags.removeAllViews()
         tagScroll.visibility = if (options.isEmpty()) View.GONE else View.VISIBLE

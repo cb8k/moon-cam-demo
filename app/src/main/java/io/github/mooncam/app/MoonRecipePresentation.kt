@@ -74,25 +74,27 @@ internal object MoonRecipePresentation {
     }
 
     private val futureTitles = mapOf(
-        "ml-fx-0021" to "霓虹巨城 · 赛博朋克",
-        "ml-fx-0022" to "铬金属流行 · Y2K",
-        "ml-fx-0023" to "黑色未来 · 巨构主义",
-        "ml-fx-0024" to "机器视觉 · 工业未来",
-        "ml-fx-0025" to "液态生物铬 · Y3K",
-        "ml-fx-0026" to "光谱折射 · 光学未来",
-        "ml-fx-0027" to "生态片场 · 软科幻",
-        "ml-fx-0028" to "算法纺织 · 计算机织",
-        "ml-fx-0029" to "数字建构主义海报",
-        "ml-fx-0030" to "点阵印刷 · 后互联网"
+        "ml-fx-0021" to "未来城市街景 · 雨夜霓虹",
+        "ml-fx-0022" to "赛博人像 · 街头霓虹",
+        "ml-fx-0023" to "未来日常 · 智能家居一角",
+        "ml-fx-0024" to "未来物件 · 概念产品台",
+        "ml-fx-0025" to "山海经实拍 · 异兽同框",
+        "ml-fx-0026" to "山海经实拍 · 山野异植",
+        "ml-fx-0027" to "未来旅行 · 轨道站台",
+        "ml-fx-0028" to "未来穿搭 · 日常机能风",
+        "ml-fx-0029" to "未来市集 · 夜市摊位",
+        "ml-fx-0030" to "未来合影 · 全息相框"
     )
 
     private fun stringId(key: String): Int? = when (key) {
         "我的提示词" -> R.string.moon_recipe_copy_001
         "全部" -> R.string.moon_recipe_copy_002
         "收藏" -> R.string.moon_recipe_copy_003
-        "人像" -> R.string.moon_recipe_copy_004
-        "风景" -> R.string.moon_recipe_copy_005
-        "实物" -> R.string.moon_recipe_copy_006
+        "人物" -> R.string.moon_subject_person
+        "美食" -> R.string.moon_subject_food
+        "近景" -> R.string.moon_subject_close
+        "远景" -> R.string.moon_subject_far
+        "DIY发散" -> R.string.moon_subject_diy
         "单人" -> R.string.moon_recipe_copy_007
         "群像" -> R.string.moon_recipe_copy_008
         "画质" -> R.string.moon_recipe_copy_009

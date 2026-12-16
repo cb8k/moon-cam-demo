@@ -54,7 +54,7 @@ internal object MoonDirectorVisionRecommendations {
             .map {
                 Candidate(it.id, clean(it.recipe.title, 42), it.recipe.category.label,
                     MoonRecipeSubjects.groups.filter { group -> MoonRecipeSubjects.supports(it.id, group) },
-                    MoonRecipeSubjects.subjectTags(it.id, "人像"))
+                    MoonRecipeSubjects.subjectTags(it.id, "人物"))
             }
             .filter { it.title.isNotBlank() && it.title !in setOf("原片","跟随相机","跟随相机影调") }
             .distinctBy { it.id }.distinctBy { it.title.lowercase(Locale.ROOT).replace(space,"") }.toList()

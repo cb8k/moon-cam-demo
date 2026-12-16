@@ -1,52 +1,109 @@
 package io.github.mooncam.app
 
-/** Browsing metadata only. Recipe IDs, prompts, request parameters and saved history are unchanged. */
+/**
+ * Browsing metadata only. Recipe IDs, prompts, request parameters and saved history are unchanged.
+ * Groups follow what the source photo is, per Otto's 2026-12-16 taxonomy:
+ * 人物 / 美食 / 近景 / 远景 / DIY发散 (creative reconstruction of any subject).
+ */
 internal object MoonRecipeSubjects {
     const val personalTab = "我的提示词"
-    val groups = listOf("人像", "风景", "实物")
+    val groups = listOf("人物", "美食", "近景", "远景", "DIY发散")
     fun browseTabs() = listOf(personalTab, "全部", "收藏") + groups
+
     private const val PERSON = 1
-    private const val SCENE = 2
-    private const val OBJECT = 4
-    private const val ALL = PERSON or SCENE or OBJECT
+    private const val FOOD = 2
+    private const val CLOSE = 4
+    private const val FAR = 8
+    private const val DIY = 16
+    private const val ALL_SUBJECTS = PERSON or FOOD or CLOSE or FAR
+
     private val routes = mutableMapOf<String, Int>().apply {
         fun add(mask: Int, vararg ids: String) = ids.forEach { id -> put(id, mask) }
-        fun archive(mask: Int, vararg ids: Int) = ids.forEach { i -> put("ml-va-" + i.toString().padStart(4, '0'), mask) }
-        // Original visual archive: route by source-photo suitability, not visual medium.
-        archive(PERSON, 5, 15, 16, 18, 20, 21, 25, 27, 33, 38, 39, 40, 46, 55, 59, 67,
-            68, 69, 70, 71, 75, 78, 79, 80, 81, 82, 83, 85, 87, 98, 99)
-        archive(SCENE, 9, 26, 30, 52, 56, 63, 90, 94)
-        archive(OBJECT, 2, 4, 6, 10, 17, 48, 53, 60, 61, 65, 66, 73, 84, 91, 97)
-        // These photo-led conversions accept a recognizable subject of multiple types.
-        archive(ALL, 1, 3, 7, 8, 13, 19, 23, 28, 32, 34, 35, 36, 37, 50, 51, 64, 72, 74, 93, 96, 100)
-        add(PERSON or OBJECT, "ml-fx-0021", "ml-fx-0022", "ml-fx-0025", "ml-fx-0026",
-            "ml-fx-0027", "ml-fx-0028", "ml-fx-0030")
-        add(SCENE or OBJECT, "ml-fx-0023", "ml-fx-0024", "ml-fx-0029")
-        add(PERSON,"quality_skin","color_moonlight","color_stage_led","stage")
-        add(SCENE,"color_rain","artist_monet","creative_travel_ink")
-        add(SCENE or OBJECT,"quality_night_noise")
-        add(OBJECT,"creative_defocus_grid")
-        add(ALL,"camera_look","natural","film","mono","quality_motion","quality_clean","color_tungsten","color_film_muted",
-            "style_naive","style_riso","style_woodcut","artist_hokusai","artist_matisse","artist_klee",
-            "layout_album","layout_contact","creative_abstract_geometry","creative_neon_spirit","creative_constructivism")
-    }.toMap()
-    // Specific single-subject treatments plus general adjustments compatible with either headcount.
-    private val singlePortrait = setOf("ml-va-0015","ml-va-0018","ml-va-0071","ml-fx-0030",
-        "quality_skin","color_moonlight","natural","mono","color_stage_led","stage")
-    private val groupPortrait = setOf("ml-va-0038", "ml-va-0040", "ml-va-0081", "ml-va-0087",
-        "ml-pt-0111","ml-pt-0112","ml-pt-0113","ml-pt-0116","ml-pt-0118","ml-pt-0120",
-        "color_stage_led","stage","natural","quality_skin","mono")
-    private fun mask(id: String): Int = routes[id] ?: if (id.startsWith("ml-pt-")) PERSON else 0
-    fun supports(id: String, group: String): Boolean {
-        val groupBit = when (group) { "人像" -> PERSON; "风景" -> SCENE; "实物" -> OBJECT; else -> 0 }
-        return mask(id) and groupBit != 0
-    }
-    fun searchTerms(id: String): List<String> = groups.filter { supports(id, it) }
-        .flatMap { listOf(it) + subjectTags(id, it) }
+        fun va(mask: Int, vararg ids: Int) =
+            ids.forEach { i -> put("ml-va-" + i.toString().padStart(4, '0'), mask or DIY) }
 
-    fun specificity(id: String) = Integer.bitCount(mask(id))
+        // Visual archive (poster/graphic): every entry is a creative reconstruction (DIY发散);
+        // the subject bits say which source photos it suits.
+        va(PERSON, 5, 15, 16, 18, 20, 21, 25, 27, 33, 38, 39, 40, 46, 55, 59, 67,
+            68, 69, 70, 71, 75, 78, 79, 80, 81, 82, 83, 85, 87, 98, 99)
+        va(FAR, 9, 26, 30, 52, 56, 63, 90, 94)
+        va(CLOSE, 2, 4, 6, 10, 17, 48, 53, 60, 61, 65, 66, 73, 84, 91, 97)
+        va(PERSON or CLOSE or FAR, 1, 3, 7, 8, 13, 19, 23, 28, 32, 34, 35, 36, 37,
+            50, 51, 64, 72, 74, 93, 96, 100)
+        // Future-imaging set.
+        // Future-imaging set, rewritten 2026-12-16 into concrete usable scenes.
+        add(FAR or PERSON or DIY, "ml-fx-0021", "ml-fx-0027")          // 未来城市街景 / 轨道站台
+        add(PERSON or DIY, "ml-fx-0022", "ml-fx-0028", "ml-fx-0030")    // 赛博人像 / 机能穿搭 / 全息合影
+        add(CLOSE or FAR or DIY, "ml-fx-0023")                          // 智能家居一角
+        add(CLOSE or DIY, "ml-fx-0024")                                 // 概念产品台
+        add(PERSON or FAR or DIY, "ml-fx-0025")                         // 山海经异兽同框
+        add(FAR or CLOSE or DIY, "ml-fx-0026")                          // 山海经异植
+        add(FOOD or CLOSE or DIY, "ml-fx-0029")                         // 未来夜市摊位
+
+        // Practical built-ins, by subject.
+        add(PERSON, "quality_skin", "color_moonlight", "color_stage_led", "stage",
+            "person_group", "person_backlight")
+        add(FOOD, "food_warm", "food_clean", "food_dark", "food_street")
+        add(CLOSE, "close_macro", "close_product", "close_flower")
+        add(FAR, "far_city", "far_mountain", "far_sea", "color_rain", "artist_monet",
+            "creative_travel_ink")
+        add(FAR or CLOSE, "quality_night_noise")
+        add(CLOSE or DIY, "creative_defocus_grid")
+        add(ALL_SUBJECTS, "camera_look", "natural", "film", "mono", "quality_motion",
+            "quality_clean", "color_tungsten", "color_film_muted")
+        add(ALL_SUBJECTS or DIY, "style_naive", "style_riso", "style_woodcut",
+            "artist_hokusai", "artist_matisse", "artist_klee", "layout_album",
+            "layout_contact", "creative_abstract_geometry", "creative_neon_spirit",
+            "creative_constructivism")
+    }.toMap()
+
+    // Portrait archive ranges: darkroom/documentary stay photo-faithful (人物 only);
+    // painting/print/folk/experimental/digital/material/surreal are also DIY发散.
+    private fun mask(id: String): Int {
+        routes[id]?.let { return it }
+        if (id.startsWith("ml-pt-")) {
+            val n = id.removePrefix("ml-pt-").toIntOrNull() ?: return PERSON
+            return if (n in 101..120) PERSON else PERSON or DIY
+        }
+        if (id.startsWith("ml-va-") || id.startsWith("ml-fx-")) return DIY
+        return 0
+    }
+
+    fun supports(id: String, group: String): Boolean {
+        val bit = when (group) {
+            "人物" -> PERSON; "美食" -> FOOD; "近景" -> CLOSE; "远景" -> FAR; "DIY发散" -> DIY
+            else -> 0
+        }
+        return mask(id) and bit != 0
+    }
+
+    private val synonyms = mapOf(
+        "人物" to listOf("人像", "肖像", "自拍", "合影", "portrait"),
+        "美食" to listOf("食物", "餐桌", "料理", "咖啡", "蛋糕", "food"),
+        "近景" to listOf("特写", "微距", "静物", "产品", "花草", "macro"),
+        "远景" to listOf("风景", "城市", "旅行", "山海", "天际线", "landscape"),
+        "DIY发散" to listOf("创意", "发散", "海报", "拼贴", "抽象", "diy")
+    )
+
+    fun searchTerms(id: String): List<String> = groups.filter { supports(id, it) }
+        .flatMap { listOf(it) + synonyms[it].orEmpty() + subjectTags(id, it) }
+
+    /** Practical subject presets first, then the most subject-specific entries. */
+    fun specificity(id: String): Int {
+        val practical = if (id.startsWith("food_") || id.startsWith("close_") ||
+            id.startsWith("far_") || id.startsWith("person_")) 0 else 10
+        return practical + Integer.bitCount(mask(id))
+    }
+
+    private val singlePortrait = setOf("ml-va-0015", "ml-va-0018", "ml-va-0071", "ml-fx-0030",
+        "quality_skin", "color_moonlight", "natural", "mono", "color_stage_led", "stage",
+        "person_backlight")
+    private val groupPortrait = setOf("ml-va-0038", "ml-va-0040", "ml-va-0081", "ml-va-0087",
+        "ml-pt-0111", "ml-pt-0112", "ml-pt-0113", "ml-pt-0116", "ml-pt-0118", "ml-pt-0120",
+        "color_stage_led", "stage", "natural", "quality_skin", "mono", "person_group")
+
     fun subjectTags(id: String, group: String): List<String> =
-        if (group != "人像" || !supports(id, group)) emptyList()
+        if (group != "人物" || !supports(id, group)) emptyList()
         else buildList {
             if (id.startsWith("ml-pt-") || id in singlePortrait) add("单人")
             if (id in groupPortrait) add("群像")
