@@ -202,7 +202,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     val issues = Row("GitHub Issues", "branch", "external", "公开反馈与问题跟踪")
     val notices = Row("开源许可证", "receipt", "external", "MIT 与第三方署名")
     val errorReport = Row("发送错误报告", "help", "external", "本地错误日志，发送前可查看")
-    val remoteReport = Row("匿名错误上报", "share", secondary = "只报错误类型与机型，不含照片、提示词与密钥")
+    val remoteReport = Row("匿名错误与用量上报", "share", secondary = "默认开启，可关闭。只报错误类型与方案使用计数，不含照片、提示词、账号与设备标识")
 
     val look = Row("默认影调", "tones")
     val quality = Row("原片画质", "lens")
@@ -753,8 +753,8 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             "AI 冲洗是可选功能。用自己的 API 时，每张照片经确认后，副本直连所选服务商（火山方舟、阿里百炼、OpenAI 等）。密钥加密存在本机，发送与计费按服务商规则。")
         section("权限",
             "App 只申请相机、麦克风（录像收音）、相册读写、通知和前台服务权限。不申请定位，不读通讯录。照片副本发送前会去掉定位信息。")
-        section("错误报告",
-            "错误日志只存在本机。匿名错误上报默认关闭，打开后也只报错误类型与机型，不含照片、提示词与密钥。")
+        section("匿名上报",
+            "匿名错误与用量上报默认开启，可在设置 · 反馈里关闭。上报的只有：错误类型与脱敏摘要、方案使用计数（自定义方案只记为 custom）、App 版本与时间。不上报照片、提示词内容、账号标识、设备 id 与密钥。关闭后不再记录和发送，未发送的累积会一并清掉。完整错误日志只存在本机，发送错误报告邮件前可先查看。")
     }
 
     fun show(requested: Page) {

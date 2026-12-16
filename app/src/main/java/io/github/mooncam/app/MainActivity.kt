@@ -1127,6 +1127,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             capturePrefs.edit().putBoolean(KEY_AUTO_DEVELOP, editingProvider() != null).apply()
         }
         gradePresets = GradePresetStore(this)
+        // 提示词库云端实时更新：公开只读、不带 token，启动后台静默拉取；
+        // 有新版才提示，失败/离线继续用本地缓存或内置，不打扰。
+        MoonPromptPack.fetch(this) { result ->
+            if (result is MoonPromptPack.FetchResult.Updated) {
+                showMoonNotice("提示词库已更新", Toast.LENGTH_SHORT)
+            }
+        }
+        // 匿名错误+方案用量上报（默认开，设置 · 反馈可关）：启动时批量发累积，失败静默。
+        MoonTelemetry.flush(this)
         gradeDialogs = GradePresetDialogs(this, gradePresets).also {
             it.pickReverseReference = {
                 reversePhotoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -2682,7 +2691,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val next = !MoonErrorLog.remoteOptIn(this)
             MoonErrorLog.setRemoteOptIn(this, next)
             settingsUi.remoteReport.value(if (next) "开启" else "关闭")
-            showMoonNotice(if (next) "已开启匿名错误上报（不含照片与密钥）" else "已关闭错误上报", Toast.LENGTH_SHORT)
+            // 开：立刻发累积；关：清掉未发送的累积，之后不再记录/发送。
+            if (next) MoonTelemetry.flush(this) else MoonTelemetry.clearPending(this)
+            showMoonNotice(if (next) "已开启匿名上报（错误类型与方案计数，不含照片与提示词）" else "已关闭匿名上报，不再发送", Toast.LENGTH_SHORT)
         }
         settingsUi.checkUpdate.setOnClickListener {
             settingsUi.checkUpdate.note("正在检查…")
@@ -2706,7 +2717,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val next = !MoonErrorLog.remoteOptIn(this)
             MoonErrorLog.setRemoteOptIn(this, next)
             settingsUi.remoteReport.value(if (next) "开启" else "关闭")
-            showMoonNotice(if (next) "已开启匿名错误上报（不含照片与密钥）" else "已关闭错误上报", Toast.LENGTH_SHORT)
+            // 开：立刻发累积；关：清掉未发送的累积，之后不再记录/发送。
+            if (next) MoonTelemetry.flush(this) else MoonTelemetry.clearPending(this)
+            showMoonNotice(if (next) "已开启匿名上报（错误类型与方案计数，不含照片与提示词）" else "已关闭匿名上报，不再发送", Toast.LENGTH_SHORT)
         }
         settingsUi.checkUpdate.setOnClickListener {
                                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.url))) }

@@ -3,7 +3,7 @@
     <string name="moon_intro_gesture_title">"Switch camera modes and open filters"</string>
     <string name="moon_intro_gesture_body">"Swipe sideways for video, photo and direct AI. Tap the bottom arrow or swipe up for filters and recipes."</string>
     <string name="moon_intro_api_title">"AI developing with your own API"</string>
-    <string name="moon_intro_api_body">"Photography and local filters work offline. AI developing is optional: configure your own provider key under Settings, then confirm each photo before it is sent. Keys are stored encrypted on this device."</string>
+    <string name="moon_intro_api_body">"Photography and local filters work offline. AI developing is optional: configure your own provider key under Settings, then confirm each photo before it is sent. Keys are stored encrypted on this device. Anonymous reporting is on by default: error logs and preset-use counts only, with no photos, prompt content or account identifiers. You can turn it off in Settings."</string>
     <string name="moon_intro_results_title">"Compare originals and AI results"</string>
     <string name="moon_intro_results_body">"Compare the original and edits in the gallery. Editing saves a fresh version without overwriting the original."</string>
     <string name="moon_intro_versions_title">"Edit an AI result with text"</string>

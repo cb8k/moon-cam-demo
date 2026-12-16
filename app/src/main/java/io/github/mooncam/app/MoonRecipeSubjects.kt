@@ -42,13 +42,25 @@ internal object MoonRecipeSubjects {
 
         // Practical built-ins, by subject.
         add(PERSON, "quality_skin", "color_moonlight", "color_stage_led", "stage",
-            "person_group", "person_backlight")
+            "person_group", "person_backlight", "person_figurine_desk", "person_90s_film_still",
+        "person_professional_headshot", "person_christmas_seasonal", "person_outfit_swap",
+        "far_landmark_portrait")
         add(FOOD, "food_warm", "food_clean", "food_dark", "food_street")
         add(CLOSE, "close_macro", "close_product", "close_flower")
         add(FAR, "far_city", "far_mountain", "far_sea", "color_rain", "artist_monet",
             "creative_travel_ink")
         add(FAR or CLOSE, "quality_night_noise")
         add(CLOSE or DIY, "creative_defocus_grid")
+        // Trending set merged 2026-12-16 (1.3.3).
+        add(PERSON or DIY, "person_figurine_desk")
+        add(PERSON, "person_90s_film_still", "person_professional_headshot",
+            "person_christmas_seasonal", "person_outfit_swap")
+        add(FOOD or DIY, "food_dish_poster", "food_ingredient_poster")
+        add(CLOSE, "close_white_background")
+        add(CLOSE or DIY, "close_miniature_world", "creative_animal_worker")
+        add(FAR or DIY, "far_giant_object_city", "far_qinglv_mountains")
+        add(PERSON or FAR, "far_landmark_portrait")
+        add(ALL_SUBJECTS or DIY, "creative_watercolor_redraw", "creative_social_cover")
         add(ALL_SUBJECTS, "camera_look", "natural", "film", "mono", "quality_motion",
             "quality_clean", "color_tungsten", "color_film_muted")
         add(ALL_SUBJECTS or DIY, "style_naive", "style_riso", "style_woodcut",
@@ -59,7 +71,21 @@ internal object MoonRecipeSubjects {
 
     // Portrait archive ranges: darkroom/documentary stay photo-faithful (人物 only);
     // painting/print/folk/experimental/digital/material/surreal are also DIY发散.
+    /** 云端 subjects 映射优先（id -> 分组名）；包里没有该 id 时回退内置 routes。 */
+    private fun cloudMask(id: String): Int {
+        val groups = MoonPromptPack.currentOrNull()?.subjects?.get(id) ?: return 0
+        var mask = 0
+        for (group in groups) {
+            mask = mask or when (group) {
+                "人物" -> PERSON; "美食" -> FOOD; "近景" -> CLOSE; "远景" -> FAR; "DIY发散" -> DIY
+                else -> 0
+            }
+        }
+        return mask
+    }
+
     private fun mask(id: String): Int {
+        cloudMask(id).takeIf { it != 0 }?.let { return it }
         routes[id]?.let { return it }
         if (id.startsWith("ml-pt-")) {
             val n = id.removePrefix("ml-pt-").toIntOrNull() ?: return PERSON

@@ -37,6 +37,9 @@ open class GenerationWorker(
     }
 
     override fun doWork(): Result {
+        // 进程可能只为冲洗任务被拉起（没走 MainActivity）：先载入提示词包缓存，
+        // 让 MoonPromptGuard 用上云端锁定段。
+        MoonPromptPack.ensureLoaded(applicationContext)
         val local = inputData.getBoolean(GenerationWorkScheduler.SAVE_ONLY, false)
 
         if (local) {

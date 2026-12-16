@@ -15,8 +15,18 @@ internal object MoonPromptGuard {
             3. 只有配方明确要求且用户没有给出文字时，才可用一行简短、真实且可读的标题；若无法可靠呈现则留空。没有明确排字需求时不要添加文案、随机小字、装饰性伪字或水印。手写、套色和印刷错位只允许改变字的外观，不得损害字形识别。
         """.trimIndent()
 
+    /**
+     * 云端包带 guard 时用云端锁定段（包在启动/store 初始化时从缓存载入单例，
+     * 刷新后自动生效）；无包或包里没 guard 时回退内置 v3。
+     */
+    private fun activeRules(): String =
+        MoonPromptPack.currentOrNull()?.guard?.takeIf { it.isNotBlank() } ?: rules
+
     internal fun apply(base: String): String {
         val normalized = base.trimEnd()
-        return if (normalized.endsWith(rules)) normalized else normalized + "\n\n" + rules
+        val active = activeRules()
+        // 已带任一版锁定段（内置或云端）都不重复叠加。
+        if (normalized.endsWith(active) || normalized.endsWith(rules)) return normalized
+        return normalized + "\n\n" + active
     }
 }

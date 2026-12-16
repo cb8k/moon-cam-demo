@@ -48,20 +48,26 @@ internal fun AppCompatActivity.showPresetLibrary(
     val quietInk = retro?.muted ?: optical.quiet
     val fill = retro?.panel ?: optical.base
     val raised = retro?.plateStart ?: if (optical.day) 0xffeeeff2.toInt() else 0xff252930.toInt()
-    val all = store.all()
-    val favorites = store.favoriteIds().toMutableSet()
+    // 与方案库一致的进入兜底：store 异常时用内置列表打开，不闪退。
+    var all = runCatching { store.all() }.getOrElse {
+        MoonErrorLog.record(this, "preset-picker", "store.all: ${it.message}")
+        GradePresetStore.BUILT_INS
+    }
+    val favorites = runCatching { store.favoriteIds() }.getOrDefault(emptySet()).toMutableSet()
     fun label(category: PresetCategory) = recipeCopy(when (category) {
         PresetCategory.QUALITY -> "画质"
         PresetCategory.COLOR -> "调色"
         PresetCategory.STYLE, PresetCategory.ARTIST -> "风格"
         PresetCategory.LAYOUT -> "版式"
     })
-    val archive = store.archive
+    var archive = store.archive
     val mine = MoonRecipeSubjects.personalTab
     val groups = MoonRecipeSubjects.browseTabs()
     var category = state.category.coerceIn(groups.indices)
     if (captureSheet && !state.hasOpened) category = groups.indexOf("收藏")
-    val subjectSubcategories = groups.associateWith { archive.browseTags(all, it, favorites) }
+    var subjectSubcategories = groups.associateWith {
+        runCatching { archive.browseTags(all, it, favorites) }.getOrDefault(emptyList())
+    }
     fun subcategories(tab: String) = subjectSubcategories[tab].orEmpty()
     if (state.subsection !in subcategories(groups[category])) state.subsection = ""
     var draft: GradePreset? = null
@@ -228,11 +234,12 @@ internal fun AppCompatActivity.showPresetLibrary(
         state.query = search.text.toString()
         state.category = category
     }
-    if (onExtra != null) body.addView(LinearLayout(this).apply {
+    val extraRow = if (onExtra != null) LinearLayout(this).apply {
         gravity = Gravity.END
         addView(chip(recipeCopy("＋ 新建")) { })
         if (onMore != null) addView(chip("···") { onMore() }.apply { contentDescription = recipeCopy("导入或导出方案包") })
-    })
+        body.addView(this)
+    } else null
     val searchRow = if (captureSheet) LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(search, LinearLayout.LayoutParams(0, -2, 1f))
@@ -327,8 +334,13 @@ internal fun AppCompatActivity.showPresetLibrary(
     fun refresh() {
         val q = search.text.toString().trim()
         val tab = groups[category]
-        rows = archive.browseRecipes(all, tab, state.subsection, "", favorites)
-            .filter { MoonRecipePresentation.search(this, archive, it, tab, state.subsection, q) }
+        rows = runCatching {
+            archive.browseRecipes(all, tab, state.subsection, "", favorites)
+                .filter { MoonRecipePresentation.search(this, archive, it, tab, state.subsection, q) }
+        }.getOrElse {
+            MoonErrorLog.record(this, "preset-picker", "browse: ${it.message}")
+            all.filter { p -> !p.custom || tab == mine }
+        }
         if (draft != null && rows.none { it.id == draft?.id }) {
             draft = null
             updateCurrentCard()
@@ -465,6 +477,37 @@ internal fun AppCompatActivity.showPresetLibrary(
         else list.translationX = 0f
     }
     search.doAfterTextChanged { updateSubVisibility(); refresh() }
+    // 小刷新入口：拉云端提示词包，成功后原地刷新列表（上滑面板挂搜索行，其余挂操作行）。
+    val refreshPackChip = chip(recipeCopy("刷新提示词库")) { view ->
+        view.isEnabled = false
+        view.text = recipeCopy("刷新中…")
+        MoonPromptPack.fetch(this) { result ->
+            view.isEnabled = true
+            view.text = recipeCopy("刷新提示词库")
+            when (result) {
+                is MoonPromptPack.FetchResult.Updated -> {
+                    all = runCatching { store.all() }.getOrDefault(all)
+                    archive = store.archive
+                    subjectSubcategories = groups.associateWith {
+                        runCatching { archive.browseTags(all, it, favorites) }.getOrDefault(emptyList())
+                    }
+                    if (state.subsection !in subcategories(groups[category])) state.subsection = ""
+                    renderSub(resetScroll = true)
+                    refresh()
+                    showMoonNotice(recipeCopy("提示词库已更新到 v${result.version}"))
+                }
+                is MoonPromptPack.FetchResult.UpToDate ->
+                    showMoonNotice(recipeCopy("提示词库已是最新 v${result.version}"))
+                MoonPromptPack.FetchResult.Failed ->
+                    showMoonNotice(recipeCopy("网络失败，继续用本地提示词库"))
+            }
+        }
+    }.apply { textSize = 12f; minWidth = dp(44) }
+    when {
+        searchRow != null -> searchRow.addView(refreshPackChip)
+        extraRow != null -> extraRow.addView(refreshPackChip)
+        else -> selectionLine.addView(refreshPackChip)
+    }
     if (retro == null) {
         val drawable = optical.art().drawable.mutate()
         if (drawable is android.graphics.drawable.BitmapDrawable) drawable.gravity = Gravity.FILL

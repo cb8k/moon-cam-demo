@@ -188,16 +188,19 @@ internal fun AppCompatActivity.showMoonPresetManagement(
     listPage.addView(tabsScroll)
     listPage.addView(tagScroll)
     listPage.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
+    // 刷新提示词库：监听在列表刷新函数就绪后挂（见下方 refreshPackButton.setOnClickListener）。
+    val refreshPackButton = action(recipeCopy("刷新提示词库")) {}
     listPage.addView(LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(40)
         addView(summary, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(refreshPackButton)
         if (onManagement != null) addView(action(recipeCopy("管理")) { hideKeyboard(); onManagement() })
     })
     listPage.addView(results, LinearLayout.LayoutParams(-1, 0, 1f))
     var all = runCatching { store.all() }.getOrElse { MoonErrorLog.record(this, "preset-library", "store.all: ${it.message}"); GradePresetStore.BUILT_INS }
-    val favoriteIds = store.favoriteIds().toMutableSet()
-    val archive = store.archive
+    val favoriteIds = runCatching { store.favoriteIds() }.getOrDefault(emptySet()).toMutableSet()
+    var archive = store.archive
     var metadata = all.associate { it.id to archive.find(it) }
     fun group(p: GradePreset): String = metadata[p.id]?.volume ?: when (p.recipe.category) {
         PresetCategory.LAYOUT -> if (p.recipe.title.contains("海报") || p.recipe.title.contains("招贴")) "海报" else "平面"
@@ -206,7 +209,9 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         PresetCategory.QUALITY -> "画质"
         PresetCategory.COLOR -> "调色"
     }
-    var activeId = store.selected().id
+    // selected() 内部再走 all()：上面 all() 的兜底不能只兜一半，这里同样兜住，
+    // 否则 store 异常时方案库进入即闪退（1.2.8 兜底的漏网点）。
+    var activeId = runCatching { store.selected().id }.getOrDefault(GradePresetStore.DEFAULT_ID)
     fun categoryLabel(p: GradePreset): String = when {
         p.custom -> mine
         else -> metadata[p.id]?.section ?: group(p)
@@ -310,7 +315,7 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             addView(edited, LinearLayout.LayoutParams(0, -2, 1f))
             val makeDefault = action(if (activeId == p.id) recipeCopy("当前默认") else recipeCopy("设为默认"), true) {
                 onMakeDefault(p) {
-                    activeId = store.selected().id
+                    activeId = runCatching { store.selected().id }.getOrDefault(p.id)
                     refresh()
                     if (detail === page) goBack()
                 }
@@ -450,19 +455,44 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         search.removeCallbacks(updateList)
         search.postDelayed(updateList, 100L)
     }
+    fun reloadFromStore() {
+        val now = runCatching { store.all() }.getOrElse {
+            MoonErrorLog.record(this, "preset-library", "reload: ${it.message}"); all
+        }
+        remember()
+        all = now
+        archive = store.archive
+        metadata = all.associate { it.id to archive.find(it) }
+        activeId = runCatching { store.selected().id }.getOrDefault(GradePresetStore.DEFAULT_ID)
+        renderTags()
+        refresh()
+        list.setSelectionFromTop(state.first.coerceIn(0, rows.lastIndex.coerceAtLeast(0)), state.offset)
+    }
+    refreshPackButton.setOnClickListener {
+        hideKeyboard()
+        refreshPackButton.isEnabled = false
+        refreshPackButton.text = recipeCopy("刷新中…")
+        MoonPromptPack.fetch(this) { result ->
+            refreshPackButton.isEnabled = true
+            refreshPackButton.text = recipeCopy("刷新提示词库")
+            when (result) {
+                is MoonPromptPack.FetchResult.Updated -> {
+                    reloadFromStore()
+                    showMoonNotice(recipeCopy("提示词库已更新到 v${result.version}"))
+                }
+                is MoonPromptPack.FetchResult.UpToDate ->
+                    showMoonNotice(recipeCopy("提示词库已是最新 v${result.version}"))
+                MoonPromptPack.FetchResult.Failed ->
+                    showMoonNotice(recipeCopy("网络失败，继续用本地提示词库"))
+            }
+        }
+    }
     onWindowReturn = {
         // Import or export may temporarily cover this dialog. Refresh only if an import
         // actually changed the store so returning to it never rebuilds existing thumbnails.
-        val now = store.all()
-        if (now != all) {
-            remember()
-            all = now
-            metadata = all.associate { it.id to archive.find(it) }
-            activeId = store.selected().id
-            renderTags()
-            refresh()
-            list.setSelectionFromTop(state.first.coerceIn(0, rows.lastIndex.coerceAtLeast(0)), state.offset)
-        }
+        // 云端包在后台更新完成时 all() 内容也会变，同样走这条刷新。
+        val now = runCatching { store.all() }.getOrNull()
+        if (now != null && now != all) reloadFromStore()
     }
     dialog.setContentView(root)
     dialog.onBackPressedDispatcher.addCallback(dialog, object : OnBackPressedCallback(true) {

@@ -8,13 +8,34 @@ import java.util.UUID
 data class GradePreset(val id: String, val recipe: GradeRecipe, val custom: Boolean = false, val imported: Boolean = false)
 
 class GradePresetStore(context: Context) {
+    private val appContext = context.applicationContext
     private val preferences = context.getSharedPreferences(MoonUpgradeCompat.GRADE_PREFS, Context.MODE_PRIVATE)
 
-    internal val archive by lazy {
-        runCatching { context.assets.open("moon_visual_archive.json").bufferedReader().use { MoonVisualArchive.read(it.readText()) } }
+    init {
+        // 云端提示词包单例缓存：建 store 时把磁盘缓存载入，之后每次现取，
+        // 刷新成功后所有 store 实例立刻看到新包，不用重建。
+        MoonPromptPack.ensureLoaded(appContext)
+    }
+
+    private val bundledArchive by lazy {
+        runCatching { appContext.assets.open("moon_visual_archive.json").bufferedReader().use { MoonVisualArchive.read(it.readText()) } }
             .getOrElse { android.util.Log.e("MoonArchive", "Bundled recipe catalog could not be read", it); MoonVisualArchive.empty }
     }
-    private val builtIns by lazy { BUILT_INS + archive.entries.map { it.preset } }
+
+    /** 云端包优先，无包回退内置资产。 */
+    internal val archive: MoonVisualArchive
+        get() = MoonPromptPack.current(appContext)?.archive ?: bundledArchive
+
+    private val builtIns: List<GradePreset>
+        get() {
+            val pack = MoonPromptPack.current(appContext)
+            if (pack == null) return BUILT_INS + bundledArchive.entries.map { it.preset }
+            // 云端 presets 整体替换内置；只兜底补回功能性的基础五套
+            // （跟随相机影调等被 selected()/resolve() 依赖），云端没带也不消失。
+            val cloudIds = pack.presets.mapTo(hashSetOf()) { it.id }
+            val base = BUILT_INS.take(BASE_COUNT).filter { it.id !in cloudIds }
+            return base + pack.presets + pack.archive.entries.map { it.preset }
+        }
 
     fun all(): List<GradePreset> {
         val custom = customPresets()
@@ -45,8 +66,11 @@ class GradePresetStore(context: Context) {
     }
 
     fun noteUsed(id: String): Boolean {
-        if (all().none { it.id == id }) return false
-        return preferences.edit().putString("recent_ids", JSONArray(nextRecents(id)).toString()).commit()
+        val preset = all().firstOrNull { it.id == id } ?: return false
+        val saved = preferences.edit().putString("recent_ids", JSONArray(nextRecents(id)).toString()).commit()
+        // 匿名方案用量计数（默认开、可关；自定义只记 custom，不报本地 id）。
+        if (saved) MoonTelemetry.notePresetUse(appContext, preset)
+        return saved
     }
 
     private fun nextRecents(id: String) = (listOf(id) + recentIds()).distinct().take(5)
@@ -133,6 +157,8 @@ class GradePresetStore(context: Context) {
     companion object {
         const val DEFAULT_ID = "camera_look"
         const val MAX_CUSTOM = 500
+        /** BUILT_INS 头部的基础五套（功能性，不随云端包增删）。 */
+        private const val BASE_COUNT = 5
         val BUILT_INS = listOf(
             GradePreset(DEFAULT_ID, GradeRecipe("跟随相机影调", "跟随取景页的彩色、黑白或人像。", false)),
             GradePreset("natural", GradeRecipe("自然还原", "校正白平衡和轻微偏色，尽量贴近现场。柔和高光，保留阴影与肤色。", false)),

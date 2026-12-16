@@ -8,9 +8,11 @@ import org.json.JSONObject
 
 /**
  * Local error journal for diagnostics. Entries auto-expire after 14 days and
- * the journal is capped, so stale errors never pile up. Nothing leaves the
- * device unless the user opts in to remote reporting or sends it by email.
- * Entries must never contain API keys, prompts or photo data.
+ * the journal is capped, so stale errors never pile up.
+ * Anonymous reporting (error type/desensitized summary + preset-use counts,
+ * see MoonTelemetry) is on by default and can be turned off in Settings;
+ * a manual off is never overridden. Entries must never contain API keys,
+ * prompts or photo data.
  */
 internal object MoonErrorLog {
     private const val PREFS = "moon_error_log"
@@ -52,9 +54,10 @@ internal object MoonErrorLog {
             .edit().remove(KEY_ENTRIES).apply()
     }
 
+    /** 匿名上报开关：默认开启（新装/未设置过），用户手动关过的不覆盖。 */
     fun remoteOptIn(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_REMOTE_OPT_IN, false)
+            .getBoolean(KEY_REMOTE_OPT_IN, true)
 
     fun setRemoteOptIn(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
