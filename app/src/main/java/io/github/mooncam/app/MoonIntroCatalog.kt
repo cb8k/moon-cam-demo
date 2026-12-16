@@ -3,43 +3,37 @@ package io.github.mooncam.app
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 
-/** First launch and the manual share the same chapter order and artwork. */
+/** First launch: AI Direct first, composition director last. Help carries the rest. */
 internal object MoonIntroCatalog {
+    enum class Exit { SHOOT, CONTINUE, CREATE_ACCOUNT, OPEN_LIBRARY }
+
     data class Chapter(
         val frame: String,
         @StringRes val title: Int,
         @DrawableRes val art: Int,
         @StringRes val summary: Int,
-        val helpId: String
+        val primary: Exit,
+        @StringRes val primaryLabel: Int,
+        val secondary: Exit?,
+        @StringRes val secondaryLabel: Int
     )
 
     val chapters = listOf(
-        Chapter("VIEWFINDER", R.string.moon_intro_gesture_title, R.drawable.onboarding_architecture,
-            R.string.moon_intro_gesture_body,
-            "gesture"),
-        Chapter("DIRECTOR", R.string.moon_intro_director_title, R.drawable.moon_director_atlas,
-            R.string.moon_intro_director_body,
-            "director"),
-        Chapter("DEVELOP", R.string.moon_intro_api_title, R.drawable.onboarding_roll,
-            R.string.moon_intro_api_body,
-            "api"),
-        Chapter("CONTACT SHEET", R.string.moon_intro_results_title, R.drawable.onboarding_compare,
-            R.string.moon_intro_results_body,
-            "results"),
-        Chapter("SECOND EXPOSURE", R.string.moon_intro_versions_title, R.drawable.onboarding_portrait,
-            R.string.moon_intro_versions_body,
-            "versions"),
-        Chapter("CAMERA ROLL", R.string.moon_intro_local_photo_title, R.drawable.moon_film_sample_scenic,
-            R.string.moon_intro_local_photo_body,
-            "local_photo"),
-        Chapter("FIELD NOTES", R.string.moon_intro_import_prompt_title, R.drawable.moon_film_camera_instant,
-            R.string.moon_intro_import_prompt_body,
-            "import_prompt"),
-        Chapter("MOTION", R.string.moon_intro_video_specs_title, R.drawable.moon_film_sample_night,
-            R.string.moon_intro_video_specs_body,
-            "video_specs"),
-        Chapter("MARK & KEEP", R.string.moon_intro_favorites_title, R.drawable.moon_film_camera_35,
-            R.string.moon_intro_favorites_body,
-            "favorites")
+        Chapter("AI DIRECT", R.string.moon_intro3_direct_title, R.drawable.onboarding_ui_direct,
+            R.string.moon_intro3_direct_body,
+            Exit.SHOOT, R.string.moon_intro3_try_direct,
+            Exit.CONTINUE, R.string.moon_intro2_continue),
+        Chapter("RECIPES", R.string.moon_intro3_market_title, R.drawable.onboarding_ui_market,
+            R.string.moon_intro3_market_body,
+            Exit.OPEN_LIBRARY, R.string.moon_intro3_pick_recipe,
+            Exit.CONTINUE, R.string.moon_intro2_continue),
+        Chapter("DEVELOP", R.string.moon_intro3_develop_title, R.drawable.onboarding_ui_develop,
+            R.string.moon_intro3_develop_body,
+            Exit.SHOOT, R.string.moon_intro2_shoot_first,
+            Exit.CONTINUE, R.string.moon_intro2_continue),
+        Chapter("DIRECTOR", R.string.moon_intro3_director_title, R.drawable.onboarding_ui_director,
+            R.string.moon_intro3_director_body,
+            Exit.SHOOT, R.string.moon_intro2_start,
+            Exit.SHOOT, R.string.moon_intro3_try_director)
     )
 }

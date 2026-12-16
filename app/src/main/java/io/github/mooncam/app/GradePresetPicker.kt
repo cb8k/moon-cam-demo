@@ -496,6 +496,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     val refreshPackChip = chip(recipeCopy("刷新提示词库")) { view ->
         view.isEnabled = false
         view.text = recipeCopy("刷新中…")
+        MoonDirectorGuidePack.fetch(this)
         MoonPromptPack.fetch(this) { result ->
             view.isEnabled = true
             view.text = recipeCopy("刷新提示词库")

@@ -78,25 +78,20 @@ class MoonDirectorOverlay(context: Context) : View(context) {
                 curve.lineTo(next.x,next.y)
             }
             if (line.closed) curve.close()
-            // First stroke is the main guide; the rest support it.
-            if (strokeIndex == 0) drawPath(canvas, curve, 1.6f, 237) else drawPath(canvas, curve, 1.0f, 150)
-            curve.rewind()
-            curve.addCircle(first.x, first.y, 1.9f * density, Path.Direction.CW)
-            drawPath(canvas, curve, 1.2f, 220)
+            // First stroke is the main guide; the rest support it. Thin and
+            // translucent so the lines never cover the subject (1.3.7).
+            if (strokeIndex == 0) drawPath(canvas, curve, 1.3f, 215) else drawPath(canvas, curve, 0.9f, 140)
         }
-        val fashion = MoonDirectorFashion.art(item.id)
-        if (fashion != null && !jointsOnly) {
-            MoonDirectorFashion.paint(canvas, frame, fashion, density, stroke, curve)
-        } else if (MoonDirectorGuideGeometry.calibratedSquare(item.id) == null) {
-            // A licensed reference may already carry its measured contour.
-            item.body?.let { drawBody(canvas, frame, it) }
-        }
+        // No traced body contour / fashion outline any more: the subject box
+        // in the practical guides says where to stand. Skeleton joints remain
+        // only when the user explicitly picks the skeleton guide style.
+        if (jointsOnly) item.body?.let { drawBody(canvas, frame, it) }
         canvas.restoreToCount(save)
     }
 
     private fun drawPath(canvas: Canvas, path: Path, widthDp: Float, alpha: Int) {
-        stroke.strokeWidth = (widthDp + 2f) * density
-        stroke.color = Color.argb(217, 10, 15, 24)
+        stroke.strokeWidth = (widthDp + 1.2f) * density
+        stroke.color = Color.argb(150, 10, 15, 24)
         canvas.drawPath(path, stroke)
         stroke.strokeWidth = widthDp * density
         stroke.color = Color.argb(alpha, 235, 240, 252)
@@ -109,69 +104,8 @@ class MoonDirectorOverlay(context: Context) : View(context) {
         val h = frame.height() * body.height
         // Reference proportions are fixed; landscape previews do not horizontally stretch the figure.
         val w = min(frame.width() * .72f, h * .46f)
-        if (jointsOnly) drawJoints(canvas, w, h, body.variant)
-        else drawContour(canvas, w, h, body.variant)
+        drawJoints(canvas, w, h, body.variant)
         canvas.restoreToCount(save)
-    }
-
-    private fun drawContour(canvas: Canvas, w: Float, h: Float, variant: DirectorBody.Variant) {
-        val leaning = variant == DirectorBody.Variant.CONTRAPPOSTO
-        val bust = variant == DirectorBody.Variant.PORTRAIT
-        val sitting = variant == DirectorBody.Variant.SITTING
-        val walking = variant == DirectorBody.Variant.WALKING
-        curve.rewind()
-        fun start(x: Float,y: Float) = curve.moveTo(x*w,y*h)
-        fun q(x1: Float,y1: Float,x2: Float,y2: Float) = curve.quadTo(x1*w,y1*h,x2*w,y2*h)
-        fun l(x: Float,y: Float) = curve.lineTo(x*w,y*h)
-        if (bust) {
-            start(-.22f,-.17f)
-            q(-.30f,-.40f,-.16f,-.47f); q(.02f,-.54f,.18f,-.47f)
-            q(.34f,-.38f,.23f,-.16f); q(.18f,-.05f,.09f,-.02f)
-            q(.08f,.10f,.16f,.14f); q(.48f,.2f,.65f,.42f)
-            q(.39f,.48f,0f,.48f); q(-.43f,.48f,-.61f,.42f)
-            q(-.53f,.22f,-.18f,.15f); q(-.09f,.10f,-.11f,-.01f)
-            q(-.20f,-.06f,-.22f,-.17f); curve.close()
-        } else {
-            start(-.13f,-.37f)
-            q(-.18f,-.52f,-.03f,-.51f); q(.15f,-.52f,.17f,-.40f)
-            q(.16f,-.33f,.08f,-.30f); q(.06f,-.27f,.13f,-.25f)
-            q(.23f,-.24f,.28f,-.20f)
-            if (leaning) {
-                q(.38f,-.13f,.44f,-.05f); q(.36f,.01f,.22f,.05f)
-                q(.16f,.05f,.14f,.01f); l(.31f,-.05f); l(.21f,-.13f)
-            } else {
-                q(.32f,-.08f,.34f,.08f); q(.39f,.16f,.33f,.19f)
-                q(.25f,.19f,.25f,.10f); l(.21f,-.10f)
-            }
-            q(.16f,-.04f,.22f,.06f); q(.25f,.14f,.20f,.20f)
-            if (sitting) {
-                q(.30f,.16f,.42f,.24f); q(.44f,.34f,.34f,.44f)
-                q(.28f,.50f,.16f,.50f); q(.10f,.42f,.02f,.30f)
-                q(-.06f,.40f,-.16f,.46f); q(-.26f,.50f,-.34f,.48f)
-                q(-.38f,.40f,-.26f,.28f); q(-.24f,.14f,-.21f,-.02f)
-            } else if (walking) {
-                q(.22f,.26f,.34f,.40f); q(.44f,.48f,.32f,.50f)
-                q(.22f,.44f,.08f,.30f); q(-.02f,.36f,-.16f,.44f)
-                q(-.28f,.50f,-.36f,.46f); q(-.30f,.32f,-.24f,.18f)
-                q(-.26f,.06f,-.21f,-.02f)
-            } else if (leaning) {
-                q(.15f,.31f,.08f,.43f); q(.19f,.50f,.07f,.50f)
-                q(-.02f,.50f,-.07f,.46f); q(-.10f,.39f,.01f,.12f)
-                q(-.02f,.21f,-.12f,.32f); q(-.19f,.41f,-.15f,.47f)
-                q(-.23f,.51f,-.34f,.49f); q(-.39f,.47f,-.33f,.43f); q(-.30f,.34f,-.24f,.23f)
-            } else {
-                q(.18f,.34f,.15f,.43f); q(.26f,.50f,.12f,.50f)
-                q(.04f,.50f,.04f,.46f); q(.02f,.35f,0f,.12f)
-                q(-.09f,.30f,-.13f,.44f); q(-.12f,.50f,-.22f,.50f)
-                q(-.32f,.50f,-.29f,.46f); q(-.25f,.33f,-.22f,.23f)
-            }
-            q(-.30f,.12f,-.21f,-.02f); l(-.19f,-.15f)
-            q(-.24f,-.02f,-.27f,.11f); q(-.29f,.20f,-.36f,.18f)
-            q(-.40f,.15f,-.36f,.08f); q(-.34f,-.11f,-.29f,-.19f)
-            q(-.23f,-.24f,-.11f,-.25f); q(-.05f,-.27f,-.06f,-.30f)
-            q(-.12f,-.33f,-.13f,-.37f); curve.close()
-        }
-        drawPath(canvas, curve, 1.75f, 246)
     }
 
     private fun drawJoints(canvas: Canvas, w: Float, h: Float, variant: DirectorBody.Variant) {

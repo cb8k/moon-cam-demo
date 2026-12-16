@@ -532,6 +532,7 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         hideKeyboard()
         refreshPackButton.isEnabled = false
         refreshPackButton.text = recipeCopy("刷新中…")
+        MoonDirectorGuidePack.fetch(this)
         MoonPromptPack.fetch(this) { result ->
             refreshPackButton.isEnabled = true
             refreshPackButton.text = recipeCopy("刷新提示词库")

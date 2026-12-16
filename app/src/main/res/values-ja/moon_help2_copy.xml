@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_help2_group_shoot">"撮影"</string>
+    <string name="moon_help2_group_develop">"現像と結果"</string>
+    <string name="moon_help2_group_library">"レシピライブラリ"</string>
+    <string name="moon_help2_group_trouble">"トラブルとプライバシー"</string>
+    <string name="moon_help2_hint">"検索：結果、API、音なし"</string>
+    <string name="moon_help2_status_api">"自分のAPI設定"</string>
+    <string name="moon_help2_status_api_sub">"提供元を選び、キーを入れて接続確認"</string>
+    <string name="moon_help2_replay">"はじめの紹介をもう一度"</string>
+    <string name="moon_help2_replay_sub">"スワイプして見る"</string>
+    <string name="moon_help2_goto">"該当する設定を開く"</string>
+    <string name="moon_help2_related">"関連する質問"</string>
+    <string name="moon_help2_no_results">"見つかりません。「結果」「動画」「フィルター」でお試しを。"</string>
+    <string name="moon_help2_results_header">"検索結果"</string>
+    <string name="moon_help2_first_shot_q">"まず1枚撮るには"</string>
+    <string name="moon_help2_first_shot_a">"オフライン・ログインなしで撮れ、フィルターは端末内で完結します。
+1. 横スワイプで「写真」へ。
+2. 上スワイプでフィルターを開き、フィルムレシピを選ぶ。
+3. シャッターを押すと原片がMoonアルバムに入ります。
+フィルター版は別保存で、原片を上書きしません。"</string>
+    <string name="moon_help2_director_q">"構図ディレクターの使い方"</string>
+    <string name="moon_help2_director_a">"ディレクターは端末内だけで動き、写真を送信しません。
+1. 設定で「撮影インテリジェンス」を開く。
+2. 実用ラインを見る：立ち位置枠、目のライン、地平線、余白の境界。
+3. 角の参考写真に位置と姿勢を合わせる。
+4. 画面が整ってからシャッターを押す。
+姿勢認識は任意ビルドで、なくてもラインと参考写真は使えます。"</string>
+    <string name="moon_help2_gesture_q">"ジェスチャー：モード切替とフィルター"</string>
+    <string name="moon_help2_gesture_a">"モダンもレトロも操作は同じです。
+1. 横スワイプで動画・写真・AIダイレクトを切替。
+2. 下部の上矢印をタップ、または上スワイプでフィルターや現像レシピを開く。
+3. シートでカテゴリとレシピを選ぶ。
+4. 下スワイプか下矢印で閉じる。
+横向き撮影はシャッター時の向きで保存され、左右どちらの持ち方でも大丈夫です。"</string>
+    <string name="moon_help2_filters_q">"ローカルフィルターに通信は必要か"</string>
+    <string name="moon_help2_filters_a">"不要です。写真・動画・ローカルフィルターは端末内で完結し、送信しません。
+オンライン現像を確認したときだけコピーが送られます。"</string>
+    <string name="moon_help2_video_q">"動画の仕様と音声"</string>
+    <string name="moon_help2_video_a">"仕様は動画モード上部で調整し、音声はデフォルト有効です。
+1. 横スワイプで「動画」へ。
+2. 上部の仕様表示をタップし、解像度とフレームレートを選ぶ。
+3. レンズが対応すれば手ブレ補正も調整。
+4. 「適用」を押して反映。
+音声にはマイク権限が必要で、無音になるのは今回無音を選んだときだけです。"</string>
+    <string name="moon_help2_shutter_q">"シャッターが押せない／倍率がない理由"</string>
+    <string name="moon_help2_shutter_a">"多くはレンズ切替が終わっていないか、その段がサードパーティに開放されていないためです。
+1. レンズ切替後はプレビューが戻ってから押す。
+2. それでも撮れない場合はカメラ権限と空き容量を確認。
+3. 倍率は使える段だけ表示され、バーのドラッグやピンチで調整できます。
+シャッター反応は保存の証明ではないので、アルバムでファイルを開いて確認を。"</string>
+    <string name="moon_help2_develop_q">"自分のAPIで現像するには"</string>
+    <string name="moon_help2_develop_a">"AI現像は任意機能で、料金は提供元の規定によります。
+1. 設定の「自分のAPI」で提供元を選びキーを入れる。
+2. 接続確認後、写真を開き「AI現像」をタップ。
+3. レシピを選び、送る写真とサービスを確認してコピーを送信。
+4. 結果はアルバムに別保存され、原片はそのまま。
+キーは端末に暗号化保存され、設定しなくても撮影は完全に使えます。"</string>
+    <string name="moon_help2_results_q">"結果の場所と原片との比較"</string>
+    <string name="moon_help2_results_a">"結果はMoonアルバムの「AI結果」に原片と分けて保存されます。
+1. アルバムを開き「AI結果」へ切替。
+2. 画像を開き、同じ写真の原片と結果を切り替えて比較。
+3. AIマークはサムネイル左下にあります。
+待機中・現像中は再送信せず、完了を待ってください。"</string>
+    <string name="moon_help2_edit_q">"結果をさらに編集するには"</string>
+    <string name="moon_help2_edit_a">"2つの入口は元画像が違い、どちらも旧版を上書きしません。
+1. 「原片でレシピ変更」は最初の原片から選び直し、新規保存。
+2. 「現在の結果を編集」は今の版を元に、変えたい所を書く。
+3. 確認すると新バージョンが生成されます。
+「原片が使えない」と出たら先に原片を復旧してください。結果で代用はできません。"</string>
+    <string name="moon_help2_library_find_q">"二百以上のレシピの探し方"</string>
+    <string name="moon_help2_library_find_a">"カテゴリで探すか、名前で検索します。
+1. ライブラリを開き、上部カテゴリタブでシーン別に見る。
+2. 名前が分かれば検索ボックスに入力。
+3. 新カテゴリと新レシピはライブラリ更新で届き、「ライブラリを更新」で手動取得できます。
+オフラインはローカルキャッシュを使い、取り込んだレシピは更新の影響を受けません。"</string>
+    <string name="moon_help2_import_q">"自分のプロンプトを取り込むには"</string>
+    <string name="moon_help2_import_a">"取り込んだレシピは「マイプロンプト」に入り、保存自体は送信しません。
+1. カメラ上部の「プロンプト」をタップ、またはアイコン長押しで「プロンプトを取り込む」。
+2. 「文字を貼り付け」に入力するか、「画像から抽出」で参考画像のスタイルを取る。
+3. 名前と内容を確認し「レシピとして保存」。
+4. 保存後の「表示」で新項目へ移動。
+「プロンプトを逆生成」を押したときだけ、メタデータ除去・縮小した参考画像が確認ページの読図サービスへ送られます。"</string>
+    <string name="moon_help2_personal_q">"マイプロンプトの保存先と機種変更"</string>
+    <string name="moon_help2_personal_a">"レシピは端末内に保存されます。機種変更前に書き出してください。
+1. 自分のレシピはライブラリの「マイプロンプト」にあり、検索でも見つかります。
+2. 新端末や再インストール前に、カスタムレシピをJSONパックで書き出す。
+3. 新端末でそのファイルを取り込めば復元できます。
+保存も書き出しも送信せず、ファイルは手元で保管を。"</string>
+    <string name="moon_help2_favorites_q">"お気に入りとカバー変更"</string>
+    <string name="moon_help2_favorites_a">"お気に入りとカバー変更は互いに影響せず、生成も始まりません。
+1. レシピ記録のあるAI結果を開き、レシピ名横の星をタップ。
+2. レシピ名をタップすると今の画像をカバーにできます。
+レシピ記録のない古い結果は「レシピ不明」と表示され、お気に入りできません。"</string>
+    <string name="moon_help2_api_config_q">"自分のAPIの設定方法"</string>
+    <string name="moon_help2_api_config_a">"設定で構成し、キーは端末に暗号化保存されます。
+1. 設定の「自分のAPI」を開く。
+2. 提供元を選びキーを入れる。ワークスペース等の項目は画面の指示に従う。
+3. 接続確認が通れば現像できます。
+一覧にあることはアカウント開通や接続確認済みを意味せず、料金は提供元規定です。"</string>
+    <string name="moon_help2_privacy_q">"写真は送信されるか"</string>
+    <string name="moon_help2_privacy_a">"ローカルでは送信せず、現像確認後にコピーを送ります。
+1. 撮影とローカルフィルターはオフラインで、原片を上書きしません。
+2. 自分のAPIでは確認済みコピーが提供元へ直行し、保持と料金は提供元規定です。
+3. API未設定なら写真は端末から出ません。
+送信前に位置情報を除去し、位置権限も要求しません。詳細はプライバシーページへ。"</string>
+    <string name="moon_help2_telemetry_q">"匿名レポートの内容とオフ方法"</string>
+    <string name="moon_help2_telemetry_a">"エラーログとレシピ使用カウントだけで、写真やプロンプトは含みません。
+1. 送るもの：エラー種別と伏せ字要約、レシピ使用カウント、アプリ版と時刻。
+2. 送らないもの：写真、プロンプト内容、アカウント識別子、端末id、キー。
+3. オフ方法：設定 → について → フィードバックで「匿名エラーと使用レポート」を切る。
+切った後は記録も送信もせず、未送信分も消去されます。"</string>
+    <string name="moon_help2_crash_q">"クラッシュや現像が止まったとき"</string>
+    <string name="moon_help2_crash_a">"まず同じ写真を再送信しないでください。原片は無事です。
+1. 現像が止まって見えたら状態変化を待つか、タスク詳細で「結果を再取得」。
+2. 明確な失敗の後にだけ再試行。失敗で二重課金はありません。
+3. クラッシュ後はアプリを開き直し、アルバムでファイルを確認。
+4. 続く場合は設定 → について「エラーレポートを送信」。送信前に全文を読めます。"</string>
+    <string name="moon_help2_local_photo_q">"端末内の写真と権限"</string>
+    <string name="moon_help2_local_photo_a">"写真を選んでも自動現像はせず、システムアルバムの元ファイルも変えません。
+1. Moonアルバムで「端末内」に切り替え、許可済み写真を見る。
+2. 権限が限られる場合はシステムピッカーで1枚ずつ選択。
+3. 要求するのはカメラ・マイク・アルバム・通知など必要な権限だけで、位置情報や連絡先は読みません。
+古い写真を開いても、現像送信は毎回確認します。"</string>
+    <string name="moon_help2_update_q">"更新とフィードバック"</string>
+    <string name="moon_help2_update_a">"更新確認は自動ダウンロードせず、フィードバックには版と機種が付きます。
+1. 設定 → についてで版を見て「更新を確認」。
+2. 新版があればダウンロードページが出て、落とすかは自分で決めます。
+3. フィードバックは「メールで送信」から、版と機種が自動で付きます。
+現像エラー記録は7日後に自動消去され、タスク詳細で手動削除もできます。"</string>
+</resources>

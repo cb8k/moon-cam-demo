@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_intro2_original_title">"原片はあなたのもの"</string>
+    <string name="moon_intro2_original_body">"フィルターも現像も別バージョンとして保存し、原片を上書きしません。写真が勝手に送信されることはなく、AIが触れる前に必ず確認します。フィルムの手触り、AIの暗室。"</string>
+    <string name="moon_intro2_director_title">"構図を決めてからシャッターを"</string>
+    <string name="moon_intro2_director_body">"オフラインのフィルムフィルターは通信不要。構図ディレクターが実用的なガイドラインと参考写真を示し、画面を整えてから撮れます。"</string>
+    <string name="moon_intro2_develop_title">"自分のAPIでAI現像"</string>
+    <string name="moon_intro2_develop_body">"写真とレシピを選び、1枚ごとに確認して送信します。キーは端末に暗号化保存され、料金は提供元の規定によります。原片は端末に残り、結果は別バージョンで保存されます。"</string>
+    <string name="moon_intro2_library_title">"レシピはすぐそばに"</string>
+    <string name="moon_intro2_library_body">"二百以上のレシピがシーン別に並び、検索やお気に入りができ、自分のプロンプトも取り込めます。結果はさらに編集でき、原片はそのまま。飛ばした内容は「設定 → ヘルプ」にあります。"</string>
+    <string name="moon_intro2_shoot_first">"まず1枚撮る"</string>
+    <string name="moon_intro2_continue">"続ける"</string>
+    <string name="moon_intro2_start">"撮影を始める"</string>
+    <string name="moon_intro3_direct_title">"撮る前に、仕上がりを選ぶ"</string>
+    <string name="moon_intro3_direct_body">"AIダイレクトへ横に滑らせ、上にスワイプしてレシピを選び、シャッターを押すだけ。原片は別に保存され、上書きされません。"</string>
+    <string name="moon_intro3_market_title">"二百以上のレシピから一つ選ぶ"</string>
+    <string name="moon_intro3_market_body">"ライブラリはシーン別で、検索もお気に入りもできます。自分のプロンプトも入れて、結果をさらに編集できます。"</string>
+    <string name="moon_intro3_develop_title">"自分のAPIで、暗室へ"</string>
+    <string name="moon_intro3_develop_body">"写真とレシピを選び、送信ごとに確認。キーは端末内に暗号化保存され、原片はそのまま、結果は別に保存されます。"</string>
+    <string name="moon_intro3_director_title">"最後に、少し動かして合わせる"</string>
+    <string name="moon_intro3_director_body">"人物を枠に入れ、地平線を水平に。ディレクターが出すのは2本の線だけ、あとはあなた次第です。"</string>
+    <string name="moon_intro3_try_direct">"AIダイレクトを試す"</string>
+    <string name="moon_intro3_pick_recipe">"レシピを選ぶ"</string>
+    <string name="moon_intro3_try_director">"ディレクターを試す"</string>
+</resources>

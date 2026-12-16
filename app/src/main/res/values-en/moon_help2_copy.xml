@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_help2_group_shoot">"Shooting"</string>
+    <string name="moon_help2_group_develop">"Developing and results"</string>
+    <string name="moon_help2_group_library">"Recipe library"</string>
+    <string name="moon_help2_group_trouble">"Troubleshooting and privacy"</string>
+    <string name="moon_help2_hint">"Search: results, API, no sound"</string>
+    <string name="moon_help2_status_api">"Your API setup"</string>
+    <string name="moon_help2_status_api_sub">"Choose a provider, add your key, verify the connection"</string>
+    <string name="moon_help2_replay">"Replay the introduction"</string>
+    <string name="moon_help2_replay_sub">"Swipe to browse"</string>
+    <string name="moon_help2_goto">"Open the related setting"</string>
+    <string name="moon_help2_related">"Related questions"</string>
+    <string name="moon_help2_no_results">"No answer found. Try results, video or filters."</string>
+    <string name="moon_help2_results_header">"Search results"</string>
+    <string name="moon_help2_first_shot_q">"How to take a first photo"</string>
+    <string name="moon_help2_first_shot_a">"Shooting works offline with no account, and filters run on the phone.
+1. Swipe sideways to Photo.
+2. Swipe up to open filters and pick a film recipe.
+3. Press the shutter; the original lands in the Moon album.
+Filtered versions save separately and never overwrite the original."</string>
+    <string name="moon_help2_director_q">"How the composition director works"</string>
+    <string name="moon_help2_director_a">"The director runs on the phone and uploads nothing.
+1. Turn on Photography intelligence in Settings.
+2. Use the practical lines: subject box, eye line, horizon, margin edges.
+3. Match position and pose against the reference shot in the corner.
+4. Shoot once the frame looks right.
+Pose detection is an optional build; lines and references work without it."</string>
+    <string name="moon_help2_gesture_q">"Gestures: modes and filters"</string>
+    <string name="moon_help2_gesture_a">"Modern and retro looks share the same gestures.
+1. Swipe sideways between Video, Photo and AI direct.
+2. Tap the up arrow or swipe up to open filters or developing recipes.
+3. Pick a category and a recipe in the sheet.
+4. Swipe down or tap the down arrow to close.
+Landscape shots save in the orientation held at the shutter press, either grip works."</string>
+    <string name="moon_help2_filters_q">"Do local filters need a network"</string>
+    <string name="moon_help2_filters_a">"No. Photo, video and local filters all run on the phone and upload nothing.
+A copy is sent only after you confirm online developing."</string>
+    <string name="moon_help2_video_q">"Video specs and sound"</string>
+    <string name="moon_help2_video_a">"Specs sit at the top of Video mode, and sound is on by default.
+1. Swipe sideways to Video.
+2. Tap the spec label and pick resolution and frame rate.
+3. Adjust stabilization when the lens supports it.
+4. Tap Apply to take effect.
+Sound needs microphone permission; recording is silent only when you choose it for that take."</string>
+    <string name="moon_help2_shutter_q">"Why the shutter will not fire, or a zoom is missing"</string>
+    <string name="moon_help2_shutter_a">"Usually the lens switch has not finished, or that tier is not open to third-party apps.
+1. After switching lenses, wait for the preview to return, then shoot.
+2. If it still fails, check camera permission and storage space.
+3. Only usable zoom tiers are shown; drag the zoom bar or pinch to zoom.
+Shutter feedback does not prove saving; open the file in the album to confirm."</string>
+    <string name="moon_help2_develop_q">"How to develop with your own API"</string>
+    <string name="moon_help2_develop_a">"AI developing is optional, and billing follows your provider.
+1. In Settings, open Your API, choose a provider and add your key.
+2. After the connection verifies, open a photo and tap AI developing.
+3. Pick a recipe, check the photo and service, then confirm to send a copy.
+4. The result saves to the album; the original is untouched.
+Your key is stored encrypted on the phone, and shooting works fully without any setup."</string>
+    <string name="moon_help2_results_q">"Where results live, and comparing with the original"</string>
+    <string name="moon_help2_results_a">"Results live under AI results in the Moon album, stored apart from originals.
+1. Open the album and switch to AI results.
+2. Open an image and toggle between its original and result.
+3. The AI mark sits at the thumbnail's lower left.
+While queued or developing, do not resubmit; wait for the job to finish."</string>
+    <string name="moon_help2_edit_q">"How to keep editing a result"</string>
+    <string name="moon_help2_edit_a">"The two entries use different base images, and neither overwrites older versions.
+1. New recipe from original starts from the first original and saves a fresh result.
+2. Edit current result starts from this version; describe what to change.
+3. Confirm to generate a new version.
+If the original is unavailable, recover it first; a result cannot stand in for it."</string>
+    <string name="moon_help2_library_find_q">"Finding your way among two hundred recipes"</string>
+    <string name="moon_help2_library_find_a">"Browse by category, or search by name.
+1. Open the recipe library and use the category tabs by scene.
+2. When you know the name, type it in the search box.
+3. New categories and recipes arrive with library updates; tap Refresh library to pull them.
+Offline uses the local cache, and your imported recipes are untouched by refresh."</string>
+    <string name="moon_help2_import_q">"How to import your own prompts"</string>
+    <string name="moon_help2_import_a">"Imported recipes land in My prompts, and saving uploads nothing.
+1. Tap Prompts at the top of the camera, or long-press the app icon and choose Import prompt.
+2. Paste text, or pick a reference image to extract its style.
+3. Check the name and text, then tap Save as recipe.
+4. Tap View in the confirmation to jump to the new entry.
+Only Reverse prompt sends a metadata-stripped, downscaled reference to the vision service shown on the confirm page."</string>
+    <string name="moon_help2_personal_q">"Where My prompts live, and moving phones"</string>
+    <string name="moon_help2_personal_a">"Recipes are stored on this phone; export before moving.
+1. Your recipes sit under My prompts in the library, and search finds them too.
+2. Before a new phone or reinstall, export your custom recipes as a JSON pack.
+3. Import that file on the new phone to restore them.
+Saving and exporting upload nothing; the file stays in your hands."</string>
+    <string name="moon_help2_favorites_q">"Favorites and recipe covers"</string>
+    <string name="moon_help2_favorites_a">"Favoriting and cover changes are independent, and neither starts a job.
+1. Open an AI result with a recipe record and tap the star by the recipe name.
+2. Tap the recipe name to use this image as its cover.
+Older results without a recipe record show Unknown recipe and cannot be favorited."</string>
+    <string name="moon_help2_api_config_q">"Setting up your own API"</string>
+    <string name="moon_help2_api_config_a">"Configure it in Settings; your key is stored encrypted on the phone.
+1. Open Your API in Settings.
+2. Choose a provider and add your key; fill workspace or similar fields when the page asks.
+3. Verify the connection; developing works once it passes.
+A listed provider does not mean your account there is active or verified, and billing follows the provider."</string>
+    <string name="moon_help2_privacy_q">"Are photos uploaded"</string>
+    <string name="moon_help2_privacy_a">"Nothing leaves the phone locally; a copy is sent only after you confirm developing.
+1. Photo and local filters work offline, and originals are never overwritten.
+2. With your own API, the confirmed copy goes straight to your provider; retention and billing follow the provider.
+3. With no API configured, photos never leave the phone.
+Location data is stripped before sending, and no location permission is requested. Details are on the privacy page."</string>
+    <string name="moon_help2_telemetry_q">"What anonymous reporting sends, and turning it off"</string>
+    <string name="moon_help2_telemetry_a">"It sends error logs and recipe usage counts only, never photos or prompts.
+1. Sent: error types with redacted summaries, recipe usage counts, app version and time.
+2. Never sent: photos, prompt text, account identifiers, device id or keys.
+3. To turn off: Settings → About → Feedback, switch off Anonymous error and usage reporting.
+After switching off, nothing is recorded or sent, and unsent backlog is cleared."</string>
+    <string name="moon_help2_crash_q">"Crashes, or developing stuck"</string>
+    <string name="moon_help2_crash_a">"Do not resubmit the same photo first; originals are safe.
+1. If developing looks stuck, wait for the job state to change, or use Fetch result again in the job detail.
+2. Retry only after a clear failure; failures are not charged twice.
+3. After a crash, reopen the app and check the photo file in the album.
+4. If it persists, use Send error report under Settings → About; you can read it before sending."</string>
+    <string name="moon_help2_local_photo_q">"On-device photos and permissions"</string>
+    <string name="moon_help2_local_photo_a">"Picking a photo never develops it automatically or changes the system album file.
+1. In the Moon album, switch to On device to see authorized photos.
+2. With limited permission, pick photos one by one in the system picker.
+3. The app asks only for camera, microphone, album and notification permissions; no location, no contacts.
+Opening an old photo still asks before any developing send."</string>
+    <string name="moon_help2_update_q">"Updating, and sending feedback"</string>
+    <string name="moon_help2_update_a">"Update checks never download automatically, and feedback carries version and device model.
+1. See the version under Settings → About and tap Check for updates.
+2. A newer version shows a download page; downloading is your call.
+3. Feedback goes through Email feedback with version and model attached.
+Developing error records clear after 7 days, or remove them manually in the job detail."</string>
+</resources>

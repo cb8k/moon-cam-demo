@@ -893,7 +893,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private val onboardingLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { }
+    ) { result ->
+        handleIntroAction(result.data?.getStringExtra(OnboardingActivity.EXTRA_ACTION))
+    }
+
+    /** Intro exits that land somewhere other than the camera. */
+    private fun handleIntroAction(action: String?) {
+        when (action) {
+            "account" -> showSettings(firstRun = false)
+            "library" -> binding.root.post { showQuickPresets() }
+        }
+    }
 
     private val importPhotoLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -1146,6 +1156,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 showMoonNotice("提示词库已更新", Toast.LENGTH_SHORT)
             }
         }
+        // 构图导演线云端更新：同为公开只读，启动静默拉取，失败用缓存/内置。
+        MoonDirectorGuidePack.fetch(this) { result ->
+            if (result is MoonDirectorGuidePack.FetchResult.Updated) {
+                showMoonNotice("构图导演线已更新", Toast.LENGTH_SHORT)
+            }
+        }
         // 匿名错误+方案用量上报（默认开，设置 · 反馈可关）：启动时批量发累积，失败静默。
         MoonTelemetry.flush(this)
         gradeDialogs = GradePresetDialogs(this, gradePresets).also {
@@ -1214,7 +1230,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (savedInstanceState?.getBoolean(SHOW_SETTINGS) == true) {
             showSettings(firstRun = false)
             val restorePage = MoonSettingsPanel.Page.entries.firstOrNull { it.name == savedInstanceState.getString("moon_settings_page") }
-            if (restorePage in setOf(MoonSettingsPanel.Page.HELP, MoonSettingsPanel.Page.HELP_ANSWER, MoonSettingsPanel.Page.API_INTRO)) {
+            if (restorePage in setOf(MoonSettingsPanel.Page.HELP, MoonSettingsPanel.Page.HELP_ANSWER)) {
                 settingsUi.restoreHelpNavigation(
                     savedInstanceState.getString("moon_help_query"),
                     savedInstanceState.getString("moon_help_topic"),
@@ -1233,6 +1249,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.root.post {
             if (promptDraft != null) openQuickPromptEditor(restored = promptDraft)
             else incoming?.let(::handleMoonLaunch)
+            if (savedInstanceState == null) {
+                handleIntroAction(intent.getStringExtra(OnboardingActivity.EXTRA_ACTION))
+            }
         }
     }
 
@@ -1244,7 +1263,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (settingsOpen) {
             outState.putString("moon_settings_page", settingsUi.page.name)
             outState.putInt("moon_settings_scroll", settingsUi.scrollPosition())
-            if (settingsUi.page in setOf(MoonSettingsPanel.Page.HELP, MoonSettingsPanel.Page.HELP_ANSWER, MoonSettingsPanel.Page.API_INTRO)) {
+            if (settingsUi.page in setOf(MoonSettingsPanel.Page.HELP, MoonSettingsPanel.Page.HELP_ANSWER)) {
                 val help = settingsUi.currentHelpNavigation()
                 outState.putString("moon_help_query", help.query)
                 outState.putString("moon_help_topic", help.topicTitle)
@@ -8630,6 +8649,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun settingsBack() {
+        if (settingsUi.page != MoonSettingsPanel.Page.HELP_ANSWER &&
+            settingsUi.consumeHelpDeepLinkReturn()) {
+            settingsUi.show(MoonSettingsPanel.Page.HELP_ANSWER)
+            return
+        }
         if (settingsUi.page == MoonSettingsPanel.Page.HOME) {
             hideSettings(animated = true)
             return

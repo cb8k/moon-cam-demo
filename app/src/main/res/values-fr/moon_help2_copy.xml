@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_help2_group_shoot">"Prise de vue"</string>
+    <string name="moon_help2_group_develop">"Développement et résultats"</string>
+    <string name="moon_help2_group_library">"Bibliothèque de recettes"</string>
+    <string name="moon_help2_group_trouble">"Dépannage et confidentialité"</string>
+    <string name="moon_help2_hint">"Chercher : résultats, API, sans son"</string>
+    <string name="moon_help2_status_api">"Configuration de votre API"</string>
+    <string name="moon_help2_status_api_sub">"Choisissez un fournisseur, ajoutez votre clé, vérifiez la connexion"</string>
+    <string name="moon_help2_replay">"Revoir l'introduction"</string>
+    <string name="moon_help2_replay_sub">"Balayez pour parcourir"</string>
+    <string name="moon_help2_goto">"Ouvrir le réglage correspondant"</string>
+    <string name="moon_help2_related">"Questions liées"</string>
+    <string name="moon_help2_no_results">"Aucune réponse. Essayez résultats, vidéo ou filtres."</string>
+    <string name="moon_help2_results_header">"Résultats de recherche"</string>
+    <string name="moon_help2_first_shot_q">"Comment prendre une première photo"</string>
+    <string name="moon_help2_first_shot_a">"La prise de vue marche hors ligne, sans compte, et les filtres tournent sur le téléphone.
+1. Balayez vers Photo.
+2. Balayez vers le haut pour ouvrir les filtres et choisir une recette film.
+3. Déclenchez ; l'original arrive dans l'album Moon.
+Les versions filtrées sont séparées et n'écrasent jamais l'original."</string>
+    <string name="moon_help2_director_q">"Comment utiliser le directeur de composition"</string>
+    <string name="moon_help2_director_a">"Le directeur tourne sur le téléphone et n'envoie rien.
+1. Activez l'intelligence photo dans les Réglages.
+2. Suivez les lignes utiles : cadre du sujet, ligne des yeux, horizon, marges.
+3. Alignez position et pose sur la photo de référence en coin.
+4. Déclenchez quand le cadre est juste.
+La détection de pose est optionnelle ; lignes et références marchent sans elle."</string>
+    <string name="moon_help2_gesture_q">"Gestes : modes et filtres"</string>
+    <string name="moon_help2_gesture_a">"Les apparences moderne et rétro partagent les mêmes gestes.
+1. Balayez entre Vidéo, Photo et IA directe.
+2. Touchez la flèche haut ou balayez vers le haut pour ouvrir filtres ou recettes.
+3. Choisissez une catégorie et une recette dans le panneau.
+4. Balayez vers le bas ou touchez la flèche bas pour fermer.
+Les photos paysage gardent l'orientation au déclenchement, des deux côtés."</string>
+    <string name="moon_help2_filters_q">"Les filtres locaux demandent-ils un réseau"</string>
+    <string name="moon_help2_filters_a">"Non. Photo, vidéo et filtres locaux tournent sur le téléphone, sans envoi.
+Une copie ne part qu'après confirmation du développement en ligne."</string>
+    <string name="moon_help2_video_q">"Caractéristiques vidéo et son"</string>
+    <string name="moon_help2_video_a">"Les réglages sont en haut du mode Vidéo, et le son est actif par défaut.
+1. Balayez vers Vidéo.
+2. Touchez l'étiquette des caractéristiques, choisissez définition et cadence.
+3. Réglez la stabilisation si l'objectif le permet.
+4. Touchez Appliquer pour valider.
+Le son demande le micro ; l'enregistrement n'est muet que si vous le choisissez pour cette prise."</string>
+    <string name="moon_help2_shutter_q">"Pourquoi le déclencheur bloque, ou un zoom manque"</string>
+    <string name="moon_help2_shutter_a">"En général, le changement d'objectif n'est pas fini, ou ce niveau n'est pas ouvert aux applications tierces.
+1. Après un changement d'objectif, attendez le retour de l'aperçu, puis déclenchez.
+2. Si cela bloque encore, vérifiez l'autorisation caméra et l'espace libre.
+3. Seuls les zooms utilisables s'affichent ; glissez la barre ou pincez pour zoomer.
+Le retour du déclencheur ne prouve pas l'enregistrement ; ouvrez le fichier dans l'album."</string>
+    <string name="moon_help2_develop_q">"Développer avec votre propre API"</string>
+    <string name="moon_help2_develop_a">"Le développement IA est optionnel, et la facturation suit votre fournisseur.
+1. Dans les Réglages, ouvrez Votre API, choisissez un fournisseur et ajoutez votre clé.
+2. Une fois la connexion vérifiée, ouvrez une photo et touchez Développement IA.
+3. Choisissez une recette, vérifiez photo et service, puis confirmez l'envoi d'une copie.
+4. Le résultat arrive dans l'album ; l'original ne bouge pas.
+Votre clé est chiffrée sur le téléphone, et la prise de vue marche sans aucune configuration."</string>
+    <string name="moon_help2_results_q">"Où sont les résultats, et comparer avec l'original"</string>
+    <string name="moon_help2_results_a">"Les résultats sont dans Résultats IA de l'album Moon, séparés des originaux.
+1. Ouvrez l'album et passez à Résultats IA.
+2. Ouvrez une image et basculez entre original et résultat.
+3. La marque IA est en bas à gauche de la vignette.
+En file ou en développement, ne resoumettez pas ; attendez la fin du travail."</string>
+    <string name="moon_help2_edit_q">"Continuer à modifier un résultat"</string>
+    <string name="moon_help2_edit_a">"Les deux entrées partent d'images différentes, sans écraser les anciennes versions.
+1. Nouvelle recette depuis l'original repart de l'original et enregistre un nouveau résultat.
+2. Modifier le résultat actuel part de cette version ; décrivez le changement.
+3. Confirmez pour générer une nouvelle version.
+Si l'original est introuvable, récupérez-le d'abord ; un résultat ne le remplace pas."</string>
+    <string name="moon_help2_library_find_q">"Retrouver une recette parmi plus de deux cents"</string>
+    <string name="moon_help2_library_find_a">"Parcourez par catégorie, ou cherchez par nom.
+1. Ouvrez la bibliothèque et utilisez les onglets de catégories par scène.
+2. Si vous connaissez le nom, tapez-le dans la recherche.
+3. Nouvelles catégories et recettes arrivent avec les mises à jour ; touchez Actualiser la bibliothèque.
+Hors ligne, le cache local sert, et vos recettes importées ne sont pas touchées."</string>
+    <string name="moon_help2_import_q">"Importer vos propres prompts"</string>
+    <string name="moon_help2_import_a">"Les recettes importées vont dans Mes prompts, et l'enregistrement n'envoie rien.
+1. Touchez Prompts en haut de l'appareil, ou appui long sur l'icône puis Importer un prompt.
+2. Collez le texte, ou choisissez une image de référence pour en extraire le style.
+3. Vérifiez nom et texte, puis touchez Enregistrer comme recette.
+4. Touchez Voir dans la confirmation pour aller à la nouvelle entrée.
+Seul Inverser le prompt envoie une référence réduite et sans métadonnées au service affiché sur la page de confirmation."</string>
+    <string name="moon_help2_personal_q">"Où vivent Mes prompts, et changer de téléphone"</string>
+    <string name="moon_help2_personal_a">"Les recettes sont sur ce téléphone ; exportez avant de changer.
+1. Vos recettes sont dans Mes prompts, et la recherche les trouve aussi.
+2. Avant un nouveau téléphone ou une réinstallation, exportez vos recettes en pack JSON.
+3. Importez ce fichier sur le nouveau téléphone pour les retrouver.
+Enregistrement et export n'envoient rien ; le fichier reste chez vous."</string>
+    <string name="moon_help2_favorites_q">"Favoris et couvertures de recettes"</string>
+    <string name="moon_help2_favorites_a">"Favori et couverture sont indépendants, et aucun ne lance de travail.
+1. Ouvrez un résultat IA avec recette et touchez l'étoile près du nom.
+2. Touchez le nom de la recette pour utiliser cette image comme couverture.
+Les anciens résultats sans recette affichent Recette inconnue et ne peuvent pas être mis en favori."</string>
+    <string name="moon_help2_api_config_q">"Configurer votre propre API"</string>
+    <string name="moon_help2_api_config_a">"Configurez-la dans les Réglages ; votre clé est chiffrée sur le téléphone.
+1. Ouvrez Votre API dans les Réglages.
+2. Choisissez un fournisseur et ajoutez votre clé ; remplissez l'espace de travail ou champs voisins si la page le demande.
+3. Vérifiez la connexion ; le développement marche une fois validée.
+Un fournisseur listé ne garantit ni compte actif ni connexion vérifiée, et la facturation suit le fournisseur."</string>
+    <string name="moon_help2_privacy_q">"Les photos sont-elles envoyées"</string>
+    <string name="moon_help2_privacy_a">"Rien ne quitte le téléphone en local ; une copie ne part qu'après confirmation du développement.
+1. Photo et filtres locaux marchent hors ligne, sans écraser les originaux.
+2. Avec votre API, la copie confirmée va directement chez votre fournisseur ; conservation et facturation suivent le fournisseur.
+3. Sans API configurée, les photos ne quittent jamais le téléphone.
+La localisation est retirée avant envoi, et aucune autorisation de localisation n'est demandée. Détails sur la page confidentialité."</string>
+    <string name="moon_help2_telemetry_q">"Ce qu'envoie le rapport anonyme, et le couper"</string>
+    <string name="moon_help2_telemetry_a">"Il envoie journaux d'erreurs et compteurs d'usage des recettes, jamais photos ni prompts.
+1. Envoyés : types d'erreurs avec résumés expurgés, compteurs d'usage, version et heure.
+2. Jamais envoyés : photos, texte des prompts, identifiants de compte, id d'appareil ou clés.
+3. Pour couper : Réglages → À propos → Retours, désactivez le rapport anonyme d'erreurs et d'usage.
+Une fois coupé, rien n'est enregistré ni envoyé, et le retard non envoyé est effacé."</string>
+    <string name="moon_help2_crash_q">"Plantages, ou développement bloqué"</string>
+    <string name="moon_help2_crash_a">"Ne resoumettez pas d'abord la même photo ; les originaux sont en sécurité.
+1. Si le développement semble bloqué, attendez le changement d'état, ou utilisez Récupérer le résultat dans le détail.
+2. Réessayez seulement après un échec clair ; les échecs ne sont pas débités deux fois.
+3. Après un plantage, rouvrez l'application et vérifiez le fichier dans l'album.
+4. Si cela persiste, utilisez Envoyer un rapport d'erreur dans Réglages → À propos ; lecture possible avant envoi."</string>
+    <string name="moon_help2_local_photo_q">"Photos de l'appareil et autorisations"</string>
+    <string name="moon_help2_local_photo_a">"Choisir une photo ne la développe jamais automatiquement et ne modifie pas le fichier de l'album système.
+1. Dans l'album Moon, passez à Sur l'appareil pour voir les photos autorisées.
+2. Avec une autorisation limitée, choisissez les photos une à une dans le sélecteur système.
+3. L'application ne demande que caméra, micro, album et notifications ; ni localisation, ni contacts.
+Ouvrir une ancienne photo demande toujours avant tout envoi en développement."</string>
+    <string name="moon_help2_update_q">"Mettre à jour, et envoyer un retour"</string>
+    <string name="moon_help2_update_a">"La vérification de mise à jour ne télécharge rien automatiquement, et les retours incluent version et modèle.
+1. Voyez la version dans Réglages → À propos et touchez Vérifier les mises à jour.
+2. Une version plus récente affiche une page de téléchargement ; à vous de décider.
+3. Les retours passent par Retour par e-mail, avec version et modèle.
+Les erreurs de développement s'effacent après 7 jours, ou manuellement dans le détail du travail."</string>
+</resources>

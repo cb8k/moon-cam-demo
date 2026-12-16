@@ -375,7 +375,9 @@ internal object MoonDirectorGuideGeometry {
     }
 
     fun strokes(template: MoonDirectorTemplate): List<DirectorStroke> {
-        return calibratedSquare(template.id) ?: template.guides
+        // 1.3.7: live guides are the practical 1-2 alignable lines, never the
+        // traced reference contours above (kept only for aspect/reference data).
+        return MoonDirectorPracticalGuides.strokes(template)
     }
 
     fun hasGeometry(template: MoonDirectorTemplate?): Boolean =

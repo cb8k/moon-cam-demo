@@ -32,7 +32,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         HOME(R.string.moon_nav_settings), SHOOT(R.string.moon_nav_shoot), DEVELOP(R.string.moon_nav_develop), APPEARANCE(R.string.moon_nav_appearance), USAGE(R.string.moon_nav_usage),
         SERVICE(R.string.moon_nav_connection, "DEVELOP"), STORAGE(R.string.moon_nav_storage, "HOME"),
         PHOTO_DESTINATION(R.string.moon_nav_destination, "STORAGE"),
-        HELP(R.string.moon_nav_help), API_INTRO(R.string.moon_nav_ai_intro, "HELP"), HELP_ANSWER(R.string.moon_nav_help_topic, "HELP"), VIDEO(R.string.moon_nav_video), RETRO_BODY(R.string.moon_nav_retro),
+        HELP(R.string.moon_nav_help), HELP_ANSWER(R.string.moon_nav_help_topic, "HELP"), VIDEO(R.string.moon_nav_video), RETRO_BODY(R.string.moon_nav_retro),
         AGREEMENT(R.string.moon_nav_terms, "HOME"), ABOUT(R.string.moon_nav_about, "HOME"),
         PRIVACY(R.string.moon_nav_privacy, "HOME");
     }
@@ -491,98 +491,72 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         }
     }
 
-    private data class Topic(val id: String, val section: Int, val title: Int, val answer: Int, val words: String, val guide: String? = null)
+    private data class Topic(
+        val id: String, val section: Int, val title: Int, val answer: Int,
+        val words: String, val tags: Set<String>, val guide: String? = null,
+        val deepLink: Page? = null
+    )
+    // One topic per question, grouped by task. Variant differences live in this
+    // list itself, so no entry can link to a page the build does not have.
     private val topics = listOf(
-        Topic("api", R.string.moon_help_section_0, R.string.moon_help_api_question, R.string.moon_help_api_answer, "服务目录 API 密钥 阿里云 工作空间 配置 图生图", guide = "configuration"),
-        Topic("gesture", R.string.moon_help_section_1, R.string.moon_help_gesture_question, R.string.moon_help_gesture_answer, "箭头 手势 滤镜 冲洗 上滑 下滑 复古 现代", guide = "gestures"),
-        Topic("results", R.string.moon_help_section_0, R.string.moon_help_results_question, R.string.moon_help_results_answer, "成片 结果 找不到 排队 暂停"),
-        Topic("shutter", R.string.moon_help_section_1, R.string.moon_help_shutter_question, R.string.moon_help_shutter_answer, "黑屏 镜头 权限 存储"),
-        Topic("lens", R.string.moon_help_section_1, R.string.moon_help_lens_question, R.string.moon_help_lens_answer, "变焦 分辨率 像素"),
-        Topic("sound", R.string.moon_help_section_1, R.string.moon_help_sound_question, R.string.moon_help_sound_answer, "视频 麦克风 麦克 無聲"),
-        Topic("filters", R.string.moon_help_section_2, R.string.moon_help_filters_question, R.string.moon_help_filters_answer, "离线 收藏 上滑"),
-        Topic("versions", R.string.moon_help_section_0, R.string.moon_help_versions_question, R.string.moon_help_versions_answer, "二次生成 原片 提示词 双缩略图 对比"),
-        Topic("personal", R.string.moon_help_section_0, R.string.moon_help_personal_question, R.string.moon_help_personal_answer, "原图 方案 自定义 我的提示词 看图推荐 手选 发送"),
-        Topic("capture", R.string.moon_help_section_1, R.string.moon_help_capture_question, R.string.moon_help_capture_answer, "横屏 旋转 抓拍 快门 振动 涂抹 花屏"),
-        Topic("handoff", R.string.moon_help_section_0, R.string.moon_help_handoff_question, R.string.moon_help_handoff_answer, "Agent 回传 归档"),
-        Topic("privacy", R.string.moon_help_section_3, R.string.moon_help_privacy_question, R.string.moon_help_privacy_answer, "隐私 上传 定位"),
-        Topic("local_photo", R.string.moon_help_section_3, R.string.moon_help_local_photo_question, R.string.moon_help_local_photo_answer, "导入 系统照片"),
-        Topic("import_prompt", R.string.moon_help_section_0, R.string.moon_help_import_prompt_question, R.string.moon_help_import_prompt_answer, "提示词 自定义 桌面 快捷 粘贴 参考图 反推 导入"),
-        Topic("video_specs", R.string.moon_help_section_1, R.string.moon_help_video_specs_question, R.string.moon_help_video_specs_answer, "帧率 画质 清晰度 防抖 录像"),
-        Topic("director", R.string.moon_help_section_1, R.string.moon_help_director_question, R.string.moon_help_director_answer, "导演 构图 参考图 站姿 模板"),
-        Topic("update_feedback", R.string.moon_help_section_3, R.string.moon_help_update_question, R.string.moon_help_update_answer, "更新 版本 反馈 邮件 报错 错误报告"),
-        Topic("favorites", R.string.moon_help_section_0, R.string.moon_help_favorites_question, R.string.moon_help_favorites_answer, "收藏 星标 配方名称 封面 AI 成片"),
+        Topic("first_shot", R.string.moon_help2_group_shoot, R.string.moon_help2_first_shot_q, R.string.moon_help2_first_shot_a, "先拍一张 离线 快门 原片存哪 first photo offline", setOf("原片", "拍摄")),
+        Topic("director", R.string.moon_help2_group_shoot, R.string.moon_help2_director_q, R.string.moon_help2_director_a, "导演 构图 参考图 站姿 模板 实用线 director composition", setOf("拍摄", "导演"), guide = "director"),
+        Topic("gesture", R.string.moon_help2_group_shoot, R.string.moon_help2_gesture_q, R.string.moon_help2_gesture_a, "箭头 手势 滤镜 上滑 下滑 横滑 横拍 抓拍 gesture swipe", setOf("拍摄", "滤镜"), guide = "gestures"),
+        Topic("filters", R.string.moon_help2_group_shoot, R.string.moon_help2_filters_q, R.string.moon_help2_filters_a, "离线 滤镜 联网 上传 offline filter", setOf("滤镜", "原片", "隐私")),
+        Topic("video", R.string.moon_help2_group_shoot, R.string.moon_help2_video_q, R.string.moon_help2_video_a, "录像 视频 帧率 清晰度 防抖 麦克风 没声音 无声 video sound", setOf("拍摄", "录像")),
+        Topic("shutter", R.string.moon_help2_group_shoot, R.string.moon_help2_shutter_q, R.string.moon_help2_shutter_a, "快门 黑屏 镜头 权限 存储 倍率 变焦 分辨率 shutter zoom", setOf("拍摄", "故障")),
+        Topic("develop", R.string.moon_help2_group_develop, R.string.moon_help2_develop_q, R.string.moon_help2_develop_a, "冲洗 官方   发送 确认 Agent 回传 归档 外部 develop", setOf("冲洗", "原片"), deepLink = Page.SERVICE),
+        Topic("results", R.string.moon_help2_group_develop, R.string.moon_help2_results_q, R.string.moon_help2_results_a, "成片 结果 找不到 排队 暂停 对比 results compare", setOf("成片", "原片")),
+        Topic("edit", R.string.moon_help2_group_develop, R.string.moon_help2_edit_q, R.string.moon_help2_edit_a, "继续改 二次生成 原图换方案 改当前成片 edit result", setOf("成片", "原片", "方案")),
+        Topic("library_find", R.string.moon_help2_group_library, R.string.moon_help2_library_find_q, R.string.moon_help2_library_find_a, "方案库 分类 搜索 刷新 提示词库 library search refresh", setOf("方案")),
+        Topic("import_prompt", R.string.moon_help2_group_library, R.string.moon_help2_import_q, R.string.moon_help2_import_a, "导入 提示词 自定义 桌面 快捷 粘贴 参考图 反推 import prompt", setOf("方案", "提示词")),
+        Topic("personal", R.string.moon_help2_group_library, R.string.moon_help2_personal_q, R.string.moon_help2_personal_a, "我的提示词 存哪 换机 同步 导出 personal prompts", setOf("方案", "提示词")),
+        Topic("favorites", R.string.moon_help2_group_library, R.string.moon_help2_favorites_q, R.string.moon_help2_favorites_a, "收藏 星标 封面 favorites cover", setOf("方案", "成片")),
+        Topic("api_config", R.string.moon_help2_group_develop, R.string.moon_help2_api_config_q, R.string.moon_help2_api_config_a, "自备 API 配置 密钥 阿里云 百炼 工作空间 服务商 api key", setOf("API", "冲洗"), deepLink = Page.SERVICE),
+        Topic("privacy", R.string.moon_help2_group_trouble, R.string.moon_help2_privacy_q, R.string.moon_help2_privacy_a, "隐私 上传 定位 保留 72小时 privacy upload", setOf("隐私", "原片", "冲洗"), deepLink = Page.PRIVACY),
+        Topic("telemetry", R.string.moon_help2_group_trouble, R.string.moon_help2_telemetry_q, R.string.moon_help2_telemetry_a, "匿名 上报 关闭 错误日志 用量计数 telemetry reporting", setOf("隐私", "故障"), deepLink = Page.ABOUT),
+        Topic("crash", R.string.moon_help2_group_trouble, R.string.moon_help2_crash_q, R.string.moon_help2_crash_a, "闪退 卡住 报错 错误报告 重试 crash stuck", setOf("故障", "冲洗")),
+        Topic("local_photo", R.string.moon_help2_group_trouble, R.string.moon_help2_local_photo_q, R.string.moon_help2_local_photo_a, "本机照片 导入 系统照片 权限 local photo permission", setOf("原片", "隐私")),
+        Topic("update", R.string.moon_help2_group_trouble, R.string.moon_help2_update_q, R.string.moon_help2_update_a, "更新 版本 反馈 邮件 报错 update feedback", setOf("故障")),
     )
     private var helpQuery = ""
     private var helpTopic = topics.first()
     private var helpOffset = 0
-    private var answerFromApiIntro = false
+    private var helpDeepLinkReturn = false
     internal data class HelpNavigation(val query: String, val topicTitle: String, val listOffset: Int, val viaApiIntro: Boolean)
 
-    fun currentHelpNavigation() = HelpNavigation(helpQuery, helpTopic.id, helpOffset, answerFromApiIntro)
+    fun currentHelpNavigation() = HelpNavigation(helpQuery, helpTopic.id, helpOffset, false)
 
     fun restoreHelpNavigation(query: String?, topicTitle: String?, listOffset: Int, viaApiIntro: Boolean) {
-        answerFromApiIntro = viaApiIntro
         helpQuery = query.orEmpty()
         helpTopic = topics.firstOrNull { it.id == topicTitle || c.getString(it.title) == topicTitle } ?: topics.first()
         helpOffset = listOffset.coerceAtLeast(0)
     }
-    fun answerBackPage() = if (answerFromApiIntro) Page.API_INTRO else Page.HELP
+    fun answerBackPage() = Page.HELP
 
-    private fun helpLink(topic: Topic): Row = Row(c.getString(topic.title), "help", secondary = c.getString(topic.section)).apply {
-        setOnClickListener { openHelpTopic(topic) }
+    /** True once after a help deep link, so back returns to the answer. */
+    fun consumeHelpDeepLinkReturn(): Boolean {
+        val value = helpDeepLinkReturn
+        helpDeepLinkReturn = false
+        return value
     }
 
-    private data class HelpPlate(val label: String, val topic: Topic)
-    private val helpPlates by lazy {
-        MoonIntroCatalog.chapters.mapNotNull { chapter ->
-            topics.firstOrNull { it.id == chapter.helpId }?.let { HelpPlate(c.getString(it.title), it) }
-        }
+    private fun helpLink(topic: Topic, showSection: Boolean): Row = Row(
+        c.getString(topic.title), "help",
+        secondary = if (showSection) c.getString(topic.section) else null
+    ).apply {
+        setOnClickListener { openHelpTopic(topic) }
     }
 
     private fun openHelpTopic(topic: Topic) {
         helpTopic = topic
         helpOffset = scroll.scrollY
-        answerFromApiIntro = false
-        show(if (topic.guide == "configuration") Page.API_INTRO else Page.HELP_ANSWER)
+        show(Page.HELP_ANSWER)
     }
 
-    private fun renderApiIntro() {
-        add(text(c.getString(R.string.moon_help_api_intro_title), 24f).apply {
-            typeface = optical.heading
-            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
-        }, 8)
-        add(text(c.getString(R.string.moon_help_api_intro_intro), 16f)
-            .apply { setLineSpacing(n(3).toFloat(), 1f) }, 13)
-        heading(c.getString(R.string.moon_help_api_intro_why))
-        add(text(c.getString(R.string.moon_help_api_intro_why_detail), 15f)
-            .apply { setLineSpacing(n(3).toFloat(), 1f) }, 11)
-        heading(c.getString(R.string.moon_help_api_intro_services))
-        add(text(c.getString(R.string.moon_help_api_intro_service_list), 15f)
-            .apply { setLineSpacing(n(3).toFloat(), 1f) }, 7)
-        add(text(c.getString(R.string.moon_help_api_intro_service_caveat), 13f, true), 12)
-        group(null, Row(c.getString(R.string.moon_help_api_intro_steps), "link").apply {
-            setOnClickListener {
-                helpTopic = topics.first { it.guide == "configuration" }
-                answerFromApiIntro = true
-                show(Page.HELP_ANSWER)
-            }
-        })
-    }
-
-    private fun helpPlate(plate: HelpPlate, index: Int): View = LinearLayout(c).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = n(56)
-        setPadding(0, n(9), 0, n(9))
-        addView(text((index + 1).toString().padStart(2, '0'), 13f, true), LinearLayout.LayoutParams(n(39), -2))
-        addView(text(plate.label, 16f), LinearLayout.LayoutParams(0, -2, 1f))
-        addView(ImageView(c).apply {
-            setImageDrawable(line("next"))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, LinearLayout.LayoutParams(n(19), n(19)))
-        contentDescription = plate.label
-        isFocusable = true
-        foreground = RippleDrawable(ColorStateList.valueOf(edge), null, optical.surface(Color.WHITE, 10, null))
-        setOnClickListener { openHelpTopic(plate.topic) }
+    private fun helpStatusRow(): Row = Row(c.getString(R.string.moon_help2_status_api), "spark",
+        secondary = c.getString(R.string.moon_help2_status_api_sub)).apply {
+        setOnClickListener { show(Page.SERVICE) }
     }
 
     private fun renderHelp() {
@@ -591,7 +565,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             textSize = 15f
             setTextColor(fg)
             setHintTextColor(muted)
-            hint = c.getString(R.string.moon_help_hint)
+            hint = c.getString(R.string.moon_help2_hint)
             contentDescription = c.getString(R.string.moon_help_search)
             background = panel()
             setPadding(n(14), 0, n(14), 0)
@@ -601,36 +575,38 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         add(input, 12)
         val results = column()
         add(results, 8)
+        fun divider() = View(c).apply { setBackgroundColor(edge) }
+        fun insert(caption: String, rows: List<Topic>, showSection: Boolean) {
+            val label = text(caption, 13f, true)
+            label.letterSpacing = .08f
+            androidx.core.view.ViewCompat.setAccessibilityHeading(label, true)
+            results.addView(label, LinearLayout.LayoutParams(-1, -2).apply { topMargin = n(16); bottomMargin = n(4) })
+            rows.forEach {
+                results.addView(helpLink(it, showSection))
+                results.addView(divider(), LinearLayout.LayoutParams(-1, 1))
+            }
+        }
         fun render(query: String) {
             results.removeAllViews()
-            fun insert(caption: String, rows: List<Topic>) {
-                val label = text(caption, 13f, true)
-                androidx.core.view.ViewCompat.setAccessibilityHeading(label, true)
-                results.addView(label, LinearLayout.LayoutParams(-1, -2).apply { topMargin = n(14); bottomMargin = n(7) })
-                rows.forEach {
-                    results.addView(helpLink(it))
-                    results.addView(View(c).apply { setBackgroundColor(edge) }, LinearLayout.LayoutParams(-1, 1))
-                }
-            }
             if (query.isBlank()) {
-                val index = text(c.getString(R.string.moon_help_manual), 18f).apply { typeface = optical.heading }
-                androidx.core.view.ViewCompat.setAccessibilityHeading(index, true)
-                results.addView(index, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = n(9) })
-                helpPlates.forEachIndexed { index, item ->
-                    results.addView(helpPlate(item, index), LinearLayout.LayoutParams(-1, -2))
-                    results.addView(View(c).apply { setBackgroundColor(edge) }, LinearLayout.LayoutParams(-1, 1))
-                }
-                results.addView(Row(c.getString(R.string.moon_help_replay), "help", secondary = c.getString(R.string.moon_help_swipe)).apply {
+                results.addView(helpStatusRow(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = n(6) })
+                results.addView(divider(), LinearLayout.LayoutParams(-1, 1))
+                results.addView(Row(c.getString(R.string.moon_help2_replay), "help",
+                    secondary = c.getString(R.string.moon_help2_replay_sub)).apply {
                     setOnClickListener { onReplayIntro?.invoke() }
                 }, LinearLayout.LayoutParams(-1, -2))
-                topics.filterNot { topic -> helpPlates.any { it.topic == topic } }
-                    .groupBy { it.section }.forEach { (section, entries) -> insert(c.getString(section), entries) }
+                results.addView(divider(), LinearLayout.LayoutParams(-1, 1))
+                topics.groupBy { it.section }.forEach { (section, entries) ->
+                    insert(c.getString(section), entries, showSection = false)
+                }
             } else {
                 val matches = topics.filter { q ->
-                    query.trim().split(Regex("\\s+")).all { "${c.getString(q.title)} ${c.getString(q.section)} ${q.words} ${c.getString(q.answer)}".contains(it, true) }
+                    query.trim().split(Regex("\\s+")).all {
+                        "${c.getString(q.title)} ${c.getString(q.section)} ${q.words} ${c.getString(q.answer)}".contains(it, true)
+                    }
                 }
-                if (matches.isEmpty()) results.addView(text(c.getString(R.string.moon_help_no_results), 14f, true))
-                else insert(c.getString(R.string.moon_help_results_header), matches)
+                if (matches.isEmpty()) results.addView(text(c.getString(R.string.moon_help2_no_results), 14f, true))
+                else insert(c.getString(R.string.moon_help2_results_header), matches, showSection = true)
             }
         }
         render(helpQuery)
@@ -643,18 +619,30 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             override fun afterTextChanged(s: android.text.Editable?) = Unit
         })
     }
+
     private fun renderHelpAnswer() {
         heading(c.getString(helpTopic.section))
-        val chapterTitle = helpPlates.firstOrNull { it.topic == helpTopic }?.label ?: c.getString(helpTopic.title)
-        add(text(chapterTitle, 24f).apply { typeface = optical.heading }, 8)
-        val key = helpTopic.guide
-        val shown = key?.let(::renderCaptureCards) ?: 0
-        if (shown == 0) {
-            add(text(c.getString(helpTopic.answer), 16f).apply { setLineSpacing(n(5).toFloat(), 1f) }, 14)
+        add(text(c.getString(helpTopic.title), 24f).apply { typeface = optical.heading }, 8)
+        add(text(c.getString(helpTopic.answer), 16f).apply { setLineSpacing(n(5).toFloat(), 1f) }, 14)
+        helpTopic.guide?.let(::renderCaptureCards)
+        helpTopic.deepLink?.let { target ->
+            group(null, Row(c.getString(R.string.moon_help2_goto), "link").apply {
+                setOnClickListener {
+                    helpDeepLinkReturn = true
+                    show(target)
+                }
+            })
         }
-        group(c.getString(R.string.moon_help_related), *topics.filter { it.section == helpTopic.section && it != helpTopic }.take(2).map { topic ->
-            Row(c.getString(topic.title), "help").apply {setOnClickListener { openHelpTopic(topic); restoreScroll(0) } }
-        }.toTypedArray())
+        val related = (topics.filter { it.section == helpTopic.section && it != helpTopic } +
+            topics.filter { it.section != helpTopic.section && it.tags.intersect(helpTopic.tags).isNotEmpty() })
+            .distinct().take(3)
+        if (related.isNotEmpty()) {
+            group(c.getString(R.string.moon_help2_related), *related.map { topic ->
+                Row(c.getString(topic.title), "help").apply {
+                    setOnClickListener { openHelpTopic(topic); restoreScroll(0) }
+                }
+            }.toTypedArray())
+        }
     }
 
     private fun renderCaptureCards(groupKey: String): Int {
@@ -822,7 +810,6 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             }
             Page.PRIVACY -> renderPrivacy()
             Page.HELP -> renderHelp()
-            Page.API_INTRO -> renderApiIntro()
             Page.HELP_ANSWER -> renderHelpAnswer()
             Page.AGREEMENT -> {
                 add(text(MoonUsageTerms.edition, 12f, true), 2)
@@ -877,7 +864,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             }
         }
         root.requestFocus()
-        restoreScroll(if (next == Page.HELP && (previous == Page.HELP_ANSWER || previous == Page.API_INTRO)) helpOffset else if (next == Page.HELP_ANSWER) 0 else offsets[next] ?: 0)
+        restoreScroll(if (next == Page.HELP && previous == Page.HELP_ANSWER) helpOffset else if (next == Page.HELP_ANSWER) 0 else offsets[next] ?: 0)
     }
 }
 

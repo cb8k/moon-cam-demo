@@ -1,6 +1,7 @@
 package io.github.mooncam.app
 
 import android.content.Context
+import android.content.Intent
 import android.app.Activity
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -33,7 +34,7 @@ class OnboardingActivity : AppCompatActivity() {
 
     private val pages = MoonIntroCatalog.chapters
     private val introAdapter by lazy {
-        OnboardingAdapter(pages, isReplay, ::continueFrom, ::finishIntro)
+        OnboardingAdapter(pages, isReplay, ::onExit, ::finishIntro)
     }
     private var latestInsets: WindowInsetsCompat? = null
 
@@ -116,33 +117,42 @@ class OnboardingActivity : AppCompatActivity() {
         if (hasFocus) hideStatusBar()
     }
 
-    private fun continueFrom(position: Int, source: View) {
+    private fun onExit(position: Int, exit: MoonIntroCatalog.Exit, source: View) {
         if (finishingIntro || binding.onboardingPager.currentItem != position) return
-        if (position < pages.lastIndex) {
-            source.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-            binding.onboardingPager.setCurrentItem(position + 1, android.animation.ValueAnimator.areAnimatorsEnabled())
-            return
-        }
-
-        source.performHapticFeedback(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                HapticFeedbackConstants.CONFIRM
-            } else {
-                HapticFeedbackConstants.VIRTUAL_KEY
+        when (exit) {
+            MoonIntroCatalog.Exit.CONTINUE -> {
+                source.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                binding.onboardingPager.setCurrentItem(
+                    position + 1, android.animation.ValueAnimator.areAnimatorsEnabled())
             }
-        )
-        finishIntro()
+            MoonIntroCatalog.Exit.SHOOT -> {
+                source.performHapticFeedback(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        HapticFeedbackConstants.CONFIRM
+                    } else {
+                        HapticFeedbackConstants.VIRTUAL_KEY
+                    }
+                )
+                finishIntro(null)
+            }
+            MoonIntroCatalog.Exit.CREATE_ACCOUNT -> finishIntro(ACTION_ACCOUNT)
+            MoonIntroCatalog.Exit.OPEN_LIBRARY -> finishIntro(ACTION_LIBRARY)
+        }
     }
 
-    private fun finishIntro() {
+    /** action: null lands on the camera; account/library deep-link after entry. */
+    private fun finishIntro(action: String?) {
         if (finishingIntro) return
         finishingIntro = true
         if (!isReplay) OnboardingState.markCompleted(this)
         if (isReplay) {
-            setResult(Activity.RESULT_OK)
+            setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_ACTION, action))
             finish()
         } else {
-            startActivity(MoonPromptIntake.destination(this, MainActivity::class.java, MoonPromptIntake.forwarded(intent)))
+            startActivity(
+                MoonPromptIntake.destination(this, MainActivity::class.java, MoonPromptIntake.forwarded(intent))
+                    .putExtra(EXTRA_ACTION, action)
+            )
             finish()
         }
     }
@@ -186,8 +196,8 @@ class OnboardingActivity : AppCompatActivity() {
     private class OnboardingAdapter(
         private val pages: List<MoonIntroCatalog.Chapter>,
         private val replay: Boolean,
-        private val onContinue: (Int, View) -> Unit,
-        private val onSkip: () -> Unit
+        private val onExit: (Int, MoonIntroCatalog.Exit, View) -> Unit,
+        private val onSkip: (String?) -> Unit
     ) : RecyclerView.Adapter<OnboardingAdapter.PageViewHolder>() {
 
         private var contentInsets = androidx.core.graphics.Insets.NONE
@@ -220,7 +230,7 @@ class OnboardingActivity : AppCompatActivity() {
                 position = position,
                 pageCount = pages.size,
                 replay = replay,
-                onContinue = onContinue,
+                onExit = onExit,
                 onSkip = onSkip
             )
         }
@@ -242,8 +252,8 @@ class OnboardingActivity : AppCompatActivity() {
                 position: Int,
                 pageCount: Int,
                 replay: Boolean,
-                onContinue: (Int, View) -> Unit,
-                onSkip: () -> Unit
+                onExit: (Int, MoonIntroCatalog.Exit, View) -> Unit,
+                onSkip: (String?) -> Unit
             ) {
                 if (boundPosition != position) {
                     boundPosition = position
@@ -254,7 +264,6 @@ class OnboardingActivity : AppCompatActivity() {
                 binding.pageTitle.setText(page.title)
                 binding.pageBody.setText(page.summary)
                 binding.pageArtwork.showArtwork(page.art)
-                binding.pageCounter.text = "%02d / %02d".format(position + 1, pageCount)
                 binding.pageCounter.contentDescription = itemView.context.getString(R.string.moon_intro_counter, position + 1, pageCount)
                 if (binding.pageProgress.childCount != pageCount) {
                     val density = itemView.resources.displayMetrics.density
@@ -272,35 +281,26 @@ class OnboardingActivity : AppCompatActivity() {
                     )
                 }
                 binding.pageSkip.setText(if (replay) R.string.moon_intro_close else R.string.moon_intro_skip)
-                binding.pageSkip.setOnClickListener { onSkip() }
+                binding.pageSkip.setOnClickListener { onSkip(null) }
 
                 val isLast = position == pageCount - 1
-                binding.pageCounter.visibility = if (isLast) View.GONE else View.VISIBLE
-                binding.pageAction.setText(when { !isLast -> R.string.moon_intro_continue; replay -> R.string.moon_intro_done; else -> R.string.moon_intro_start })
-                binding.pageAction.gravity = if (isLast) Gravity.CENTER else Gravity.CENTER_VERTICAL
-                binding.pageAction.setTextColor(if (isLast) Color.WHITE else Color.rgb(243, 232, 229))
-                binding.pageAction.background = if (isLast) {
-                    ColorDrawable(Color.rgb(120, 46, 63))
+                binding.pageCounter.text = "%02d / %02d".format(position + 1, pageCount)
+                if (replay && isLast) {
+                    binding.pageAction.setText(R.string.moon_intro_done)
                 } else {
-                    ColorDrawable(Color.TRANSPARENT)
+                    binding.pageAction.setText(page.primaryLabel)
                 }
-
-                val params = binding.pageAction.layoutParams as ConstraintLayout.LayoutParams
-                if (isLast) {
-                    params.endToStart = ConstraintLayout.LayoutParams.UNSET
-                    params.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID
-                    params.topMargin = itemView.resources.displayMetrics.density.times(10f).toInt()
+                binding.pageAction.setOnClickListener { onExit(position, page.primary, it) }
+                binding.pageAction.contentDescription = binding.pageAction.text
+                val secondary = page.secondary
+                if (secondary == null) {
+                    binding.pageSecondary.visibility = View.GONE
+                    binding.pageSecondary.setOnClickListener(null)
                 } else {
-                    params.endToEnd = ConstraintLayout.LayoutParams.UNSET
-                    params.endToStart = binding.pageCounter.id
-                    params.topMargin = 0
-                }
-                binding.pageAction.layoutParams = params
-                binding.pageAction.setOnClickListener { onContinue(position, it) }
-                binding.pageAction.contentDescription = if (isLast) {
-                    binding.pageAction.text
-                } else {
-                    itemView.context.getString(R.string.moon_intro_next_hint, position + 2)
+                    binding.pageSecondary.visibility = View.VISIBLE
+                    binding.pageSecondary.setText(page.secondaryLabel)
+                    binding.pageSecondary.setOnClickListener { onExit(position, secondary, it) }
+                    binding.pageSecondary.contentDescription = binding.pageSecondary.text
                 }
             }
         }
@@ -308,5 +308,8 @@ class OnboardingActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_REPLAY = "io.github.mooncam.app.extra.REPLAY_ONBOARDING"
+        const val EXTRA_ACTION = "io.github.mooncam.app.extra.INTRO_ACTION"
+        const val ACTION_ACCOUNT = "account"
+        const val ACTION_LIBRARY = "library"
     }
 }
