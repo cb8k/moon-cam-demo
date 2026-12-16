@@ -7,7 +7,23 @@ package io.github.mooncam.app
  */
 internal object MoonRecipeSubjects {
     const val personalTab = "我的提示词"
-    val groups = listOf("人物", "美食", "近景", "远景", "DIY发散")
+    val builtinGroups = listOf("人物", "美食", "近景", "远景", "DIY发散")
+
+    /**
+     * 分类 tab 动态生成：读云端提示词包 subjects 里实际出现的分组名，
+     * 按包内 subject_order 排序（没给顺序的排后面、按名称），新分类
+     * 随包更新自动出现，不用发版。无云端包（离线且无缓存）回退内置五组。
+     */
+    val groups: List<String>
+        get() {
+            val pack = MoonPromptPack.currentOrNull() ?: return builtinGroups
+            val present = pack.subjects.values.flatten().toSet()
+            if (present.isEmpty()) return builtinGroups
+            val ordered = pack.subjectOrder.filter { it in present }
+            val rest = (present - ordered.toSet()).sorted()
+            return (ordered + rest).ifEmpty { builtinGroups }
+        }
+
     fun browseTabs() = listOf(personalTab, "全部", "收藏") + groups
 
     private const val PERSON = 1
@@ -96,6 +112,9 @@ internal object MoonRecipeSubjects {
     }
 
     fun supports(id: String, group: String): Boolean {
+        // 云端新分类（证件照/宠物/修复等）只在 subjects 里有，内置 routes 没有：
+        // 先查云端映射命中，再回退内置五组的 mask。
+        if (MoonPromptPack.currentOrNull()?.subjects?.get(id)?.contains(group) == true) return true
         val bit = when (group) {
             "人物" -> PERSON; "美食" -> FOOD; "近景" -> CLOSE; "远景" -> FAR; "DIY发散" -> DIY
             else -> 0

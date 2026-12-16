@@ -51,6 +51,15 @@ internal fun AppCompatActivity.showMoonPresetManagement(
     onMakeDefault: (GradePreset, () -> Unit) -> Unit
 ): Dialog {
     fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
+    // 方案库所有异步回调（tab 点击、列表布局 getView、详情、搜索防抖）都不在
+    // 入口 open() 的同步 runCatching 兜底内，坏数据/封面 OOM 会直接闪退。
+    // 这里统一兜 Throwable（含 OutOfMemoryError 这类 Error，runCatching 抓不到）：
+    // 记录错误日志后跳过这一项/这一步，整页不崩。
+    fun guard(area: String, block: () -> Unit) {
+        try { block() } catch (t: Throwable) {
+            MoonErrorLog.record(this, "preset-library", "$area: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
     val optical = MoonOpticalChrome(this)
     val ink = optical.ink
     val muted = optical.quiet
@@ -198,10 +207,15 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         if (onManagement != null) addView(action(recipeCopy("管理")) { hideKeyboard(); onManagement() })
     })
     listPage.addView(results, LinearLayout.LayoutParams(-1, 0, 1f))
-    var all = runCatching { store.all() }.getOrElse { MoonErrorLog.record(this, "preset-library", "store.all: ${it.message}"); GradePresetStore.BUILT_INS }
-    val favoriteIds = runCatching { store.favoriteIds() }.getOrDefault(emptySet()).toMutableSet()
-    var archive = store.archive
-    var metadata = all.associate { it.id to archive.find(it) }
+    var all = try { store.all() } catch (t: Throwable) {
+        MoonErrorLog.record(this, "preset-library", "store.all: ${t.javaClass.simpleName}: ${t.message}")
+        GradePresetStore.BUILT_INS
+    }
+    val favoriteIds = try { store.favoriteIds() } catch (t: Throwable) { emptySet() }.toMutableSet()
+    var archive = try { store.archive } catch (t: Throwable) { MoonVisualArchive.empty }
+    var metadata = all.associate { preset ->
+        preset.id to try { archive.find(preset) } catch (t: Throwable) { null }
+    }
     fun group(p: GradePreset): String = metadata[p.id]?.volume ?: when (p.recipe.category) {
         PresetCategory.LAYOUT -> if (p.recipe.title.contains("海报") || p.recipe.title.contains("招贴")) "海报" else "平面"
         PresetCategory.ARTIST -> "艺术"
@@ -211,20 +225,27 @@ internal fun AppCompatActivity.showMoonPresetManagement(
     }
     // selected() 内部再走 all()：上面 all() 的兜底不能只兜一半，这里同样兜住，
     // 否则 store 异常时方案库进入即闪退（1.2.8 兜底的漏网点）。
-    var activeId = runCatching { store.selected().id }.getOrDefault(GradePresetStore.DEFAULT_ID)
+    var activeId = try { store.selected().id } catch (t: Throwable) { GradePresetStore.DEFAULT_ID }
     fun categoryLabel(p: GradePreset): String = when {
         p.custom -> mine
         else -> metadata[p.id]?.section ?: group(p)
     }
     var rows = emptyList<GradePreset>()
     lateinit var adapter: BaseAdapter
-    fun refresh(reset: Boolean = false) {
+    fun refresh(reset: Boolean = false): Unit = guard("refresh") {
         val q = search.text.toString().trim()
-        rows = runCatching {
+        rows = try {
             archive.browseRecipes(all, state.tab, state.tag, "", favoriteIds)
-                .filter { MoonRecipePresentation.search(this, archive, it, state.tab, state.tag, q) }
-        }.getOrElse {
-            MoonErrorLog.record(this, "preset-library", "browse: ${it.message}")
+                .filter { preset ->
+                    // 逐项隔离：一条坏数据只跳过它自己，不拖垮整个 tab。
+                    try { MoonRecipePresentation.search(this, archive, preset, state.tab, state.tag, q) }
+                    catch (t: Throwable) {
+                        MoonErrorLog.record(this, "preset-library", "search-item: ${t.javaClass.simpleName}")
+                        false
+                    }
+                }
+        } catch (t: Throwable) {
+            MoonErrorLog.record(this, "preset-library", "browse: ${t.javaClass.simpleName}: ${t.message}")
             all.filter { p -> !p.custom || state.tab == mine }
         }
         summary.text = getString(R.string.moon_recipe_group_count, recipeCopy(state.tab), rows.size)
@@ -276,7 +297,7 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             minimumWidth = dp(48); minimumHeight = dp(48)
             scaleType = ImageView.ScaleType.CENTER
             setStar(this, p)
-            setOnClickListener { toggleFavorite(p); setStar(this, p) }
+            setOnClickListener { guard("favorite") { toggleFavorite(p); setStar(this, p) } }
         }
         page.addView(header(recipeCopy("方案详情"), star))
         val detailBody = LinearLayout(this).apply {
@@ -287,7 +308,11 @@ internal fun AppCompatActivity.showMoonPresetManagement(
                 clipToOutline = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            if (bindPreview?.invoke(art, p) == true) {
+            val coverOk = try { bindPreview?.invoke(art, p) == true } catch (t: Throwable) {
+                MoonErrorLog.record(this@showMoonPresetManagement, "preset-library", "detail-cover: ${t.javaClass.simpleName}")
+                false
+            }
+            if (coverOk) {
                 addView(art, LinearLayout.LayoutParams(-1, dp(180)))
             }
             addView(label(recipeTitle(p, archive), 25f, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
@@ -344,7 +369,28 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         override fun getItem(position: Int) = rows[position]
         override fun getItemId(position: Int) = rows[position].id.hashCode().toLong()
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val row = convertView as? LinearLayout ?: LinearLayout(this@showMoonPresetManagement).apply {
+            // 列表布局是异步回调，入口兜底管不到；任何一条坏数据/封面异常
+            // 只让这一行显示占位，绝不整页闪退。
+            return try {
+                bindRow(position, convertView)
+            } catch (t: Throwable) {
+                MoonErrorLog.record(this@showMoonPresetManagement, "preset-library",
+                    "row: ${t.javaClass.simpleName}: ${t.message}")
+                LinearLayout(this@showMoonPresetManagement).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(86)
+                    setPadding(dp(16), dp(5), dp(16), dp(5))
+                    addView(label(recipeCopy("这条方案暂时无法显示"), 14f, color = muted))
+                }
+            }
+        }
+
+        private fun bindRow(position: Int, convertView: View?): View {
+            // 占位行结构不同，被回收后不能当正常行复用，否则会连环占位。
+            val reusable = (convertView as? LinearLayout)?.takeIf {
+                it.childCount == 3 && it.getChildAt(0) is FrameLayout && it.getChildAt(2) is ImageButton
+            }
+            val row = reusable ?: LinearLayout(this@showMoonPresetManagement).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = dp(86)
                 setPadding(dp(2), dp(5), 0, dp(5))
@@ -374,17 +420,22 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             val p = getItem(position)
             val art = (row.getChildAt(0) as FrameLayout).getChildAt(1) as ImageView
             art.setImageDrawable(null)
-            runCatching { bindPreview?.invoke(art, p) }
+            // 封面解码可能抛 OutOfMemoryError（Error，runCatching 抓不到），必须 catch Throwable。
+            try { bindPreview?.invoke(art, p) } catch (t: Throwable) {
+                MoonErrorLog.record(this@showMoonPresetManagement, "preset-library",
+                    "cover: ${t.javaClass.simpleName}")
+                art.setImageDrawable(null)
+            }
             val meta = row.getChildAt(1) as LinearLayout
             (meta.getChildAt(0) as TextView).text = recipeTitle(p, archive)
             (meta.getChildAt(1) as TextView).text = recipeCopy(categoryLabel(p))
             meta.getChildAt(2).visibility = if (p.id == activeId) View.VISIBLE else View.GONE
-            row.setOnClickListener { showDetail(p) }
+            row.setOnClickListener { guard("detail") { showDetail(p) } }
             row.isFocusable = true
             ViewCompat.setScreenReaderFocusable(row, true)
             (row.getChildAt(2) as ImageButton).apply {
                 setStar(this, p)
-                setOnClickListener { toggleFavorite(p); setStar(this, p) }
+                setOnClickListener { guard("favorite") { toggleFavorite(p); setStar(this, p) } }
             }
             return row
         }
@@ -412,19 +463,24 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             }
         }
     }
-    fun renderTags() {
-        val options = runCatching { archive.browseTags(all, state.tab, favoriteIds) }
-            .getOrElse { MoonErrorLog.record(this, "preset-library", "tags: ${it.message}"); emptyList() }
+    fun renderTags(): Unit = guard("tags") {
+        val options = try { archive.browseTags(all, state.tab, favoriteIds) }
+            catch (t: Throwable) {
+                MoonErrorLog.record(this, "preset-library", "tags: ${t.javaClass.simpleName}: ${t.message}")
+                emptyList()
+            }
         if (state.tag !in options) state.tag = ""
         tags.removeAllViews()
         tagScroll.visibility = if (options.isEmpty()) View.GONE else View.VISIBLE
-        if (options.isEmpty()) return
+        if (options.isEmpty()) return@guard
         (listOf("") + options).forEach { tag ->
             val button = action(recipeCopy(tag.ifEmpty { "不限" })) {
-                if (state.tag != tag) {
-                    state.tag = tag
-                    renderTags()
-                    refresh(reset = true)
+                guard("tag") {
+                    if (state.tag != tag) {
+                        state.tag = tag
+                        renderTags()
+                        refresh(reset = true)
+                    }
                 }
             }.apply {
                 isSelected = state.tag == tag
@@ -435,12 +491,14 @@ internal fun AppCompatActivity.showMoonPresetManagement(
     }
     groups.forEach { name ->
         val button = action(recipeCopy(name)) {
-            if (state.tab != name) {
-                state.tab = name
-                state.tag = ""
-                renderTags()
-                updateTabs(true)
-                refresh(reset = true)
+            guard("tab") {
+                if (state.tab != name) {
+                    state.tab = name
+                    state.tag = ""
+                    renderTags()
+                    updateTabs(true)
+                    refresh(reset = true)
+                }
             }
         }
         tabButtons[name] = button
@@ -455,15 +513,17 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         search.removeCallbacks(updateList)
         search.postDelayed(updateList, 100L)
     }
-    fun reloadFromStore() {
-        val now = runCatching { store.all() }.getOrElse {
-            MoonErrorLog.record(this, "preset-library", "reload: ${it.message}"); all
+    fun reloadFromStore(): Unit = guard("reload") {
+        val now = try { store.all() } catch (t: Throwable) {
+            MoonErrorLog.record(this, "preset-library", "reload: ${t.javaClass.simpleName}: ${t.message}"); all
         }
         remember()
         all = now
-        archive = store.archive
-        metadata = all.associate { it.id to archive.find(it) }
-        activeId = runCatching { store.selected().id }.getOrDefault(GradePresetStore.DEFAULT_ID)
+        archive = try { store.archive } catch (t: Throwable) { archive }
+        metadata = all.associate { preset ->
+            preset.id to try { archive.find(preset) } catch (t: Throwable) { null }
+        }
+        activeId = try { store.selected().id } catch (t: Throwable) { GradePresetStore.DEFAULT_ID }
         renderTags()
         refresh()
         list.setSelectionFromTop(state.first.coerceIn(0, rows.lastIndex.coerceAtLeast(0)), state.offset)
@@ -491,7 +551,7 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         // Import or export may temporarily cover this dialog. Refresh only if an import
         // actually changed the store so returning to it never rebuilds existing thumbnails.
         // 云端包在后台更新完成时 all() 内容也会变，同样走这条刷新。
-        val now = runCatching { store.all() }.getOrNull()
+        val now = try { store.all() } catch (t: Throwable) { null }
         if (now != null && now != all) reloadFromStore()
     }
     dialog.setContentView(root)

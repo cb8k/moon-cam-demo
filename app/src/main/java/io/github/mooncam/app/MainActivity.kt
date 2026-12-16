@@ -1114,6 +1114,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 崩溃记录：闪退前把异常类型+栈顶帧写进本机错误日志（不含提示词/照片），
+        // 下次启动随匿名上报发出，关于页也能导出。记录后交回系统默认处理。
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            try {
+                val frames = error.stackTrace.take(6)
+                    .joinToString(" <- ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+                MoonErrorLog.record(applicationContext, "crash",
+                    "${error.javaClass.simpleName}: ${error.message} @ $frames")
+            } catch (ignored: Throwable) {}
+            previousHandler?.uncaughtException(thread, error)
+        }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         settingsUi = MoonSettingsPanel(this, binding.settingsOverlay)
@@ -8553,7 +8565,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun confirmPresetPackImport(recipes: List<GradeRecipe>) {
-        val (addition, skipped) = gradePresets.previewImport(recipes)
+        // 解析已在后台 runCatching 兜底；预览/落盘在主线程，同样兜住不闪退。
+        val (addition, skipped) = runCatching { gradePresets.previewImport(recipes) }
+            .getOrElse {
+                MoonErrorLog.record(this, "preset-import", "preview: ${it.message}")
+                showError("未导入提示词", "方案库暂时不可用，现有方案未改动。")
+                return
+            }
         if (addition.isEmpty()) {
             showError("没有新增方案", "名称或提示词内容已存在，或自定义方案已达上限。现有方案未改动。")
             return
@@ -8569,7 +8587,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 (if (skipped > 0) "\n跳过 $skipped 套同名、相同内容或超出容量的方案。" else "") +
                 "\n\n加入「我的提示词」。仅保存到本机，不会上传、生成或切换当前方案。")
             .setPositiveButton("导入") { _, _ ->
-                val result = gradePresets.importRecipes(recipes)
+                val result = runCatching { gradePresets.importRecipes(recipes) }
+                    .getOrElse {
+                        MoonErrorLog.record(this, "preset-import", "import: ${it.message}")
+                        PresetImportResult(0, recipes.size, false)
+                    }
                 if (result.saved) {
                     showMoonNotice("已新增 ${result.added} 套，跳过 ${result.skipped} 套", Toast.LENGTH_LONG)
                     gradeDialogs.open(gradePresets.selected().id, false) { refreshGradeLabels() }

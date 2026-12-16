@@ -65,25 +65,34 @@ internal class PhotoPreviewLoader(context: Context) {
         val executor = if (key.thumbnail) thumbs else details
         if (executor.isShutdown) return
         executor.execute {
-            if (!request.current) return@execute
-            val bitmap = cache.get(key) ?: decode(key)?.also { cache.put(key, it) }
-            if (!request.current) return@execute
-            view.post {
-                if (view.tag === request) {
-                    if (bitmap != null) view.setImageBitmap(bitmap)
-                    request.loaded = bitmap != null
-                    request.listener?.invoke(bitmap != null)
+            // 后台线程未捕获异常（含超大封面解码 OOM 这类 Error）会直接杀进程，
+            // 必须在这里兜住 Throwable，失败只回退占位图。
+            try {
+                if (!request.current) return@execute
+                val bitmap = cache.get(key) ?: decode(key)?.also { cache.put(key, it) }
+                if (!request.current) return@execute
+                view.post {
+                    try {
+                        if (view.tag === request) {
+                            if (bitmap != null) view.setImageBitmap(bitmap)
+                            request.loaded = bitmap != null
+                            request.listener?.invoke(bitmap != null)
+                        }
+                    } catch (t: Throwable) { request.loaded = false }
                 }
+            } catch (t: Throwable) {
+                request.loaded = false
+                view.post { try { request.listener?.invoke(false) } catch (ignored: Throwable) {} }
             }
         }
     }
 
     private fun decode(key: Key): Bitmap? {
         if (key.thumbnail && !key.topSquare && key.uri.scheme == ContentResolver.SCHEME_CONTENT) {
-            runCatching { resolver.loadThumbnail(key.uri, Size(key.edge, key.edge), null) }
-                .getOrNull()?.let { return it }
+            try { resolver.loadThumbnail(key.uri, Size(key.edge, key.edge), null) }
+                catch (t: Throwable) { null }?.let { return it }
         }
-        return runCatching {
+        return try {
             val source = if (key.uri.scheme == ContentResolver.SCHEME_FILE) {
                 ImageDecoder.createSource(File(requireNotNull(key.uri.path)))
             } else ImageDecoder.createSource(resolver, key.uri)
@@ -105,7 +114,7 @@ internal class PhotoPreviewLoader(context: Context) {
                     }
                 }
             }
-        }.getOrNull()
+        } catch (t: Throwable) { null }
     }
 
     fun close() {

@@ -90,9 +90,12 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
         recipes: List<GradePreset>, tab: String, tag: String, query: String, favorites: Set<String>
     ): List<GradePreset> {
         if (tab !in MoonRecipeSubjects.browseTabs()) return emptyList()
-        val candidates = recipes.distinctBy { it.id }.filter {
-            (tab != MoonRecipeSubjects.personalTab || it.custom) &&
-                matchesDiscovery(it, tab, tag, query, favorites)
+        // 逐项隔离：一条坏数据（旧导入/同步脏字段）只跳过它自己，不整页崩。
+        val candidates = recipes.distinctBy { it.id }.filter { preset ->
+            try {
+                (tab != MoonRecipeSubjects.personalTab || preset.custom) &&
+                    matchesDiscovery(preset, tab, tag, query, favorites)
+            } catch (t: Throwable) { false }
         }
         return when {
             tab == MoonRecipeSubjects.personalTab -> candidates.asReversed()
@@ -104,7 +107,9 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
     fun browseTags(recipes: List<GradePreset>, tab: String, favorites: Set<String>): List<String> {
         if (tab != "全部" && tab !in MoonRecipeSubjects.groups) return emptyList()
         val tags = browseRecipes(recipes, tab, "", "", favorites).asSequence().filterNot { it.custom }
-            .flatMap { discoveryTags(it, tab).asSequence() }.toSet()
+            .flatMap { preset ->
+                try { discoveryTags(preset, tab).asSequence() } catch (t: Throwable) { emptySequence() }
+            }.toSet()
         val featured = listOf("单人", "群像", "画质", "调色", "海报", "平面", "未来影像", "版式", "艺术家")
         return featured.filter { it in tags } + (tags - featured.toSet()).sorted()
     }

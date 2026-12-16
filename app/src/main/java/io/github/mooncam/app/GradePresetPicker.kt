@@ -320,6 +320,18 @@ internal fun AppCompatActivity.showPresetLibrary(
         override fun getItem(position: Int) = rows[position]
         override fun getItemId(position: Int) = position.toLong()
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+            // 与方案库一致：坏数据/封面异常只占位这一行，不整页闪退。
+            return try { bindRow(position, convertView) } catch (t: Throwable) {
+                MoonErrorLog.record(this@showPresetLibrary, "preset-picker",
+                    "row: ${t.javaClass.simpleName}: ${t.message}")
+                android.widget.TextView(this@showPresetLibrary).apply {
+                    text = recipeCopy("这条方案暂时无法显示"); minimumHeight = dp(72)
+                    gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(16), 0, dp(16), 0)
+                }
+            }
+        }
+
+        private fun bindRow(position: Int, convertView: View?): View {
             val row = convertView as? GradePresetRow ?: GradePresetRow(this@showPresetLibrary, captureSheet, retro)
             val p = getItem(position)
             val mark = listOfNotNull(
@@ -334,11 +346,14 @@ internal fun AppCompatActivity.showPresetLibrary(
     fun refresh() {
         val q = search.text.toString().trim()
         val tab = groups[category]
-        rows = runCatching {
+        rows = try {
             archive.browseRecipes(all, tab, state.subsection, "", favorites)
-                .filter { MoonRecipePresentation.search(this, archive, it, tab, state.subsection, q) }
-        }.getOrElse {
-            MoonErrorLog.record(this, "preset-picker", "browse: ${it.message}")
+                .filter { preset ->
+                    try { MoonRecipePresentation.search(this, archive, preset, tab, state.subsection, q) }
+                    catch (t: Throwable) { false }
+                }
+        } catch (t: Throwable) {
+            MoonErrorLog.record(this, "preset-picker", "browse: ${t.javaClass.simpleName}: ${t.message}")
             all.filter { p -> !p.custom || tab == mine }
         }
         if (draft != null && rows.none { it.id == draft?.id }) {

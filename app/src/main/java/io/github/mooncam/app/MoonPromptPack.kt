@@ -29,12 +29,14 @@ internal object MoonPromptPack {
     private const val MAX_BYTES = 4 * 1024 * 1024
     private const val MAX_PRESETS = 500
     private const val MAX_SUBJECTS = 1000
+    private const val MAX_GROUPS = 32
 
     internal class Pack(
         val version: Int,
         val updatedAt: String,
         val guard: String?,
         val subjects: Map<String, List<String>>,
+        val subjectOrder: List<String>,
         val presets: List<GradePreset>,
         val archive: MoonVisualArchive
     )
@@ -206,7 +208,23 @@ internal object MoonPromptPack {
             .takeIf { it.length in 50..8000 }
 
         val subjects = parseSubjects(root.optJSONObject("subjects"))
-        return Pack(version, root.optString("updated_at"), guard, subjects, presets, archive)
+        val subjectOrder = parseSubjectOrder(root.optJSONArray("subject_order"))
+        return Pack(version, root.optString("updated_at"), guard, subjects, subjectOrder, presets, archive)
+    }
+
+    /** 分组名校验：新分类随包下发，名字要短、无控制字符、不与固定 tab 撞名。 */
+    private fun validGroupName(name: String): Boolean =
+        name.length in 1..16 && name.none(Char::isISOControl) &&
+            name !in setOf(MoonRecipeSubjects.personalTab, "全部", "收藏")
+
+    private fun parseSubjectOrder(json: JSONArray?): List<String> {
+        if (json == null) return MoonRecipeSubjects.builtinGroups
+        val order = (0 until json.length())
+            .map { json.optString(it).trim() }
+            .filter(::validGroupName)
+            .distinct()
+            .take(MAX_GROUPS)
+        return order.ifEmpty { MoonRecipeSubjects.builtinGroups }
     }
 
     private fun categoryOf(item: JSONObject): PresetCategory? {
@@ -227,17 +245,23 @@ internal object MoonPromptPack {
 
     private fun parseSubjects(json: JSONObject?): Map<String, List<String>> {
         if (json == null) return emptyMap()
-        val known = MoonRecipeSubjects.groups.toSet()
         val result = mutableMapOf<String, List<String>>()
+        val seenGroups = hashSetOf<String>()
         val keys = json.keys()
         while (keys.hasNext() && result.size < MAX_SUBJECTS) {
             val id = keys.next()
             val groups = json.optJSONArray(id) ?: continue
+            // 接受云端新分类名（动态 tab 的来源），但总量封顶防坏包刷出几百个 tab。
             val valid = (0 until groups.length())
                 .map { groups.optString(it).trim() }
-                .filter { it in known }
+                .filter(::validGroupName)
                 .distinct()
-            if (id.isNotBlank() && valid.isNotEmpty()) result[id] = valid
+                .filter { it in seenGroups || seenGroups.size < MAX_GROUPS }
+                .take(8)
+            if (id.isNotBlank() && valid.isNotEmpty()) {
+                seenGroups += valid
+                result[id] = valid
+            }
         }
         return result
     }

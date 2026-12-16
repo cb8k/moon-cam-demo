@@ -41,7 +41,9 @@ class GradePresetStore(context: Context) {
         val custom = customPresets()
         if (custom.isEmpty()) return builtIns
         // Update only exact earlier imports; retain their IDs and never overwrite a user's saved text.
-        val owners = custom.mapNotNull { preset -> archive.find(preset)?.let { preset.id to it } }.toMap()
+        val owners = custom.mapNotNull { preset ->
+            try { archive.find(preset)?.let { preset.id to it } } catch (t: Throwable) { null }
+        }.toMap()
         val represented = owners.values.mapTo(hashSetOf()) { it.preset.id }
         val customTitles = custom.mapTo(hashSetOf()) { it.recipe.title.trim().lowercase(java.util.Locale.ROOT) }
         val bundled = builtIns.filterNot { preset ->
@@ -130,21 +132,28 @@ class GradePresetStore(context: Context) {
 
     internal fun exportPack(): String = PresetPack.write(customPresets().map { it.recipe })
 
-    private fun customPresets(): List<GradePreset> = runCatching {
+    private fun customPresets(): List<GradePreset> = try {
         val data = JSONArray(preferences.getString("presets", "[]") ?: "[]")
-        (0 until data.length()).mapNotNull { i ->
-            val entry = data.optJSONObject(i) ?: return@mapNotNull null
-            val id = entry.optString("id")
-            val title = entry.optString("title")
-            val direction = entry.optString("direction")
-            if (id.isBlank() || title.length !in 1..32 || direction.length !in 1..6000) null
-            else {
-                val creative = entry.optBoolean("creative")
-                GradePreset(id, GradeRecipe(title, direction, creative,
-                    PresetCategory.read(entry.optString("category"), creative)), true, entry.optBoolean("imported"))
-            }
-        }
-    }.getOrDefault(emptyList())
+        val seenIds = hashSetOf<String>()
+        // 逐项隔离+去重+限量：旧版导入的坏条目只跳过它自己，
+        // 重复 id、超量、控制字符都不能拖垮方案库「我的提示词」。
+        (0 until minOf(data.length(), MAX_CUSTOM * 2)).mapNotNull { i ->
+            try {
+                val entry = data.optJSONObject(i) ?: return@mapNotNull null
+                val id = entry.optString("id").trim()
+                val title = entry.optString("title").filterNot(Char::isISOControl).trim()
+                val direction = entry.optString("direction")
+                    .filter { !it.isISOControl() || it in "\n\r\t" }.trim()
+                if (id.isBlank() || id.length > 128 || !seenIds.add(id) ||
+                    title.length !in 1..32 || direction.length !in 1..6000) null
+                else {
+                    val creative = entry.optBoolean("creative")
+                    GradePreset(id, GradeRecipe(title, direction, creative,
+                        PresetCategory.read(entry.optString("category"), creative)), true, entry.optBoolean("imported"))
+                }
+            } catch (t: Throwable) { null }
+        }.take(MAX_CUSTOM)
+    } catch (t: Throwable) { emptyList() }
 
     private fun encode(list: List<GradePreset>): String = JSONArray().apply {
         list.forEach { preset ->
