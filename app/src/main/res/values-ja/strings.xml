@@ -55,7 +55,9 @@
     <string name="moon_nav_develop">写真処理</string>
     <string name="moon_nav_appearance">外観</string>
     <string name="moon_nav_usage">使用状況</string>
-    <string name="moon_nav_connection">サービス接続</string>
+    <string name="moon_nav_cloud">クレジット</string>
+    <string name="moon_nav_privacy">プライバシー</string>
+    <string name="moon_nav_connection">詳細：個人API</string>
     <string name="moon_nav_storage">ギャラリーとプライバシー</string>
     <string name="moon_nav_destination">写真の保存先</string>
     <string name="moon_nav_help">ヘルプ</string>

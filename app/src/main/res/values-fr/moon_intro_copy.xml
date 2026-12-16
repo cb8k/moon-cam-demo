@@ -2,8 +2,8 @@
 <resources>
     <string name="moon_intro_gesture_title">"Changer de mode et ouvrir les filtres"</string>
     <string name="moon_intro_gesture_body">"Balayez horizontalement pour passer entre vidéo, photo et IA directe. Touchez la flèche du bas ou balayez vers le haut pour les filtres et recettes."</string>
-    <string name="moon_intro_api_title">"Configurer une API de retouche"</string>
-    <string name="moon_intro_api_body">"Ni la prise de vue ni les filtres locaux n’exigent de clé. Pour la retouche IA, configurez un fournisseur dans Réglages."</string>
+    <string name="moon_intro_api_title">"Développement IA avec votre API"</string>
+    <string name="moon_intro_api_body">"Photo et filtres locaux fonctionnent hors ligne. Le développement IA est optionnel : configurez votre clé fournisseur dans les réglages, puis confirmez chaque photo avant envoi. Les clés sont chiffrées sur l’appareil."</string>
     <string name="moon_intro_results_title">"Comparer les originaux et les résultats IA"</string>
     <string name="moon_intro_results_body">"Comparez l’original et ses retouches dans la galerie. La retouche enregistre une nouvelle version sans écraser l’original."</string>
     <string name="moon_intro_versions_title">"Retoucher un résultat IA par texte"</string>

@@ -23,6 +23,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.roundToInt
 
 /** A single settings overlay with real subpages; the camera stays suspended between them. */
@@ -32,7 +33,8 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         SERVICE(R.string.moon_nav_connection, "DEVELOP"), STORAGE(R.string.moon_nav_storage, "HOME"),
         PHOTO_DESTINATION(R.string.moon_nav_destination, "STORAGE"),
         HELP(R.string.moon_nav_help), API_INTRO(R.string.moon_nav_ai_intro, "HELP"), HELP_ANSWER(R.string.moon_nav_help_topic, "HELP"), VIDEO(R.string.moon_nav_video), RETRO_BODY(R.string.moon_nav_retro),
-        AGREEMENT(R.string.moon_nav_terms, "HOME"), ABOUT(R.string.moon_nav_about, "HOME");
+        AGREEMENT(R.string.moon_nav_terms, "HOME"), ABOUT(R.string.moon_nav_about, "HOME"),
+        PRIVACY(R.string.moon_nav_privacy, "HOME");
     }
 
     private val optical = MoonOpticalChrome(c)
@@ -191,6 +193,8 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     val help = Row(c.getString(R.string.moon_nav_help), "help")
     private val agreement = Row(c.getString(R.string.moon_nav_terms), "lock", secondary = c.getString(R.string.moon_terms_summary))
         .apply { setOnClickListener { show(Page.AGREEMENT) } }
+    private val privacyPage = Row(c.getString(R.string.moon_nav_privacy), "lock", secondary = "照片的去向与保留期限")
+        .apply { setOnClickListener { show(Page.PRIVACY) } }
     val github = Row(c.getString(R.string.moon_github), "branch", "external", "@cb8k")
     val about = Row(c.getString(R.string.moon_nav_about), "moon", secondary = "Moon-Cam ${MoonAbout.versionName(c)}")
     val checkUpdate = Row("检查更新", "share", secondary = "只查公开仓最新版本，不自动下载")
@@ -211,7 +215,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     val aiDirectResolution = Row(c.getString(R.string.moon_ai_direct_resolution_title), "image", "down",
         secondary = c.getString(R.string.moon_ai_direct_resolution_note))
     val presets = Row(c.getString(R.string.moon_settings_ai_recipes), "layers")
-    val service = Row(c.getString(R.string.moon_settings_ai_service), "spark")
+    val service = Row("自备 API", "spark", secondary = "使用自己的服务商密钥")
     val provider = Row(c.getString(R.string.moon_profile_saved), "layers")
     val visionProfile = Row(c.getString(R.string.moon_vision_profile_title), "image", "next")
     val newProfile = Row(c.getString(R.string.moon_profile_add), "plus")
@@ -367,6 +371,11 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         val billing = help?.billing
         officialBillingLink.visibility = if (billing != null) View.VISIBLE else View.GONE
         officialBillingLink.setOnClickListener(if (billing == null) null else View.OnClickListener { onOpen(billing) })
+    }
+    private var advancedApiExpanded = false
+    private val advancedApiToggle = Row("自己的 API 配置", "layers", "down",
+        secondary = "自备服务商密钥时展开").apply {
+        setOnClickListener { advancedApiExpanded = !advancedApiExpanded; show(Page.SERVICE) }
     }
     val save = Row(c.getString(R.string.moon_profile_save), "check", "next")
     val clear = Row(c.getString(R.string.moon_profile_remove), "close", "next")
@@ -725,6 +734,29 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         return count
     }
 
+    private fun renderPrivacy() {
+        add(text("照片的去向与保留期限。", 16f).apply {
+            setLineSpacing(n(4).toFloat(), 1f)
+        }, 10)
+        fun section(title: String, body: String) {
+            heading(title)
+            val card = column().apply {
+                background = panel(); clipToOutline = true
+                setPadding(n(16), n(13), n(16), n(13))
+            }
+            card.addView(text(body, 14.5f).apply { setLineSpacing(n(5).toFloat(), 1f) })
+            add(card, 6)
+        }
+        section("原片在本机",
+            "拍照和本地胶片滤镜都在手机上完成，不联网。原片和处理版分开保存，处理结果另存新版本，永远不覆盖原图。")
+        section("AI 冲洗",
+            "AI 冲洗是可选功能。用自己的 API 时，每张照片经确认后，副本直连所选服务商（火山方舟、阿里百炼、OpenAI 等）。密钥加密存在本机，发送与计费按服务商规则。")
+        section("权限",
+            "App 只申请相机、麦克风（录像收音）、相册读写、通知和前台服务权限。不申请定位，不读通讯录。照片副本发送前会去掉定位信息。")
+        section("错误报告",
+            "错误日志只存在本机。匿名错误上报默认关闭，打开后也只报错误类型与机型，不含照片、提示词与密钥。")
+    }
+
     fun show(requested: Page) {
         val next = if (requested == Page.RETRO_BODY && !RetroCameraBody.available) Page.HOME else requested
         if (page == Page.SERVICE && next != Page.SERVICE) {
@@ -744,18 +776,19 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         body.removeAllViews()
         when (next) {
             Page.HOME -> {
+                heading("拍摄")
                 if (RetroCameraBody.available) settingSection(c.getString(R.string.moon_settings_camera_style), styleSwitch, true)
-                settingSection(c.getString(R.string.moon_settings_theme), themeSwitch, false)
                 launchMode.mark("down"); grid.mark("down"); videoQuality.mark("down")
-                opticalRows(launchMode, grid, videoQuality, gap = 17)
-                opticalRows(service, aiDirectResolution, presets, privacyShortcut, gap = 15)
-                heading(c.getString(R.string.moon_more_settings))
+                opticalRows(shoot, director, videoPage, launchMode, grid, videoQuality)
+                if (RetroCameraBody.available) opticalRows(retroBodyPage)
+                group("冲洗", service)
+                group("配方", presets)
+                heading("外观与语言")
+                settingSection(c.getString(R.string.moon_settings_theme), themeSwitch, false)
                 language.value(MoonLanguage.label(c))
-                opticalRows(language)
-                if (RetroCameraBody.available) opticalRows(shoot, director, videoPage, retroBodyPage, usage, help, agreement)
-                else opticalRows(shoot, director, videoPage, usage, help, agreement)
-                heading(c.getString(R.string.moon_nav_about))
-                opticalRows(about, github)
+                opticalRows(language, appearance)
+                group("存储", privacyShortcut)
+                group("帮助与关于", help, privacyPage, agreement, about, github)
             }
             Page.VIDEO -> {
                 if (RetroCameraBody.available) group("录像与声音", videoMic, retroSound)
@@ -779,13 +812,15 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 add(text("实际费用以服务商账单为准。", 13f, true), 12)
             }
             Page.SERVICE -> {
-                group(null, provider, newProfile, visionProfile, useLocal)
-                group(c.getString(R.string.moon_service_capability_header), providerConnection, providerVision, providerImageEdit)
+                add(text("在此配置自己的服务商密钥。本地胶片滤镜无需配置。", 13f, true), 10)
+                group("API 配置", provider, newProfile, visionProfile, useLocal, aiDirectResolution)
                 credentialsTitle.setTextColor(muted)
                 credentialCard.background = panel()
                 add(credentialBlock, 16)
-                group(null, save, verifyProfile, activateProfile, clear, gap = 14)
+                group("操作", save, verifyProfile, activateProfile, clear, gap = 14)
+                add(text("连接状态在验证后于上方配置行反馈。", 13f, true), 10)
             }
+            Page.PRIVACY -> renderPrivacy()
             Page.HELP -> renderHelp()
             Page.API_INTRO -> renderApiIntro()
             Page.HELP_ANSWER -> renderHelpAnswer()
@@ -801,6 +836,10 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             }
             Page.ABOUT -> {
                 group(null, Row("Moon-Cam", "moon", null, "版本 ${MoonAbout.versionName(c)} (${MoonAbout.versionCode(c)})"))
+                group("冲洗方式",
+                    Row("当前模式", "spark", null, "自己的 API / 本地滤镜"),
+                    privacyPage
+                )
                 add(text(MoonAbout.INTRO, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 10)
                 group("更新", checkUpdate)
                 heading("更新日志")

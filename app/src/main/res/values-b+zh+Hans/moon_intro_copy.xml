@@ -2,8 +2,8 @@
 <resources>
     <string name="moon_intro_gesture_title">"切换拍摄模式与展开滤镜"</string>
     <string name="moon_intro_gesture_body">"横滑切换录像、拍照和 AI 直出。点底部箭头或上滑，展开滤镜与配方。"</string>
-    <string name="moon_intro_api_title">"配置图生图 API"</string>
-    <string name="moon_intro_api_body">"拍照和本地滤镜不用密钥。想用 AI 冲洗，可以之后在设置里选服务、填密钥。"</string>
+    <string name="moon_intro_api_title">"AI 冲洗，使用自己的 API"</string>
+    <string name="moon_intro_api_body">"拍照与本地滤镜无需联网。AI 冲洗为可选功能：在设置「冲洗」中配置自己的服务商密钥，逐张确认后发送。密钥加密保存在本机。"</string>
     <string name="moon_intro_results_title">"在相册比较原片与 AI 成片"</string>
     <string name="moon_intro_results_body">"在相册里比较同一张照片的原片与成片。冲洗另存新版本，不覆盖原片。"</string>
     <string name="moon_intro_versions_title">"用文字继续修改 AI 成片"</string>

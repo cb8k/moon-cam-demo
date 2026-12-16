@@ -24,8 +24,8 @@
     <string name="moon_help_api_intro_service_list">"OpenAI, OpenCode Console, Volcengine Ark, Alibaba Cloud Model Studio, Tencent Hunyuan et Baidu Qianfan."</string>
     <string name="moon_help_api_intro_service_caveat">"La présence dans la liste ne garantit ni l’activation de votre compte ni une connexion vérifiée."</string>
     <string name="moon_help_api_intro_steps">"Consulter les étapes de configuration"</string>
-    <string name="moon_help_api_question">"Comment configurer la retouche IA ?"</string>
-    <string name="moon_help_api_answer">"Dans Réglages, ouvrez Services IA. Choisissez un fournisseur de retouche, saisissez sa clé et sélectionnez le modèle. Nommez et enregistrez la configuration. Testez la connexion, puis activez cette configuration si nécessaire. Une connexion valide ne garantit ni la retouche ni l’analyse. Vérifiez le destinataire et le coût avant l’envoi."</string>
+    <string name="moon_help_api_question">"Comment développer avec l’IA ?"</string>
+    <string name="moon_help_api_answer">"Le développement IA utilise votre propre API. Dans les réglages, ouvrez Développement, ajoutez votre clé fournisseur et vérifiez la connexion. Chaque photo est confirmée avant envoi ; la facturation suit votre fournisseur. Recettes, budgets et usage restent sur l’appareil."</string>
     <string name="moon_help_gesture_question">"Où sont les filtres et les recettes ?"</string>
     <string name="moon_help_gesture_answer">"Balayez latéralement pour passer entre Vidéo, Photo et IA directe. Touchez la flèche vers le haut ou balayez vers le haut. En Photo et Vidéo, vous obtenez les filtres locaux ; en IA directe, les recettes IA. Balayez vers le bas ou touchez la flèche du bas pour fermer."</string>
     <string name="moon_help_results_question">"Où retrouver mes images retouchées ?"</string>

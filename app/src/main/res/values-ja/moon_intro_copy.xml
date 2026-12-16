@@ -2,8 +2,8 @@
 <resources>
     <string name="moon_intro_gesture_title">"撮影モードの切り替えとフィルター"</string>
     <string name="moon_intro_gesture_body">"横にスワイプして動画・写真・AIダイレクトを切り替えます。下部の矢印を押すか、上にスワイプするとフィルターとレシピが開きます。"</string>
-    <string name="moon_intro_api_title">"画像編集APIを設定する"</string>
-    <string name="moon_intro_api_body">"撮影とローカルフィルターにキーは不要です。AI編集を使う場合は設定から提供元を選び、キーを入力します。"</string>
+    <string name="moon_intro_api_title">"自分のAPIでAI現像"</string>
+    <string name="moon_intro_api_body">"撮影とローカルフィルターはオフラインで動作します。AI現像は任意機能です。設定で自分のプロバイダーキーを登録し、写真ごとに確認して送信します。キーは端末内に暗号化保存されます。"</string>
     <string name="moon_intro_results_title">"原本とAI生成結果を比較する"</string>
     <string name="moon_intro_results_body">"ギャラリーで原本と編集後の画像を比較できます。編集は別バージョンとして保存され、原本は上書きされません。"</string>
     <string name="moon_intro_versions_title">"AI生成結果をテキストで編集する"</string>

@@ -24,8 +24,8 @@
     <string name="moon_help_api_intro_service_list">"OpenAI、OpenCode Console、Volcengine Ark、Alibaba Cloud Model Studio、Tencent Hunyuan、Baidu Qianfan。"</string>
     <string name="moon_help_api_intro_service_caveat">"一覧にあっても、利用登録や接続が確認済みとは限りません。"</string>
     <string name="moon_help_api_intro_steps">"APIの設定手順を見る"</string>
-    <string name="moon_help_api_question">"画像編集APIを設定するには？"</string>
-    <string name="moon_help_api_answer">"設定から「AIサービス」を開き、画像編集の提供元、APIキー、モデルを指定します。設定名を付けて保存したら、接続を確認し、必要に応じて編集用に選択します。接続できても、画像の分析や編集が可能とは限りません。送信前に画像の送信先と料金を確認してください。"</string>
+    <string name="moon_help_api_question">"AI現像の使い方は？"</string>
+    <string name="moon_help_api_answer">"AI現像は自分のAPIを使います。設定の「現像」からプロバイダーキーを登録し、接続を確認してください。写真ごとに確認して送信し、料金はプロバイダーの規定によります。レシピ・予算・使用量は端末内で管理されます。"</string>
     <string name="moon_help_gesture_question">"フィルターとレシピはどこですか？"</string>
     <string name="moon_help_gesture_answer">"ファインダーを横にスワイプし、動画・写真・AIダイレクトを切り替えます。下部の上向き矢印を押すか上へスワイプ。写真と動画ではローカルフィルター、AIダイレクトではAIレシピが開きます。下へスワイプするか下向き矢印で閉じます。"</string>
     <string name="moon_help_results_question">"編集結果はどこにありますか？"</string>

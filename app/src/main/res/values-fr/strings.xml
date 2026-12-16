@@ -55,7 +55,9 @@
     <string name="moon_nav_develop">Traitement</string>
     <string name="moon_nav_appearance">Apparence</string>
     <string name="moon_nav_usage">Utilisation</string>
-    <string name="moon_nav_connection">Connexion au service</string>
+    <string name="moon_nav_cloud">Crédits</string>
+    <string name="moon_nav_privacy">Confidentialité</string>
+    <string name="moon_nav_connection">Avancé : votre API</string>
     <string name="moon_nav_storage">Galerie et confidentialité</string>
     <string name="moon_nav_destination">Emplacement des photos</string>
     <string name="moon_nav_help">Aide</string>

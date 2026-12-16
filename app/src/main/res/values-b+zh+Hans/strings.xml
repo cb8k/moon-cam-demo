@@ -55,7 +55,9 @@
     <string name="moon_nav_develop">冲洗</string>
     <string name="moon_nav_appearance">外观</string>
     <string name="moon_nav_usage">用量</string>
-    <string name="moon_nav_connection">服务连接</string>
+    <string name="moon_nav_cloud">额度</string>
+    <string name="moon_nav_privacy">隐私说明</string>
+    <string name="moon_nav_connection">高级：自己的 API</string>
     <string name="moon_nav_storage">相册与隐私</string>
     <string name="moon_nav_destination">照片保存位置</string>
     <string name="moon_nav_help">使用帮助</string>
