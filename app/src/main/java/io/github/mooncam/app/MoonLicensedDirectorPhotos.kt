@@ -207,6 +207,36 @@ internal object MoonLicensedDirectorPhotos {
         "doka-full-walking" -> Credit(R.drawable.moon_ref_pose_doka_full_walking,
             "Moon-Cam", "", "", "", R.string.moon_director_reference_ai_disclosure,
             checkNotNull(MoonDirectorTemplate.find(id)).guides, generated = true, aspect = .75f)
+        "night-neon" -> Credit(R.drawable.moon_ref_scene_night_neon,
+            "Moon-Cam", "", "", "", R.string.moon_director_reference_ai_disclosure,
+            checkNotNull(MoonDirectorTemplate.find(id)).guides, generated = true)
+        "night-silhouette" -> Credit(R.drawable.moon_ref_scene_night_silhouette,
+            "Moon-Cam", "", "", "", R.string.moon_director_reference_ai_disclosure,
+            checkNotNull(MoonDirectorTemplate.find(id)).guides, generated = true)
+        "street-crossing" -> Credit(R.drawable.moon_ref_scene_street_crossing,
+            "Moon-Cam", "", "", "", R.string.moon_director_reference_ai_disclosure,
+            checkNotNull(MoonDirectorTemplate.find(id)).guides, generated = true)
+        "street-waiting" -> Credit(R.drawable.moon_ref_scene_street_waiting,
+            "Moon-Cam", "", "", "", R.string.moon_director_reference_ai_disclosure,
+            checkNotNull(MoonDirectorTemplate.find(id)).guides, generated = true)
+        "travel-landmark" -> Credit(R.drawable.moon_ref_scene_travel_landmark,
+            "Moon-Cam", "", "", "", R.string.moon_director_reference_ai_disclosure,
+            checkNotNull(MoonDirectorTemplate.find(id)).guides, generated = true)
+        "cafe-window" -> Credit(R.drawable.moon_ref_scene_cafe_window,
+            "Moon-Cam", "", "", "", R.string.moon_director_reference_ai_disclosure,
+            checkNotNull(MoonDirectorTemplate.find(id)).guides, generated = true)
+        "sitting-steps" -> Credit(R.drawable.moon_ref_scene_sitting_steps,
+            "Moon-Cam", "", "", "", R.string.moon_director_reference_ai_disclosure,
+            checkNotNull(MoonDirectorTemplate.find(id)).guides, generated = true)
+        "walking-toward" -> Credit(R.drawable.moon_ref_scene_walking_toward,
+            "Moon-Cam", "", "", "", R.string.moon_director_reference_ai_disclosure,
+            checkNotNull(MoonDirectorTemplate.find(id)).guides, generated = true)
+        "pet-low-angle" -> Credit(R.drawable.moon_ref_scene_pet_low_angle,
+            "Moon-Cam", "", "", "", R.string.moon_director_reference_ai_disclosure,
+            checkNotNull(MoonDirectorTemplate.find(id)).guides, generated = true)
+        "child-eye-level" -> Credit(R.drawable.moon_ref_scene_child_eye_level,
+            "Moon-Cam", "", "", "", R.string.moon_director_reference_ai_disclosure,
+            checkNotNull(MoonDirectorTemplate.find(id)).guides, generated = true)
         else -> null
     }
     class SquarePhoto(context: Context, private val credit: Credit) : FrameLayout(context) {
