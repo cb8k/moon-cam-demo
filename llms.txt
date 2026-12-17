@@ -1,0 +1,26 @@
+# Moon-Cam
+
+> Moon-Cam is an open-source Android film camera: fully offline shooting and local film looks, with optional AI photo editing using your own API key. Originals are never overwritten or uploaded; AI edits are saved as new versions and only sent after you confirm. Current version 1.4.1, MIT licensed.
+
+Moon-Cam （月光放映室） is built for independent creators. Photo/video capture and local film filters work completely offline with no account and no photo uploads. A composition director helps frame the shot before the shutter; optional AI developing uses a provider and API key you choose.
+
+## Key facts
+
+- Platform: Android (Kotlin, CameraX); JDK 21 / Android SDK 37 to build
+- Prompt library: 324 visual recipes (cloud-updated, locally cached), browsable at https://moon.oblivia.cc/prompts
+- 96 recipe_art cover images (v1.4.1 unified East-Asian aesthetic covers)
+- Versioned album: original, local-filter version, and AI result saved separately, side-by-side comparison
+- Privacy: no account, no telemetry without AI configured; API keys stay in on-device secure storage; cleartext traffic disallowed
+- License: MIT for Moon-Cam's own code; third-party material under its own licenses (THIRD_PARTY_NOTICES.md)
+- Repository: https://github.com/cb8k/moon-cam-demo
+
+## Docs
+
+- [README](https://github.com/cb8k/moon-cam-demo/blob/main/README.md): features, changelog (1.4.1), privacy, build instructions
+- [Prompt library](https://moon.oblivia.cc/prompts): browse the 324 recipes
+
+## Related projects
+
+- [Y8K](https://github.com/cb8k/Y8K): aesthetic system for AI image generation — 58 visual styles; https://y8k.loc.cc
+- [Moonlight OS](https://github.com/cb8k/moonlight-os): open-source ESP32-S3 e-paper firmware in Rust
+- [Cekindo](https://cekindo.top): agent-workflow building for companies going global （签金多）
