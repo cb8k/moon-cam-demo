@@ -215,6 +215,64 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     val aiDirectResolution = Row(c.getString(R.string.moon_ai_direct_resolution_title), "image", "down",
         secondary = c.getString(R.string.moon_ai_direct_resolution_note))
     val presets = Row(c.getString(R.string.moon_settings_ai_recipes), "layers")
+    val watermark = Row("成片签名", "moon", secondary = "开启后提示词自动带签名，融入画面风格，原片不动")
+        .apply { setOnClickListener {
+            MoonWatermark.setEnabled(c, !MoonWatermark.enabled(c))
+            refreshWatermarkRows()
+        } }
+    val watermarkText = Row("签名文字", "image", secondary = "月牙旁的固定落款，逐字呈现，留空只留月牙")
+        .apply { setOnClickListener { editWatermarkText() } }
+    val watermarkCorner = Row("签名位置", "grid", secondary = "固定角落，小签名与画面风格融合")
+        .apply { setOnClickListener { chooseWatermarkCorner() } }
+    val watermarkLocal = Row("本机叠加兜底", "image", secondary = "默认关；开启后另叠本机签名，可能与模型签名并存")
+        .apply { setOnClickListener {
+            MoonWatermark.setLocalOverlayEnabled(c, !MoonWatermark.localOverlayEnabled(c))
+            refreshWatermarkRows()
+        } }
+
+    private fun refreshWatermarkRows() {
+        val on = MoonWatermark.enabled(c)
+        val label = MoonWatermark.text(c)
+        watermark.value(if (on) "开启" else "关闭")
+        watermark.note(if (on) "提示词签名「${label.ifEmpty { "仅月牙" }}」· ${MoonWatermark.corner(c).label} · 融入风格 · 原片不动"
+            else "开启后提示词自动带签名，融入画面风格，原片不动")
+        watermarkText.value(label.ifEmpty { "仅月牙" })
+        watermarkCorner.value(MoonWatermark.corner(c).label)
+        watermarkLocal.value(if (MoonWatermark.localOverlayEnabled(c)) "开启" else "关闭")
+    }
+
+    private fun editWatermarkText() {
+        val input = EditText(c).apply {
+            setSingleLine(true)
+            setText(MoonWatermark.text(c))
+            setSelection(text.length)
+            hint = "如 Moon-Cam，留空只留月牙"
+            contentDescription = "签名文字"
+            setTextColor(fg); setHintTextColor(muted)
+            isSaveEnabled = false
+        }
+        android.app.AlertDialog.Builder(c)
+            .setTitle("签名文字")
+            .setMessage("最多 ${MoonWatermark.MAX_TEXT} 个字，提示词里逐字原样落款。")
+            .setView(input)
+            .setPositiveButton("保存") { _, _ ->
+                MoonWatermark.setText(c, input.text.toString())
+                refreshWatermarkRows()
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun chooseWatermarkCorner() {
+        val corners = MoonWatermark.Corner.entries
+        android.app.AlertDialog.Builder(c)
+            .setTitle("签名位置")
+            .setItems(corners.map { it.label }.toTypedArray()) { _, which ->
+                MoonWatermark.setCorner(c, corners[which])
+                refreshWatermarkRows()
+            }
+            .show()
+    }
     val service = Row("自备 API", "spark", secondary = "使用自己的服务商密钥")
     val provider = Row(c.getString(R.string.moon_profile_saved), "layers")
     val visionProfile = Row(c.getString(R.string.moon_vision_profile_title), "image", "next")
@@ -371,11 +429,6 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         val billing = help?.billing
         officialBillingLink.visibility = if (billing != null) View.VISIBLE else View.GONE
         officialBillingLink.setOnClickListener(if (billing == null) null else View.OnClickListener { onOpen(billing) })
-    }
-    private var advancedApiExpanded = false
-    private val advancedApiToggle = Row("自己的 API 配置", "layers", "down",
-        secondary = "自备服务商密钥时展开").apply {
-        setOnClickListener { advancedApiExpanded = !advancedApiExpanded; show(Page.SERVICE) }
     }
     val save = Row(c.getString(R.string.moon_profile_save), "check", "next")
     val clear = Row(c.getString(R.string.moon_profile_remove), "close", "next")
@@ -761,6 +814,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         offsets[page] = scroll.scrollY
         page = next
         title.setText(next.title)
+        refreshWatermarkRows()
         body.removeAllViews()
         when (next) {
             Page.HOME -> {
@@ -770,7 +824,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 opticalRows(shoot, director, videoPage, launchMode, grid, videoQuality)
                 if (RetroCameraBody.available) opticalRows(retroBodyPage)
                 group("冲洗", service)
-                group("配方", presets)
+                group("配方", presets, watermark, watermarkText, watermarkCorner, watermarkLocal)
                 heading("外观与语言")
                 settingSection(c.getString(R.string.moon_settings_theme), themeSwitch, false)
                 language.value(MoonLanguage.label(c))
@@ -788,7 +842,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 group("设备", device, ultra)
             }
             Page.DEVELOP -> {
-                group("配方", presets)
+                group("配方", presets, watermark, watermarkText, watermarkCorner, watermarkLocal)
                 group("生成方式", service)
             }
             Page.APPEARANCE -> {

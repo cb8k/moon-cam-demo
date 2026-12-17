@@ -26,7 +26,7 @@ internal object MoonDirectorGuidePack {
     private const val CACHE_FILE = "director-guides.json"
     private const val MAX_BYTES = 512 * 1024
     private const val MAX_TEMPLATES = 200
-    private const val MAX_STROKES = 4
+    private const val MAX_STROKES = 64
     private const val MAX_POINTS = 16
     private val ID_RE = Regex("[A-Za-z0-9_-]{1,64}")
 

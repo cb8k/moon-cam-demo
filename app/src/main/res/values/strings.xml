@@ -1,25 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">月光放映室（测试）</string>
-    <string name="lens_wide" translatable="false">1×</string>
-    <string name="lens_crop_2x" translatable="false">2×</string>
-    <string name="exposure_zero" translatable="false">0.0 EV</string>
+    <string name="app_name" translatable="false">月光放映室</string>
     <string name="result_ai" translatable="false">Moon</string>
     <string name="agent_archive_label">月光放映室 · 导入成片</string>
-    <string name="settings_title">Moon 设置</string>
-    <string name="crop_2x_unavailable">当前镜头不支持 2× 裁切。</string>
-    <string name="exposure_control">曝光补偿</string>
-    <string name="exposure_decrease">降低曝光</string>
-    <string name="exposure_increase">增加曝光</string>
-    <string name="exposure_reset">重置曝光</string>
-    <string name="look_color">彩色</string>
     <string name="look_black_and_white">黑白</string>
-    <string name="look_portrait">人像</string>
     <string name="look_color_full">彩色</string>
-    <string name="look_black_and_white_full">黑白</string>
     <string name="look_portrait_full">人像</string>
     <string name="look_selector_description">选择摄影风格</string>
-    <string name="look_label">影调</string>
     <string name="moon_frame">取景</string>
     <string name="moon_ready">准备拍摄</string>
     <string name="moon_processing">AI 冲洗中</string>
@@ -30,25 +17,11 @@
     <string name="shutter_description">拍照</string>
     <string name="settings_description">打开设置</string>
     <string name="close_description">返回相机</string>
-    <string name="processing_title">数字冲洗</string>
-    <string name="processing_message">正在分析场景并冲洗照片…</string>
-    <string name="processing_message_color">正在分析场景并处理彩色影调…</string>
-    <string name="processing_message_black_and_white">正在分析场景并处理黑白影调…</string>
-    <string name="processing_message_portrait">正在处理人像影调…</string>
     <string name="show_original">原片</string>
-    <string name="show_ai">成片</string>
-    <string name="new_shot">继续拍摄</string>
-    <string name="saved">已保存至 Pictures/Moon-Cam</string>
-    <string name="camera_permission">拍照需要相机权限。</string>
-    <string name="grid_description">网格与水平仪</string>
-    <string name="flash_description">闪光灯模式</string>
     <string name="import_description">打开相册</string>
-    <string name="share_description">分享照片</string>
-    <string name="delete_description">删除照片</string>
     <string name="recipe_cover_menu_description">配方封面选项</string>
     <string name="shortcut_photo">快速拍照</string>
     <string name="shortcut_ai">AI 直出</string>
-    <string name="shortcut_write">快捷输入提示词</string>
     <string name="shortcut_import">导入提示词</string>
     <string name="camera_resolution">分辨率</string>
     <string name="camera_focus_locked">对焦已锁定</string>
@@ -60,13 +33,11 @@
     <string name="moon_nav_develop">冲洗</string>
     <string name="moon_nav_appearance">外观</string>
     <string name="moon_nav_usage">用量</string>
-    <string name="moon_nav_cloud">额度</string>
     <string name="moon_nav_privacy">隐私说明</string>
     <string name="moon_nav_connection">高级：自己的 API</string>
     <string name="moon_nav_storage">相册与隐私</string>
     <string name="moon_nav_destination">照片保存位置</string>
     <string name="moon_nav_help">使用帮助</string>
-    <string name="moon_nav_ai_intro">关于 AI 冲洗</string>
     <string name="moon_nav_help_topic">帮助详情</string>
     <string name="moon_nav_video">录像</string>
     <string name="moon_nav_retro">复古机身</string>
@@ -94,14 +65,11 @@
     <string name="moon_camera_video">录像</string>
     <string name="moon_camera_ai">AI 直出</string>
     <string name="moon_current_mode">%1$s，当前模式</string>
-    <string name="moon_more_settings">更多设置</string>
-    <string name="moon_recommended">推荐</string>
     <string name="moon_settings_theme">显示主题</string>
     <string name="moon_settings_camera_style">相机界面</string>
     <string name="moon_settings_appearance_note">只改变界面，不影响照片。</string>
     <string name="moon_settings_ai">AI 冲洗</string>
     <string name="moon_settings_ai_recipes">方案库</string>
-    <string name="moon_settings_ai_service">AI 服务</string>
     <string name="moon_camera_grid_short">网格</string>
     <string name="moon_camera_light">灯光</string>
     <string name="moon_photo_position">第 %1$d 张，共 %2$d 张</string>
@@ -120,7 +88,6 @@
     <string name="moon_video_configuration">录像规格</string>
     <string name="moon_terms_summary">本机权限、照片发送与第三方服务</string>
     <string name="moon_retro_summary">机身材质与配套滤镜，不切换拍摄模式</string>
-    <string name="moon_director_mode">导演模式</string>
     <string name="moon_github">GitHub 主页</string>
     <string name="moon_nav_about">关于</string>
     <string name="moon_composition_grid">构图线条</string>
@@ -133,15 +100,12 @@
     <string name="moon_director_disable_hint">摄影导演，已开启；关闭会隐藏构图线</string>
     <string name="moon_director_visual_none">不含预览线</string>
     <string name="moon_director_analyze_title">用 OpenAI 看图推荐？</string>
-    <string name="moon_director_analyze_disclosure">将当前照片缩小为不含 EXIF 的 JPEG 副本，连同内置配方名称发送给 OpenAI（gpt-4.1-mini）。使用你导入的 API Key，可能扣分析额度。不上传原文件或自定义提示词，不自动生图。</string>
     <string name="moon_director_manual_recipe">查看全部方案</string>
     <string name="moon_director_upload_analyze">上传副本并分析</string>
     <string name="moon_director_analyzing">正在分析照片</string>
     <string name="moon_director_analyze_only">OpenAI 只会返回配方建议，不会自动冲洗。</string>
-    <string name="moon_director_unavailable">视觉推荐暂不可用</string>
     <string name="moon_future_cover">AI 风格示意：%1$s</string>
     <string name="moon_future_cover_user">你设置的方案封面：%1$s</string>
-    <string name="moon_service_capability_header">能力状态</string>
     <string name="moon_service_connection_status">连接验证</string>
     <string name="moon_service_vision_status">读图推荐</string>
     <string name="moon_service_image_edit_status">图生图</string>

@@ -172,7 +172,7 @@ open class GenerationWorker(
                 canSend = { !isStopped && !Thread.currentThread().isInterrupted }
             )
             val resultFile = File(source.parentFile, "moon_result_${job.id}.jpg")
-            resultFile.outputStream().use { it.write(edit.jpegBytes) }
+            resultFile.outputStream().use { it.write(MoonWatermark.apply(applicationContext, edit.jpegBytes)) }
             generationStore.markResultReady(job.id, resultFile.absolutePath, edit.actualCostUsd)
             // Failure to save capability evidence must not demote a decoded, ready-to-save result.
             runCatching(snapshot.recordImageOutput).onFailure { Log.w(LOG_TAG, "Unable to record provider capability") }
@@ -331,8 +331,6 @@ open class GenerationWorker(
             .createNotificationChannel(channel)
     }
 
-    private fun timestamp(): String =
-        SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
 
     private companion object {
         const val CHANNEL_ID = MoonUpgradeCompat.NOTIFICATION_CHANNEL

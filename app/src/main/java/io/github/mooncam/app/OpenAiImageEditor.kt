@@ -97,7 +97,8 @@ class OpenAiImageEditor(private val context: Context) {
             val result = executeEdit(
                 upload = upload,
                 apiKey = apiKey,
-                prompt = exactCopy?.let { MoonExactTypography.forBackground(normal, explicit, it) } ?: normal,
+                prompt = (exactCopy?.let { MoonExactTypography.forBackground(normal, explicit, it) } ?: normal) +
+                    MoonWatermark.promptNote(context, avoidBottomTitleZone = exactCopy != null),
                 outputSize = prepared.outputSize,
                 quality = quality,
                 provider = provider,

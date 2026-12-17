@@ -1,0 +1,839 @@
+{
+ "date": "2026-12-17",
+ "count": 64,
+ "supersedes": "reference-credits.json / generated-coverage.json entries for these ids",
+ "refs": [
+  {
+   "id": "doka-full-sline",
+   "drawable": "moon_ref_pose_doka_full_sline.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-core12/media-generation-2x2-grid-contact-sheet-four-se-0-ceea6a31-f31c-45b4-bb24-0d1d4f65c046.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "doka-full-crossleg",
+   "drawable": "moon_ref_pose_doka_full_crossleg.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-core12/media-generation-2x2-grid-contact-sheet-four-se-0-ceea6a31-f31c-45b4-bb24-0d1d4f65c046.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "doka-full-wall",
+   "drawable": "moon_ref_pose_doka_full_wall.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-core12/media-generation-2x2-grid-contact-sheet-four-se-0-ceea6a31-f31c-45b4-bb24-0d1d4f65c046.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "doka-full-walking",
+   "drawable": "moon_ref_pose_doka_full_walking.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-core12/media-generation-2x2-grid-contact-sheet-four-se-0-ceea6a31-f31c-45b4-bb24-0d1d4f65c046.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "pilot-street-look-back",
+   "drawable": "moon_ref_pilot_street_look_back.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-core12/media-generation-2x2-grid-contact-sheet-four-se-0-02f6c842-b3ce-4233-bc0c-a8455cbdc5e3.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "pilot-cafe-cheek-rest",
+   "drawable": "moon_ref_pilot_cafe_cheek_rest.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-core12/media-generation-2x2-grid-contact-sheet-four-se-0-02f6c842-b3ce-4233-bc0c-a8455cbdc5e3.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "pilot-selfie-hat-brim",
+   "drawable": "moon_ref_pilot_selfie_hat.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-core12/media-generation-2x2-grid-contact-sheet-four-se-0-02f6c842-b3ce-4233-bc0c-a8455cbdc5e3.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "selfie-shoulder-return",
+   "drawable": "moon_ref_selfie_shoulder_return.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-core12/media-generation-2x2-grid-contact-sheet-four-se-0-02f6c842-b3ce-4233-bc0c-a8455cbdc5e3.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "duo-side-by-side",
+   "drawable": "moon_ref_pose_duo_side_by_side.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-core12/media-generation-2x2-grid-contact-sheet-four-se-0-19e96fe0-8435-4901-8bf8-be37260bdc27.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "duo-back-to-back",
+   "drawable": "moon_ref_generated_duo_back.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-core12/media-generation-2x2-grid-contact-sheet-four-se-0-19e96fe0-8435-4901-8bf8-be37260bdc27.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "sitting-steps",
+   "drawable": "moon_ref_scene_sitting_steps.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-core12/media-generation-2x2-grid-contact-sheet-four-se-0-19e96fe0-8435-4901-8bf8-be37260bdc27.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "walking-toward",
+   "drawable": "moon_ref_scene_walking_toward.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-core12/media-generation-2x2-grid-contact-sheet-four-se-0-19e96fe0-8435-4901-8bf8-be37260bdc27.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "street-third",
+   "drawable": "moon_pose_street.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet1-street-selfie-stance-negative.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "moon_director_selfie_hand",
+   "drawable": "moon_pose_selfie.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet1-street-selfie-stance-negative.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "stance-center",
+   "drawable": "moon_ref_pose_stance_center.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet1-street-selfie-stance-negative.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "negative-portrait",
+   "drawable": "moon_ref_negative_jeremy.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet1-street-selfie-stance-negative.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "half-portrait",
+   "drawable": "moon_ref_half_wooten.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet2-half-cafe-child-stride.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "cafe-window",
+   "drawable": "moon_ref_scene_cafe_window.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet2-half-cafe-child-stride.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "child-eye-level",
+   "drawable": "moon_ref_scene_child_eye_level.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet2-half-cafe-child-stride.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "pilot-pedestrian-stride",
+   "drawable": "moon_ref_pilot_pedestrian_stride.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet2-half-cafe-child-stride.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "selfie-environment-space",
+   "drawable": "moon_ref_selfie_environment_space.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet3-selfie-env-table-window-mirror.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "selfie-table-overhead",
+   "drawable": "moon_ref_selfie_table_overhead.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet3-selfie-env-table-window-mirror.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "selfie-angle-window",
+   "drawable": "moon_ref_selfie_angle_window.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet3-selfie-env-table-window-mirror.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "doka-full-mirror",
+   "drawable": "moon_ref_selfie_mirror_doka.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet3-selfie-env-table-window-mirror.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "couple-offset-pair",
+   "drawable": "moon_ref_pose_couple_offset_pair.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet4-couple-duo-group3-group4.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "duo-facing-inward",
+   "drawable": "moon_ref_duo_bishop.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet4-couple-duo-group3-group4.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "group-three-wedge",
+   "drawable": "moon_ref_pose_group_three_wedge.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet4-couple-duo-group3-group4.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "group-four-single-row",
+   "drawable": "moon_ref_generated_group_four.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet4-couple-duo-group3-group4.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "group-five-staggered",
+   "drawable": "moon_ref_generated_group_five.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet5-group5-duowalk-neon-silhouette.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "pilot-duo-walk-talk",
+   "drawable": "moon_ref_pilot_duo_walk_talk.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet5-group5-duowalk-neon-silhouette.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "night-neon",
+   "drawable": "moon_ref_scene_night_neon.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet5-group5-duowalk-neon-silhouette.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "night-silhouette",
+   "drawable": "moon_ref_scene_night_silhouette.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet5-group5-duowalk-neon-silhouette.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "street-crossing",
+   "drawable": "moon_ref_scene_street_crossing.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet6-crossing-waiting-landmark-pet.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "street-waiting",
+   "drawable": "moon_ref_scene_street_waiting.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet6-crossing-waiting-landmark-pet.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "travel-landmark",
+   "drawable": "moon_ref_scene_travel_landmark.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet6-crossing-waiting-landmark-pet.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "pet-low-angle",
+   "drawable": "moon_ref_scene_pet_low_angle.webp",
+   "aspect": ".8f",
+   "size": [
+    600,
+    753
+   ],
+   "sourceSheet": "director-rest-a/sheet6-crossing-waiting-landmark-pet.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "architecture-axis",
+   "drawable": "moon_ref_axis_lincoln_nps.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet1-architecture.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "architecture-depth",
+   "drawable": "moon_ref_corridor_pattayapatrol.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet1-architecture.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "architecture-frame",
+   "drawable": "moon_ref_archway_boyol.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet1-architecture.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "architecture-rise",
+   "drawable": "moon_ref_rise_scottwebb.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet1-architecture.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "architecture-rhythm",
+   "drawable": "moon_ref_grid_wilfredor.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet2-rhythm-landscape.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "landscape-horizon",
+   "drawable": "moon_ref_horizon_kyou.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet2-rhythm-landscape.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "landscape-diagonal",
+   "drawable": "moon_ref_path_chrisdealy.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet2-rhythm-landscape.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "landscape-ground",
+   "drawable": "moon_ref_dunes_z3lvs.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet2-rhythm-landscape.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "landscape-waterline",
+   "drawable": "moon_ref_waterline_captain76.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet3-water-food.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "landscape-leading-s",
+   "drawable": "moon_ref_road_captain76.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet3-water-food.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "food-table",
+   "drawable": "moon_ref_overhead_perkins.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet3-water-food.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "food-detail",
+   "drawable": "moon_ref_plate_pixella.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet3-water-food.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "food-table-triangle",
+   "drawable": "moon_ref_table_tisa0603.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet4-food-product.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "food-counter-space",
+   "drawable": "moon_ref_counter_lastovskiy.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet4-food-product.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "product-focus",
+   "drawable": "moon_ref_ceramic_daderot.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet4-food-product.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "product-duo-balance",
+   "drawable": "moon_ref_duo_karlchor.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet4-food-product.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "product-copy-space",
+   "drawable": "moon_ref_copy_isaac.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet5-product-stage.webp",
+   "cell": 1,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "stage-performer",
+   "drawable": "moon_ref_sidelight_delpelteau.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet5-product-stage.webp",
+   "cell": 2,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "stage-instrument-detail",
+   "drawable": "moon_ref_guitar_robertasorge.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet5-product-stage.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "stage-layers",
+   "drawable": "moon_ref_layers_melanie.webp",
+   "aspect": "1f",
+   "size": [
+    640,
+    640
+   ],
+   "sourceSheet": "director-rest-b/sheet5-product-stage.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "viral-wide-shoe",
+   "drawable": "moon_ref_viral_wide_shoe.webp",
+   "aspect": "1f",
+   "size": [
+    384,
+    384
+   ],
+   "sourceSheet": "director-viral/media-generation-contact-sheet-grid-4x4-16-vira-0-468b520f-c395-4d81-badd-8597f38334e1.webp",
+   "cell": 3,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "viral-jump-split",
+   "drawable": "moon_ref_viral_jump_split.webp",
+   "aspect": "1f",
+   "size": [
+    384,
+    384
+   ],
+   "sourceSheet": "director-viral/media-generation-contact-sheet-grid-4x4-16-vira-0-468b520f-c395-4d81-badd-8597f38334e1.webp",
+   "cell": 4,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "viral-peek-fingers",
+   "drawable": "moon_ref_viral_peek_fingers.webp",
+   "aspect": "1f",
+   "size": [
+    384,
+    384
+   ],
+   "sourceSheet": "director-viral/media-generation-contact-sheet-grid-4x4-16-vira-0-468b520f-c395-4d81-badd-8597f38334e1.webp",
+   "cell": 5,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "viral-mirror-duo",
+   "drawable": "moon_ref_viral_mirror_duo.webp",
+   "aspect": "1f",
+   "size": [
+    384,
+    384
+   ],
+   "sourceSheet": "director-viral/media-generation-contact-sheet-grid-4x4-16-vira-0-468b520f-c395-4d81-badd-8597f38334e1.webp",
+   "cell": 6,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "viral-wall-gravity",
+   "drawable": "moon_ref_viral_wall_gravity.webp",
+   "aspect": "1f",
+   "size": [
+    384,
+    384
+   ],
+   "sourceSheet": "director-viral/media-generation-contact-sheet-grid-4x4-16-vira-0-468b520f-c395-4d81-badd-8597f38334e1.webp",
+   "cell": 11,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "viral-spin-skirt",
+   "drawable": "moon_ref_viral_spin_skirt.webp",
+   "aspect": "1f",
+   "size": [
+    384,
+    384
+   ],
+   "sourceSheet": "director-viral/media-generation-contact-sheet-grid-4x4-16-vira-0-468b520f-c395-4d81-badd-8597f38334e1.webp",
+   "cell": 12,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "viral-rain-glass",
+   "drawable": "moon_ref_viral_rain_glass.webp",
+   "aspect": "1f",
+   "size": [
+    384,
+    384
+   ],
+   "sourceSheet": "director-viral/media-generation-contact-sheet-grid-4x4-16-vira-0-468b520f-c395-4d81-badd-8597f38334e1.webp",
+   "cell": 14,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  },
+  {
+   "id": "viral-blinds-shadow",
+   "drawable": "moon_ref_viral_blinds_shadow.webp",
+   "aspect": "1f",
+   "size": [
+    384,
+    384
+   ],
+   "sourceSheet": "director-viral/media-generation-contact-sheet-grid-4x4-16-vira-0-468b520f-c395-4d81-badd-8597f38334e1.webp",
+   "cell": 15,
+   "kind": "AI-generated",
+   "note": "Inspiration: influencer/excellent-case poses; original generated reference, no original photo embedded."
+  }
+ ]
+}

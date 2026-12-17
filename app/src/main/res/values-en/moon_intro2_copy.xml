@@ -1,13 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="moon_intro2_original_title">"Your originals stay yours"</string>
-    <string name="moon_intro2_original_body">"Filters and developing always save a new version and never overwrite the original. Nothing is uploaded quietly, and AI asks before it touches a photo. The feel of film, an AI darkroom."</string>
-    <string name="moon_intro2_director_title">"Compose first, then shoot"</string>
-    <string name="moon_intro2_director_body">"Offline film filters need no network. The composition director shows practical guide lines and reference shots, so the frame is right before you shoot."</string>
-    <string name="moon_intro2_develop_title">"AI developing with your own API"</string>
-    <string name="moon_intro2_develop_body">"Pick a photo, choose a recipe, and confirm each send. Your key is stored encrypted on the phone, and billing follows your provider. The original stays on the phone and results save as new versions."</string>
-    <string name="moon_intro2_library_title">"Recipes within reach"</string>
-    <string name="moon_intro2_library_body">"Over two hundred recipes sorted by scene, searchable and ready to favorite, and you can import your own prompts. Results can be edited further while the original stays put. Anything skipped lives in Settings → Help."</string>
     <string name="moon_intro2_shoot_first">"Take a photo first"</string>
     <string name="moon_intro2_continue">"Continue"</string>
     <string name="moon_intro2_start">"Start shooting"</string>

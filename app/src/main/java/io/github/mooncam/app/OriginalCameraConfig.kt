@@ -40,7 +40,8 @@ internal class OriginalCameraConfig(
             .sortedBy { UltraResolution.pixelsAway(it.width, it.height) } }
         .build()
 
-    fun capture(targetRotation: Int, flash: Int, withExtension: Boolean): ImageCapture = ImageCapture.Builder()
+    fun capture(targetRotation: Int, flash: Int, withExtension: Boolean, ultraHdr: Boolean = false): ImageCapture = ImageCapture.Builder()
+        .apply { if (ultraHdr) setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR) }
         .setCaptureMode(if (profile.prefersMinLatency(require200, useHighResolution, withExtension)) ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
             else ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
         .setJpegQuality(if (require200) 100 else profile.jpegQuality)

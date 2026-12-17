@@ -370,7 +370,7 @@ internal object MoonDirectorGuideGeometry {
     fun referenceAspect(id:String):Float? = when {
         MoonDirectorPortraitPilot.contains(id) -> MoonDirectorPortraitPilot.ASPECT
         calibratedSquare(id)!=null -> 1f
-        MoonUpstreamPoseGuides.contains(id) -> .75f
+        MoonUpstreamPoseGuides.contains(id) -> .8f
         else -> null
     }
 

@@ -70,7 +70,7 @@ data class MoonDirectorTemplate(
             MoonDirectorTemplate("food-detail", "斜角特写", "美食", "将主体放到两条对角线之间", listOf(path(.09f,.78f,.85f,.21f),path(.15f,.89f,.91f,.32f))),
             MoonDirectorTemplate("product-focus", "居中陈列", "商品", "保持边缘留白，让商品居中", listOf(path(.26f,.19f,.74f,.19f,.74f,.81f,.26f,.81f,closed=true),path(.44f,.50f,.56f,.50f),path(.50f,.44f,.50f,.56f))),
             MoonDirectorTemplate("stage-performer", "舞台侧光", "现场", "让表演者靠近侧光一侧", listOf(path(.08f,.17f,.70f,.72f),path(.05f,.79f,.94f,.79f))),
-        ) + MoonDirectorPortraitPilot.templates + MoonDirectorStaticGuides.entries + MoonDirectorGroupGuides.entries + MoonDirectorSceneGuides.entries + MoonUpstreamPoseGuides.templates
+        ) + MoonDirectorPortraitPilot.templates + MoonDirectorStaticGuides.entries + MoonDirectorGroupGuides.entries + MoonDirectorSceneGuides.entries + MoonUpstreamPoseGuides.templates + MoonDirectorViralGuides.entries
 
         fun find(id: String?) = builtIns.firstOrNull { it.id == id }
 

@@ -17,8 +17,8 @@ internal object CameraOrientation {
     fun controlDegrees(still: Boolean, targetQuarter: Int, displayQuarter: Int): Float {
         if (!still || targetQuarter !in 0..3 || displayQuarter !in 0..3) return 0f
         return when (Math.floorMod(displayQuarter - targetQuarter, 4)) {
-            1 -> 90f
-            3 -> -90f
+            1 -> -90f
+            3 -> 90f
             else -> 0f
         }
     }

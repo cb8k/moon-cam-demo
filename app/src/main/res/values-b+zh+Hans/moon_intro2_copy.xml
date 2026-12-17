@@ -1,13 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="moon_intro2_original_title">"原片是你的"</string>
-    <string name="moon_intro2_original_body">"滤镜与冲洗都另存成片，不覆盖原片。照片不偷传，AI 动手前先经确认。胶片的手感，AI 的暗房。"</string>
-    <string name="moon_intro2_director_title">"先摆对，再按下快门"</string>
-    <string name="moon_intro2_director_body">"离线胶片滤镜不用联网。构图导演给出实用线与参考图，画面对了再拍。"</string>
-    <string name="moon_intro2_develop_title">"AI 冲洗，使用自己的 API"</string>
-    <string name="moon_intro2_develop_body">"选好照片，挑一条方案，逐张确认后发送。密钥加密保存在本机，费用按服务商规则。原片仍在本机，成片另存。"</string>
-    <string name="moon_intro2_library_title">"方案在手边"</string>
-    <string name="moon_intro2_library_body">"二百多条方案按场景分类，可搜索、收藏，也能导入自己的提示词。成片可以继续改，原片仍在。跳过的内容都在「设置 → 帮助」。"</string>
     <string name="moon_intro2_shoot_first">"先拍一张"</string>
     <string name="moon_intro2_continue">"继续"</string>
     <string name="moon_intro2_start">"开始拍摄"</string>

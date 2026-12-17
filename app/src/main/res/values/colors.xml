@@ -1,16 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="black">#000000</color>
     <color name="white">#FFFFFF</color>
     <color name="accent_red">#ED1C24</color>
-    <color name="moon_icon_background">#11192D</color>
     <color name="chrome_bg">#FFFFFF</color>
     <color name="chrome_fg">#111111</color>
     <color name="chrome_selected_fg">#FFFFFF</color>
     <color name="chrome_line">#66111111</color>
     <color name="chrome_faint">#E5E5E5</color>
     <color name="chrome_recess">#F5F5F5</color>
-    <color name="chrome_field">#FAFAFA</color>
     <color name="chrome_dialog">#FFFFFF</color>
     <color name="chrome_scrim_start">#DDFFFFFF</color>
     <color name="chrome_scrim_end">#00FFFFFF</color>

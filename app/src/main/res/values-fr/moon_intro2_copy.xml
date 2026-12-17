@@ -1,13 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="moon_intro2_original_title">"Vos originaux restent à vous"</string>
-    <string name="moon_intro2_original_body">"Filtres et développement enregistrent toujours une nouvelle version, sans écraser l'original. Rien n'est envoyé en secret, et l'IA demande avant de toucher une photo. La sensation du film, un labo IA."</string>
-    <string name="moon_intro2_director_title">"Cadrez d'abord, déclenchez ensuite"</string>
-    <string name="moon_intro2_director_body">"Les filtres film hors ligne n'ont pas besoin de réseau. Le directeur de composition affiche des lignes utiles et des photos de référence, pour cadrer juste avant de déclencher."</string>
-    <string name="moon_intro2_develop_title">"Développement IA avec votre propre API"</string>
-    <string name="moon_intro2_develop_body">"Choisissez une photo et une recette, puis confirmez chaque envoi. Votre clé est chiffrée sur le téléphone, et la facturation suit votre fournisseur. L'original reste sur le téléphone, les résultats sont de nouvelles versions."</string>
-    <string name="moon_intro2_library_title">"Les recettes à portée de main"</string>
-    <string name="moon_intro2_library_body">"Plus de deux cents recettes classées par scène, cherchables et à mettre en favori, et vous pouvez importer vos propres prompts. Les résultats peuvent encore être modifiés, l'original reste intact. Tout ce qui a été passé se trouve dans Réglages → Aide."</string>
     <string name="moon_intro2_shoot_first">"D'abord une photo"</string>
     <string name="moon_intro2_continue">"Continuer"</string>
     <string name="moon_intro2_start">"Commencer à photographier"</string>

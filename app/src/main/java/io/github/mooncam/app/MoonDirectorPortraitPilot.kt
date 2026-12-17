@@ -2,7 +2,7 @@ package io.github.mooncam.app
 
 /** Two local portrait candidates; the paths are registered to the uncropped AI masters. */
 internal object MoonDirectorPortraitPilot {
-    const val ASPECT = .75f
+    const val ASPECT = .8f
     private const val STREET = "pilot-street-look-back"
     private const val CAFE = "pilot-cafe-cheek-rest"
 

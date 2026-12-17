@@ -2,12 +2,14 @@ package io.github.mooncam.app
 
 internal enum class OriginalCaptureProfile(val label: String, val shortName: String) {
     AUTO("自动", "原片·自动"),
+    PORTRAIT("人像", "原片·人像"),
+    HDR("高动态", "原片·高动态"),
     DETAIL("高细节", "原片·细节"),
     LOW_LIGHT("弱光", "原片·弱光"),
     ACTION("抓拍", "原片·抓拍");
 
     val requestsHighResolution: Boolean get() = this == DETAIL
-    val usesDeviceExtensions: Boolean get() = this == AUTO || this == LOW_LIGHT
+    val usesDeviceExtensions: Boolean get() = this == AUTO || this == LOW_LIGHT || this == PORTRAIT
     val prioritizeSpeed: Boolean get() = this == ACTION
     val jpegQuality: Int get() = if (prioritizeSpeed) 97 else 100
     fun prefersMinLatency(require200: Boolean, highResolution: Boolean, withExtension: Boolean): Boolean =

@@ -850,12 +850,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         ActivityResultContracts.RequestPermission()
     ) { }
 
-    private val legacyRollPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        loadPhotoLibrary()
-    }
-
     private val deviceGalleryPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
@@ -1884,29 +1878,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
-    private fun showCameraTools() {
-        val actions = mutableListOf<Pair<String, () -> Unit>>()
-        if (!retroChrome && !videoMode && !ultraSelected) actions += ("画幅 · " + stillFrame.label) to { showStillFrames() }
-        if (!videoMode) actions += "原片画质" to { showOriginalCaptureOptions() }
-        actions += "构图线条" to { showGridOptions() }
-        if (videoMode && recording == null) {
-            actions += (if (silentNextVideo) "恢复有声" else "本次静音") to {
-                silentNextVideo = !silentNextVideo
-                renderCameraChrome()
-            }
-        }
-        if (retroChrome) {
-            val enabled = retroSoundsEnabled()
-            actions += (if (enabled) "复古音效 · 开" else "复古音效 · 关") to {
-                framePrefs.edit().putBoolean("moon_retro_sounds", !enabled).apply()
-                showMoonNotice(if (enabled) "复古音效已关闭" else "复古音效已开启", Toast.LENGTH_SHORT)
-            }
-        }
-        actions += "设置" to { showSettings(firstRun = false) }
-        AlertDialog.Builder(this).setTitle("相机")
-            .setItems(actions.map { it.first }.toTypedArray()) { _, i -> actions[i].second() }
-            .setNegativeButton("取消", null).show()
-    }
 
     private val directorOverlay by lazy { MoonDirectorOverlay(this) }
     private val directorExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -2235,7 +2206,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun updateStillControlOrientation() {
         val display = binding.previewView.display?.rotation ?: Surface.ROTATION_0
-        val degrees = CameraOrientation.controlDegrees(!videoMode, cameraTargetRotation, display)
+        val degrees = CameraOrientation.controlDegrees(true, cameraTargetRotation, display)
         if (stillControlDegrees == degrees) return
         stillControlDegrees = degrees
         binding.lookSelector.clipChildren = false
@@ -3212,9 +3183,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (ultraSelected) { show200Options(); return }
         val options = OriginalCaptureProfile.entries
         val notes = listOf(
-            "日常使用，弱光时尝试系统夜景",
+            "日常使用，弱光时尝试系统夜景，支持时输出 Ultra HDR",
+            "优先系统人像虚化；不支持就用主体保护虚化",
+            "三档包围曝光融合，逆光大光比更稳（稍慢）",
             "静态、光线足时优先尝试更高像素",
-            "优先系统夜景；不支持就用标准拍摄",
+            "优先系统夜景；不支持就多帧降噪合并",
             "动作、街拍；减少快门等待"
         )
         val fallback = when {
@@ -3748,7 +3721,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val baseSelector = if (usingFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA
             else accessory?.selector ?: CameraSelector.DEFAULT_BACK_CAMERA
         val (preferredSelector, preferredMode) = resolveOemCameraSelector(baseSelector)
-        var newCapture = config.capture(cameraTargetRotation, flashMode, withExtension = preferredMode != ExtensionMode.NONE)
+        val ultraHdrSupported = !activeUltraCameraX &&
+            Build.VERSION.SDK_INT >= 34 && runCatching {
+                val info = baseSelector.filter(provider.availableCameraInfos).firstOrNull()
+                info != null && ImageCapture.getImageCaptureCapabilities(info)
+                    .supportedOutputFormats.contains(ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR)
+            }.getOrDefault(false)
+        var newCapture = config.capture(cameraTargetRotation, flashMode, withExtension = preferredMode != ExtensionMode.NONE, ultraHdr = ultraHdrSupported && preferredMode == ExtensionMode.NONE)
 
         val requestedStillViewport = currentStillViewport()
         fun bindStill(selector: CameraSelector, allowDirector: Boolean): Camera {
@@ -3817,7 +3796,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     extensionError
                 )
                 provider.unbindAll()
-                newCapture = config.capture(cameraTargetRotation, flashMode, withExtension = false)
+                newCapture = config.capture(cameraTargetRotation, flashMode, withExtension = false, ultraHdr = ultraHdrSupported)
                 bindStill(baseSelector, true).also { activeExtensionMode = ExtensionMode.NONE }
             }
             boundStillViewport = requestedStillViewport
@@ -3957,9 +3936,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         val manager = extensionsManager ?: return baseSelector to ExtensionMode.NONE
         val preferredModes = buildList {
-            if (captureProfile.wantsNight(nightExtensionRequested)) add(ExtensionMode.NIGHT)
-            add(ExtensionMode.AUTO)
-            add(ExtensionMode.HDR)
+            if (captureProfile == OriginalCaptureProfile.PORTRAIT) {
+                add(ExtensionMode.BOKEH)
+            } else {
+                if (captureProfile.wantsNight(nightExtensionRequested)) add(ExtensionMode.NIGHT)
+                add(ExtensionMode.AUTO)
+                add(ExtensionMode.HDR)
+            }
         }
         preferredModes.forEach { mode ->
             if (runCatching { manager.isExtensionAvailable(baseSelector, mode) }.getOrDefault(false)) {
@@ -5722,51 +5705,121 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 showExposureFeedback()
             }
         }
-        try {
-            logShutterTiming("submitted", shutterTappedAt, timingMode)
-            capture.takePicture(
-                ImageCapture.OutputFileOptions.Builder(file).build(),
-                ContextCompat.getMainExecutor(this),
-                object : ImageCapture.OnImageSavedCallback {
-                    override fun onCaptureStarted() {
-                        logShutterTiming("exposure_start", shutterTappedAt, timingMode)
-                        reportExposure()
+        // Quality pack: HDR profile brackets +/-2 EV for Mertens fusion;
+        // low-light without OEM night extension stacks frames for denoise;
+        // portrait without OEM bokeh gets subject-protected blur after capture.
+        val qualityKind = when {
+            requested200 || directCapture || flashMode != ImageCapture.FLASH_MODE_OFF -> "single"
+            captureProfile == OriginalCaptureProfile.HDR -> "hdr"
+            captureProfile == OriginalCaptureProfile.LOW_LIGHT &&
+                activeExtensionMode != ExtensionMode.NIGHT -> "denoise"
+            captureProfile == OriginalCaptureProfile.PORTRAIT &&
+                activeExtensionMode != ExtensionMode.BOKEH -> "portrait"
+            else -> "single"
+        }
+        val frameCount = when (qualityKind) { "hdr" -> 3; "denoise" -> 4; else -> 1 }
+        val frameFiles = mutableListOf(file)
+        repeat(frameCount - 1) {
+            runCatching {
+                File.createTempFile("capture_frame_", ".jpg", File(filesDir, "pending").apply { mkdirs() })
+            }.getOrNull()?.let { frameFiles.add(it) }
+        }
+        val baseExposureIndex = exposureIndex
+        fun bracketIndex(frame: Int): Int {
+            if (qualityKind != "hdr" || exposureStep <= 0f) return baseExposureIndex
+            val ev = listOf(-2f, 0f, 2f).getOrElse(frame) { 0f }
+            return (baseExposureIndex + kotlin.math.round(ev / exposureStep).toInt())
+                .coerceIn(exposureMin, exposureMax)
+        }
+        fun finishQualityCapture(collected: List<File>) {
+            if (qualityKind == "hdr") runCatching {
+                camera?.cameraControl?.setExposureCompensationIndex(baseExposureIndex)
+            }
+            showCapturedShutterFeedback()
+            try {
+                cameraExecutor.execute {
+                    collected.forEach {
+                        ImageUtils.correctLandscapeCaptureOrientation(it, stillTargetRotation,
+                            lensRotation?.first, lensRotation?.second)
                     }
-
-                    override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                        logShutterTiming("staged_jpeg", shutterTappedAt, timingMode)
-                        reportExposure() // Older/extension paths may omit onCaptureStarted.
-                        showCapturedShutterFeedback()
-                        try {
-                            cameraExecutor.execute {
-                                ImageUtils.correctLandscapeCaptureOrientation(file, stillTargetRotation,
-                                    lensRotation?.first, lensRotation?.second)
-                                val belowTarget = requested200 && !verify200(file)
-                                if (belowTarget) {
-                                    runOnUiThread { disable200("这张未达到 200 MP：已按实际尺寸保存原片，并退出 200 MP") }
-                                }
-                                prepareCapturedPhoto(file, capturedLook, capturedQuality, directProvider, capturedRecipe, capturedFilm,
-                                    localFilmStrength = capturedFilmStrength, authorizedRevision = authorizedRevision, skipAiReason = skipAiReason,
-                                    presetId = capturedPresetId, instantPrint = instantTicket, dateImprint = dateImprint,
-                                    outputLongEdge = capturedOutputLongEdge)
-                                if (belowTarget) runOnUiThread { if (!ultraSelected) resumeCameraSession(rebind = true) }
+                    when (qualityKind) {
+                        "hdr" -> if (!MoonQualityCapture.mergeMertens(collected, file)) {
+                            // Fusion failed: keep the 0 EV frame as the original.
+                            runCatching {
+                                val mid = collected.getOrElse(collected.size / 2) { collected.first() }
+                                if (mid !== file) mid.copyTo(file, overwrite = true)
                             }
-                        } catch (_: java.util.concurrent.RejectedExecutionException) {
-                            // The activity exited after the camera wrote the file. Leave the JPEG for next-start recovery.
-                            logShutterTiming("recover_on_restart", shutterTappedAt, timingMode)
                         }
+                        "denoise" -> MoonQualityCapture.mergeDenoise(collected, file)
+                        "portrait" -> MoonQualityCapture.portraitBlur(file)
                     }
-
-                    override fun onError(exception: ImageCaptureException) {
-                        logShutterTiming("failed", shutterTappedAt, timingMode)
-                        handleCaptureFailure(file, requested200, exception)
+                    collected.filter { it !== file }.forEach { it.delete() }
+                    val belowTarget = requested200 && !verify200(file)
+                    if (belowTarget) {
+                        runOnUiThread { disable200("这张未达到 200 MP：已按实际尺寸保存原片，并退出 200 MP") }
+                    }
+                    prepareCapturedPhoto(file, capturedLook, capturedQuality, directProvider, capturedRecipe, capturedFilm,
+                        localFilmStrength = capturedFilmStrength, authorizedRevision = authorizedRevision, skipAiReason = skipAiReason,
+                        presetId = capturedPresetId, instantPrint = instantTicket, dateImprint = dateImprint,
+                        outputLongEdge = capturedOutputLongEdge)
+                    if (belowTarget) runOnUiThread { if (!ultraSelected) resumeCameraSession(rebind = true) }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) {
+                logShutterTiming("recover_on_restart", shutterTappedAt, timingMode)
+            }
+        }
+        lateinit var shootFrame: (Int) -> Unit
+        shootFrame = { frame ->
+            if (qualityKind == "hdr") runCatching {
+                camera?.cameraControl?.setExposureCompensationIndex(bracketIndex(frame))
+            }
+            val shoot = {
+                try {
+                    capture.takePicture(
+                        ImageCapture.OutputFileOptions.Builder(frameFiles[frame]).build(),
+                        ContextCompat.getMainExecutor(this),
+                        object : ImageCapture.OnImageSavedCallback {
+                            override fun onCaptureStarted() {
+                                logShutterTiming("exposure_start", shutterTappedAt, timingMode)
+                                reportExposure()
+                            }
+                            override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                                logShutterTiming("staged_jpeg", shutterTappedAt, timingMode)
+                                reportExposure()
+                                if (frame + 1 < frameFiles.size) shootFrame(frame + 1)
+                                else finishQualityCapture(frameFiles.toList())
+                            }
+                            override fun onError(exception: ImageCaptureException) {
+                                logShutterTiming("failed", shutterTappedAt, timingMode)
+                                if (frame > 0) {
+                                    // Keep the frames already collected.
+                                    finishQualityCapture(frameFiles.take(frame))
+                                } else {
+                                    frameFiles.filter { it !== file }.forEach { it.delete() }
+                                    handleCaptureFailure(file, requested200, exception)
+                                }
+                            }
+                        }
+                    )
+                } catch (error: Exception) {
+                    if (frame > 0) finishQualityCapture(frameFiles.take(frame))
+                    else {
+                        frameFiles.filter { it !== file }.forEach { it.delete() }
+                        handleCaptureFailure(file, requested200, error)
                     }
                 }
-            )
+            }
+            // Let exposure compensation settle between bracket frames.
+            if (qualityKind == "hdr") binding.root.postDelayed({ shoot() }, 300L) else shoot()
+        }
+        try {
+            logShutterTiming("submitted", shutterTappedAt, timingMode + "_" + qualityKind)
+            shootFrame(0)
             showShutterPress()
             if (directorPoseKey != null) syncDirectorOverlay()
             updateRetroControls()
         } catch (error: Exception) {
+            frameFiles.filter { it !== file }.forEach { it.delete() }
             handleCaptureFailure(file, requested200, error)
         }
     }
@@ -6393,16 +6446,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun canBrowseDeviceVideos(): Boolean {
         if (Build.VERSION.SDK_INT < 33) return devicePhotoAccess() == DevicePhotoAccess.FULL
-        return ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED ||
-            Build.VERSION.SDK_INT >= 34 && ContextCompat.checkSelfPermission(this,
+        // No full video-library permission: on Android 14+ only user-selected (partial) videos are browsable.
+        return Build.VERSION.SDK_INT >= 34 && ContextCompat.checkSelfPermission(this,
                 Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun requestDeviceVideoAccess() {
         val permissions = when {
-            Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO,
-                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-            Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
+            Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
             else -> deviceGalleryPermissions()
         }
         deviceVideoPermissionLauncher.launch(permissions)
@@ -6905,52 +6956,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         builder.showMoonConfirmation(this, forceModern = true)
     }
 
-    private fun chooseManualPreset(sourceKeys: List<String>) {
-        if (preparingManual || sourceKeys.isEmpty()) return
-        val provider = editingProvider()
-        if (provider == null) {
-            AlertDialog.Builder(this).setTitle("尚未配置冲洗服务")
-                .setMessage("照片已保留。设置图像 API 密钥后，再回来挑片冲洗。")
-                .setPositiveButton("去设置") { _, _ ->
-                    if (binding.resultOverlay.visibility == View.VISIBLE) closePhotoViewer()
-                    if (binding.rollTimelineOverlay.visibility == View.VISIBLE) closeRollTimeline()
-                    showSettings(firstRun = false)
-                }.setNegativeButton("取消", null).show()
-            return
-        }
-        val selected = sourceKeys.distinct().take(BATCH_LIMIT)
-        showQuickPresets { chosen ->
-            val look = photoLook
-            val quality = activeImageQuality(provider)
-            val recipe = GradePresetStore.resolve(chosen, look)
-            val activeSources = generationStore.list().filter {
-                it.provider == provider && it.quality == quality &&
-                    it.recipe?.let { queued -> queued.title == recipe.title && queued.prompt() == recipe.prompt() } == true
-            }.mapNotNull { it.originalGalleryUri }.toSet()
-            val keys = selected.filterNot { it in activeSources }
-            if (keys.isEmpty()) {
-                showMoonNotice("这些照片已有同方案待处理任务，请在版本列表查看。", Toast.LENGTH_LONG)
-                return@showQuickPresets
-            }
-            val estimate = budgetStore.estimatedCostFor(quality, provider) * keys.size
-            val snapshot = budgetStore.snapshot()
-            if (!ensureBudgetAvailable(quality, provider)) return@showQuickPresets
-            if (snapshot.limitUsd?.let { snapshot.spentUsd + estimate > it + 0.0001 } == true) {
-                showBudgetLimitReached()
-                return@showQuickPresets
-            }
-            val expectedRevision = imageConfigRevision(provider)
-            AlertDialog.Builder(this).setTitle("确认冲洗 ${keys.size} 张？")
-                .setMessage("${provider.displayName} · ${activeImageModel(provider)} · ${recipe.category.label}\n" +
-                    "方案：${recipe.title} · ${if (quality == PhotoQuality.MAX) "最高画质" else "高画质"}\n" +
-                    (if (provider.isDomestic) "费用：${provider.costNote(quality)}；确认才上传选中照片。"
-                    else "本机估算合计：$${formatUsd(estimate)}，实际以服务商为准。确认才会上传选中的原片副本。") +
-                    (if (keys.size < selected.size) "\n已跳过 ${selected.size - keys.size} 张同方案待处理照片。" else ""))
-                .setNegativeButton("取消", null)
-                .setPositiveButton("确认并加入队列") { _, _ -> submitManualBatch(keys, provider, recipe, look, quality, chosen.id, expectedRevision) }
-                .showMoonConfirmation(this, forceModern = settingsOpen)
-        }
-    }
 
     private fun submitManualBatch(
         keys: List<String>, provider: ImageProvider, recipe: GradeRecipe,

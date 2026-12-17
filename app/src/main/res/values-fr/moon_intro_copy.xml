@@ -1,27 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="moon_intro_gesture_title">"Changer de mode et ouvrir les filtres"</string>
-    <string name="moon_intro_gesture_body">"Balayez horizontalement pour passer entre vidéo, photo et IA directe. Touchez la flèche du bas ou balayez vers le haut pour les filtres et recettes."</string>
-    <string name="moon_intro_api_title">"Développement IA avec votre API"</string>
-    <string name="moon_intro_api_body">"Photo et filtres locaux fonctionnent hors ligne. Le développement IA est optionnel : configurez votre clé fournisseur dans les réglages, puis confirmez chaque photo avant envoi. Les clés sont chiffrées sur l’appareil. Le rapport anonyme est activé par défaut : journaux d’erreurs et compteurs d’usage des recettes uniquement, sans photos, sans contenu d’invite ni identifiant de compte. Désactivable dans les réglages."</string>
-    <string name="moon_intro_results_title">"Comparer les originaux et les résultats IA"</string>
-    <string name="moon_intro_results_body">"Comparez l’original et ses retouches dans la galerie. La retouche enregistre une nouvelle version sans écraser l’original."</string>
-    <string name="moon_intro_versions_title">"Retoucher un résultat IA par texte"</string>
-    <string name="moon_intro_versions_body">"Ouvrez un résultat IA et décrivez les changements. Après confirmation, la retouche part de la version visible."</string>
-    <string name="moon_intro_local_photo_title">"Ouvrir les photos du téléphone"</string>
-    <string name="moon_intro_local_photo_body">"Choisissez Sur cet appareil dans la galerie de Moon pour les photos autorisées. Rien n’est envoyé automatiquement."</string>
-    <string name="moon_intro_import_prompt_title">"Importer un prompt en tant que recette"</string>
-    <string name="moon_intro_import_prompt_body">"Appuyez longuement sur l’icône et choisissez Importer un prompt. Les recettes importées ou personnalisées figurent dans Mes prompts."</string>
-    <string name="moon_intro_video_specs_title">"Choisir la résolution et la cadence vidéo"</string>
-    <string name="moon_intro_video_specs_body">"Le mode Vidéo affiche les réglages compatibles. Le son est actif par défaut et nécessite l’autorisation du microphone."</string>
-    <string name="moon_intro_favorites_title">"Mettre en favori et choisir une couverture"</string>
-    <string name="moon_intro_favorites_body">"Touchez l’étoile à côté du nom de la recette. Touchez le nom pour utiliser cette image comme couverture."</string>
     <string name="moon_intro_done">"Terminé"</string>
-    <string name="moon_intro_start">"Commencer à photographier"</string>
     <string name="moon_intro_close">"Fermer"</string>
     <string name="moon_intro_skip">"Passer"</string>
-    <string name="moon_intro_continue">"Continuer"</string>
     <string name="moon_intro_counter">"Page %1$d sur %2$d"</string>
-    <string name="moon_intro_next_hint">"Aller à la page %1$d"</string>
     <string name="moon_intro_illustration">"Illustration · Pas une capture sur appareil"</string>
 </resources>

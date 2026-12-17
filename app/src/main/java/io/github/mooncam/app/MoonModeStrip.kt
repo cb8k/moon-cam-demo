@@ -170,19 +170,3 @@ class MoonModeStrip @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 }
 
-class MoonFrameBadge @JvmOverloads constructor(context:Context, attrs:AttributeSet?=null) :
-    androidx.appcompat.widget.AppCompatTextView(context,attrs) {
-    private val pen=Paint(Paint.ANTI_ALIAS_FLAG).apply{
-        color=0xd9ffffff.toInt();style=Paint.Style.STROKE
-        strokeWidth=resources.displayMetrics.density
-    }
-    override fun onDraw(canvas:Canvas) {
-        val d=resources.displayMetrics.density
-        val lx=width*.5f
-        val ly=height*.5f
-        val halfW=(paint.measureText(text.toString())/2f+6f*d).coerceAtMost((width-8f*d).coerceAtLeast(0f)/2)
-        val halfH=(textSize*.60f+3f*d).coerceAtMost(height*.34f)
-        if(halfW>0f&&halfH>0f) canvas.drawRoundRect(lx-halfW,ly-halfH,lx+halfW,ly+halfH,3f*d,3f*d,pen)
-        super.onDraw(canvas)
-    }
-}

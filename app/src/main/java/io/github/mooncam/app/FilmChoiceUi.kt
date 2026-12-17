@@ -308,9 +308,6 @@ internal fun AppCompatActivity.showFilmSelector(
     renderSamples()
 }
 
-internal fun filmChoiceRow(context: Context, recipe: LocalFilmRecipe?, trailing: String) =
-    FilmChoiceRow(context).apply { bindFilmChoice(recipe, trailing) }
-
 internal class FilmChoiceRow(context: Context, expanded: Boolean = false) : LinearLayout(context) {
     private val artwork = FilmCameraArt(context)
     private val sample = ImageView(context).apply {

@@ -1,27 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="moon_intro_gesture_title">"Switch camera modes and open filters"</string>
-    <string name="moon_intro_gesture_body">"Swipe sideways for video, photo and direct AI. Tap the bottom arrow or swipe up for filters and recipes."</string>
-    <string name="moon_intro_api_title">"AI developing with your own API"</string>
-    <string name="moon_intro_api_body">"Photography and local filters work offline. AI developing is optional: configure your own provider key under Settings, then confirm each photo before it is sent. Keys are stored encrypted on this device. Anonymous reporting is on by default: error logs and preset-use counts only, with no photos, prompt content or account identifiers. You can turn it off in Settings."</string>
-    <string name="moon_intro_results_title">"Compare originals and AI results"</string>
-    <string name="moon_intro_results_body">"Compare the original and edits in the gallery. Editing saves a fresh version without overwriting the original."</string>
-    <string name="moon_intro_versions_title">"Edit an AI result with text"</string>
-    <string name="moon_intro_versions_body">"Open an AI result and describe what should change. After confirmation, the edit uses the visible version."</string>
-    <string name="moon_intro_local_photo_title">"Open photos from your phone"</string>
-    <string name="moon_intro_local_photo_body">"Choose On device in the Moon gallery to see photos you have authorized. Nothing is uploaded automatically."</string>
-    <string name="moon_intro_import_prompt_title">"Import a prompt as a recipe"</string>
-    <string name="moon_intro_import_prompt_body">"Long-press the app icon and choose Import prompt. Imported and custom recipes appear in My prompts."</string>
-    <string name="moon_intro_video_specs_title">"Choose video resolution and frame rate"</string>
-    <string name="moon_intro_video_specs_body">"Video mode lists supported resolution and frame rate settings. Sound is on by default and needs microphone permission."</string>
-    <string name="moon_intro_favorites_title">"Favorite recipes and choose covers"</string>
-    <string name="moon_intro_favorites_body">"Tap the star beside a recipe on an AI result. Tap the recipe name to use this image as its cover."</string>
     <string name="moon_intro_done">"Done"</string>
-    <string name="moon_intro_start">"Start shooting"</string>
     <string name="moon_intro_close">"Close"</string>
     <string name="moon_intro_skip">"Skip"</string>
-    <string name="moon_intro_continue">"Continue"</string>
     <string name="moon_intro_counter">"Page %1$d of %2$d"</string>
-    <string name="moon_intro_next_hint">"Go to page %1$d"</string>
     <string name="moon_intro_illustration">"Illustration · Not a device screenshot"</string>
 </resources>
