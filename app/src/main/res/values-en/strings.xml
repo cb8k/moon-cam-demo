@@ -123,4 +123,5 @@
     <string name="moon_source_current_description">Edit this version with text and save a new version</string>
     <string name="moon_source_missing_description">Original unavailable. Show why</string>
     <string name="moon_nav_about">About</string>
+    <string name="moon_import_preview_description">Photo awaiting develop</string>
 </resources>

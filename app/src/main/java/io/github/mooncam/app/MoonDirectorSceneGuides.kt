@@ -31,7 +31,7 @@ internal object MoonDirectorSceneGuides {
             listOf(path(.72f,.05f,.72f,.95f), path(.05f,.80f,.95f,.80f)),
             DirectorBody(.42f,.58f,.68f, DirectorBody.Variant.SITTING), rule = "窗光坐姿", keywords = listOf("咖啡馆","窗边","坐姿")),
         MoonDirectorTemplate("sitting-steps", "台阶坐姿", "人像",
-            "坐在台阶上，一腿伸一腿屈，视线略高于镜头",
+            "坐在台阶上双膝同屈、脚踩低一阶，视线略高于镜头",
             listOf(path(.08f,.72f,.92f,.72f), path(.08f,.86f,.92f,.86f)),
             DirectorBody(.50f,.56f,.74f, DirectorBody.Variant.SITTING), rule = "坐姿层次", keywords = listOf("坐姿","台阶")),
         MoonDirectorTemplate("walking-toward", "迎面走来", "人像",

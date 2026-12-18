@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_save_options_group">保存方法</string>
+    <string name="moon_save_keep_direct_original">AIダイレクトで原画を残す</string>
+    <string name="moon_save_keep_direct_original_note">既定でオン。オフにすると生成写真だけが残り、原画は一時使用のみで、生成失敗時は戻せません</string>
+    <string name="moon_save_overwrite_on_edit">編集で原画を上書き</string>
+    <string name="moon_save_overwrite_on_edit_note">既定でオフ。オンにすると現像とローカルフィルムが別保存せず原ファイルへ書き戻します。他アプリの写真は先にシステム許可を求めます</string>
+    <string name="moon_save_on">オン</string>
+    <string name="moon_save_off">オフ</string>
+</resources>

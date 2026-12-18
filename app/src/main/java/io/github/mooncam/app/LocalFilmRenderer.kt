@@ -45,7 +45,7 @@ internal object LocalFilmRenderer {
         }
     }
 
-    fun save(context: Context, source: Uri, film: LocalFilmRecipe, strength: Int, dateImprint: String? = null): Uri {
+    fun save(context: Context, source: Uri, film: LocalFilmRecipe, strength: Int, dateImprint: String? = null, overwriteUri: Uri? = null): Uri {
         val tmp = File.createTempFile("film_", ".jpg", context.cacheDir)
         try {
             val bitmap = decode(context, source, OUTPUT_EDGE)
@@ -67,12 +67,31 @@ internal object LocalFilmRenderer {
             } finally {
                 bitmap.recycle()
             }
-            val uri = GallerySaver.saveFile(context, tmp, "MOONCAM_LOCAL_${java.util.UUID.randomUUID()}.jpg")
+            // 修图覆盖原图：写回原文件；授权失效/格式不支持回退另存（返回新 Uri，调用方据此提示）。
+            val uri = overwriteUri?.let { target ->
+                // EXIF 白名单从原图复制（拍摄参数保留、GPS 等剥离），需要原图临时副本。
+                val exifSource = runCatching {
+                    File.createTempFile("film_exif_", ".jpg", context.cacheDir).also { copy ->
+                        context.contentResolver.openInputStream(source)?.use { input ->
+                            copy.outputStream().use { input.copyTo(it) }
+                        } ?: error("Cannot read original for EXIF")
+                    }
+                }.getOrNull()
+                try {
+                    runCatching {
+                        GallerySaver.overwriteEditedFile(context, target, tmp, exifSource ?: tmp,
+                            preserveSourceCaptureTime = true)
+                    }.onFailure { Log.w("MoonLocalFilm", "Overwrite original failed, saving a copy instead", it) }
+                        .getOrNull()
+                } finally {
+                    exifSource?.delete()
+                }
+            } ?: GallerySaver.saveFile(context, tmp, "MOONCAM_LOCAL_${java.util.UUID.randomUUID()}.jpg")
             // The image is already in MediaStore. A failed app index must not surface as a
             // failed image save and prompt the user to create another identical copy.
             runCatching {
                 ImportLinkStore(context).apply {
-                    check(link(uri, source))
+                    if (uri != source) check(link(uri, source))
                     check(recordResult(uri, film.label, System.currentTimeMillis(), inputUri = source.toString()))
                 }
             }.onFailure { Log.w("MoonLocalFilm", "Saved photo could not be indexed") }

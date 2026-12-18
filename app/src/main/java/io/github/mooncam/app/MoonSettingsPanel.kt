@@ -62,6 +62,8 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 minHeight = n(48)
                 setPadding(n(4), n(7), n(4), n(7))
                 isFocusable = true
+                foreground = RippleDrawable(ColorStateList.valueOf(edge), null,
+                    GradientDrawable().apply { setColor(Color.WHITE) })
                 setOnClickListener { onSelect(i) }
             }
         }
@@ -126,6 +128,24 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             endIcon.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             mark(trailing)
             if (trailing != null) {
+                background = RippleDrawable(ColorStateList.valueOf(edge), null, GradientDrawable().apply { setColor(Color.WHITE) })
+                isFocusable = true
+                ViewCompatRowGroup(this)
+            } else {
+                // 纯状态行：无箭头、无波纹、不可点，和可跳转行一眼分开。
+                background = null
+                isClickable = false
+                isFocusable = false
+            }
+        }
+        override fun setOnClickListener(listener: OnClickListener?) {
+            super.setOnClickListener(listener)
+            // 没监听就没有波纹和焦点，避免看着能点其实是死按钮。
+            if (listener == null) {
+                background = null
+                isClickable = false
+                isFocusable = false
+            } else {
                 background = RippleDrawable(ColorStateList.valueOf(edge), null, GradientDrawable().apply { setColor(Color.WHITE) })
                 isFocusable = true
                 ViewCompatRowGroup(this)
@@ -197,7 +217,6 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         .apply { setOnClickListener { show(Page.PRIVACY) } }
     val github = Row(c.getString(R.string.moon_github), "branch", "external", "@cb8k")
     val about = Row(c.getString(R.string.moon_nav_about), "moon", secondary = "Moon-Cam ${MoonAbout.versionName(c)}")
-    val checkUpdate = Row("检查更新", "share", secondary = "只查公开仓最新版本，不自动下载")
     val feedback = Row("邮件反馈", "help", "external", MoonAbout.FEEDBACK_EMAIL)
     val issues = Row("GitHub Issues", "branch", "external", "公开反馈与问题跟踪")
     val notices = Row("开源许可证", "receipt", "external", "MIT 与第三方署名")
@@ -336,6 +355,25 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     val count = Row("生成张数", "image", null)
     val cost = Row("预估费用", "receipt", null)
     val photoDestination = Row(c.getString(R.string.moon_nav_destination), "folder")
+    val keepDirectOriginal = Row(c.getString(R.string.moon_save_keep_direct_original), "camera",
+        secondary = c.getString(R.string.moon_save_keep_direct_original_note))
+        .apply { setOnClickListener {
+            MoonSaveOptions.setKeepDirectOriginal(c, !MoonSaveOptions.keepDirectOriginal(c))
+            refreshSaveOptions()
+        } }
+    val overwriteOnEdit = Row(c.getString(R.string.moon_save_overwrite_on_edit), "image",
+        secondary = c.getString(R.string.moon_save_overwrite_on_edit_note))
+        .apply { setOnClickListener {
+            MoonSaveOptions.setOverwriteOnEdit(c, !MoonSaveOptions.overwriteOnEdit(c))
+            refreshSaveOptions()
+        } }
+
+    fun refreshSaveOptions() {
+        keepDirectOriginal.value(c.getString(
+            if (MoonSaveOptions.keepDirectOriginal(c)) R.string.moon_save_on else R.string.moon_save_off))
+        overwriteOnEdit.value(c.getString(
+            if (MoonSaveOptions.overwriteOnEdit(c)) R.string.moon_save_on else R.string.moon_save_off))
+    }
     private val originalFolder = Row("原片", "folder", trailing = null)
     private val localFolder = Row("本地滤镜成片", "film", trailing = null)
     private val aiFolder = Row("AI 成片", "spark", trailing = null)
@@ -833,7 +871,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 language.value(MoonLanguage.label(c))
                 opticalRows(language, appearance)
                 group("存储", privacyShortcut)
-                group("帮助与关于", help, privacyPage, agreement, about, github)
+                group("帮助与关于", usage, help, privacyPage, agreement, about, github)
             }
             Page.VIDEO -> {
                 if (RetroCameraBody.available) group("录像与声音", videoMic, retroSound)
@@ -885,7 +923,6 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                     privacyPage
                 )
                 add(text(MoonAbout.INTRO, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 10)
-                group("更新", checkUpdate)
                 heading("更新日志")
                 add(text(MoonAbout.CHANGELOG, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 3)
                 remoteReport.value(if (MoonErrorLog.remoteOptIn(c)) "开启" else "关闭")
@@ -915,9 +952,13 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                         group("当前目录", originalFolder, localFolder, aiFolder)
                     else -> add(text("当前目录：${MoonPhotoDestination.shownPath(c, GalleryPaths.Kind.ORIGINAL)}", 13f, true), 8)
                 }
+                refreshSaveOptions()
+                group(c.getString(R.string.moon_save_options_group), keepDirectOriginal, overwriteOnEdit)
                 group("原片恢复", recoverOriginals)
                 add(text("拍照和本地滤镜不会上传。只有确认在线冲洗后，所选服务才会收到照片副本。", 14f), 8)
-                add(text("处理结果另存，不覆盖原片。升级前的照片保留在原位置。", 13f, true), 12)
+                add(text(if (MoonSaveOptions.overwriteOnEdit(c))
+                    "修图覆盖原图已开启：对已有照片冲洗或用本地滤镜会写回原文件。升级前的照片保留在原位置。"
+                    else "处理结果另存，不覆盖原片。升级前的照片保留在原位置。", 13f, true), 12)
             }
         }
         root.requestFocus()

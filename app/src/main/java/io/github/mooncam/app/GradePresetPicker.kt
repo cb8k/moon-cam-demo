@@ -392,10 +392,13 @@ internal fun AppCompatActivity.showPresetLibrary(
             empty.text = when {
                 q.isBlank() && tab == "收藏" -> recipeCopy("还没有收藏 · 去分类里长按方案即可收藏")
                 q.isBlank() && tab == mine -> recipeCopy("还没有保存的提示词")
+                q.isNotBlank() -> recipeCopy("当前分类里没有匹配方案，切到「全部」再搜一次")
                 else -> recipeCopy("没有匹配方案")
             }
         }
-        count.text = if (rows.isEmpty()) recipeCopy("没有匹配方案") else getString(R.string.moon_recipe_count, rows.size)
+        count.text = if (rows.isEmpty())
+            recipeCopy(if (q.isNotBlank()) "当前分类无匹配 · 切「全部」再搜" else "没有匹配方案")
+            else getString(R.string.moon_recipe_count, rows.size)
         adapter.notifyDataSetChanged()
     }
     fun styleTab(view: TextView, selected: Boolean) {

@@ -814,6 +814,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             if (status == GenerationEvents.STATUS_COMPLETED) {
                 playHaptic(HapticCue.CONFIRM)
+                if (!error.isNullOrBlank()) showMoonNotice(error, Toast.LENGTH_LONG)
             }
             if (status == GenerationEvents.STATUS_FAILED && !error.isNullOrBlank()) {
                 playHaptic(HapticCue.REJECT)
@@ -862,6 +863,53 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     ) {
         if (timelineMedia == "device" && binding.rollTimelineOverlay.visibility == View.VISIBLE) {
             showDeviceGallery()
+        }
+    }
+
+    private var overwriteConsentCallback: ((Boolean) -> Unit)? = null
+    private val overwriteConsentLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val callback = overwriteConsentCallback
+        overwriteConsentCallback = null
+        callback?.invoke(result.resultCode == RESULT_OK)
+    }
+
+    /**
+     * 修图覆盖原图授权：自有条目直接可写；他人的 JPEG 先弹系统授权，
+     * 拒绝/不支持的条目不在返回集合里，调用方对它们另存并提示。
+     * 开关关闭时返回空集，走原有另存路径。
+     */
+    private fun withOverwriteConsent(uris: List<Uri>, proceed: (Set<Uri>) -> Unit) {
+        if (!MoonSaveOptions.overwriteOnEdit(this)) { proceed(emptySet()); return }
+        val overwritable = uris.filter { MoonSaveOptions.isOverwritableType(this, it) }
+        val owned = overwritable.filter { MoonSaveOptions.canOverwriteWithoutConsent(this, it) }.toSet()
+        val needConsent = overwritable.filter { MoonSaveOptions.needsWriteConsent(this, it) }
+        val unsupported = uris.size - overwritable.size
+        if (unsupported > 0) showMoonNotice("非 JPEG 照片不能覆盖原图，将另存成片", Toast.LENGTH_LONG)
+        if (needConsent.isEmpty()) {
+            if (owned.isEmpty() && uris.isNotEmpty() && unsupported == 0)
+                showMoonNotice("这张照片无法覆盖原图，将另存成片", Toast.LENGTH_LONG)
+            proceed(owned); return
+        }
+        overwriteConsentCallback = { granted ->
+            if (!granted) showMoonNotice("未获授权，将另存成片，原图不动", Toast.LENGTH_LONG)
+            proceed(if (granted) owned + needConsent else owned)
+        }
+        // needConsent is only non-empty on API 30+ (MoonSaveOptions.needsWriteConsent);
+        // the explicit check keeps lint's NewApi analysis honest on minSdk 29.
+        if (Build.VERSION.SDK_INT < 30) {
+            overwriteConsentCallback = null
+            proceed(owned); return
+        }
+        runCatching {
+            val pending = android.provider.MediaStore.createWriteRequest(contentResolver, needConsent)
+            overwriteConsentLauncher.launch(
+                androidx.activity.result.IntentSenderRequest.Builder(pending.intentSender).build())
+        }.onFailure {
+            overwriteConsentCallback = null
+            showMoonNotice("无法请求覆盖授权，将另存成片", Toast.LENGTH_LONG)
+            proceed(owned)
         }
     }
 
@@ -1175,6 +1223,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         galleryExecutor = Executors.newSingleThreadExecutor()
         previews = PhotoPreviewLoader(this)
         pendingGenerations += generationStore.list()
+        // 进程被杀/重启后，未完成的冲洗任务自动恢复（同任务号幂等，不重复计费）。
+        if (pendingGenerations.any { it.status == GenerationStatus.QUEUED || it.status == GenerationStatus.PROCESSING }) {
+            runCatching { GenerationWorkScheduler.enqueue(this) }
+        }
         cameraExecutor.execute { cleanupOrphanPendingFiles() }
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
         rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
@@ -1626,6 +1678,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private var captureTimerSec = 0
+    private var lastBlockNoticeAt = 0L
+    private var lastQualityNoticeAt = 0L
     private var timerRemaining = 0
     private var levelEnabled = false
     private val countdownTick = object : Runnable {
@@ -2140,6 +2194,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             onArmOneShot = { binding.root.postDelayed({ armDirectorOneShot() }, 200L) }
         ) { state ->
             val rebind = state.enabled != directorEnabled()
+            val wasSpeech = framePrefs.getBoolean("moon_director_speech", false)
             framePrefs.edit().putBoolean("moon_director_enabled", state.enabled)
                 .putBoolean("moon_director_show_guide", state.showGuide)
                 .putString("moon_director_guide", state.guideStyle.name)
@@ -2147,6 +2202,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 .putBoolean("moon_director_photo_suggestions",state.photoSuggestions)
                 .putBoolean("moon_director_speech", state.speech)
                 .also { if (!state.enabled) it.remove("moon_director_template") }.apply()
+            if (!state.speech) directorSpeech?.stop()
+            if (state.speech && !wasSpeech) {
+                val locale = androidx.core.os.ConfigurationCompat.getLocales(resources.configuration)[0]
+                    ?: Locale.getDefault()
+                val speech = directorSpeech ?: MoonDirectorSpeech(this).also { directorSpeech = it }
+                speech.onUnavailable = {
+                    showMoonNotice("这台手机没有可用的离线语音，语音引导不会出声；构图线照常显示", Toast.LENGTH_LONG)
+                }
+                speech.start(locale)
+            }
             if (!state.enabled) resetDirectorAnalysis()
             if (floatingDirectorZoom != usesFloatingDirectorZoom()) applyAdaptiveFoldLayout()
             if (rebind) resumeCameraSession(rebind = true)
@@ -2188,10 +2253,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private val stillRotationControls by lazy {
         listOf(binding.flashButton, binding.promptQuickButton, binding.qualityButton, binding.gridButton,
             binding.settingsButton, binding.frontCameraButton, binding.shutterFlip, binding.shutterButton,
-            binding.importIcon, binding.filterHandle, binding.lensUltraWideButton, binding.lensWideButton,
+            binding.importButton, binding.filterHandle, binding.lensUltraWideButton, binding.lensWideButton,
             binding.lensCropButton, binding.quickPresetButton, binding.quickLocalFilmButton,
             binding.colorLookButton, binding.blackAndWhiteLookButton, binding.portraitLookButton,
-            binding.directRecipeTitle)
+            binding.directRecipeTitle, binding.moonDirectorHint, binding.zoomGestureHUD,
+            binding.rollLoadedPill, binding.focusLockBadge, binding.exposureGestureIndicator,
+            binding.cameraCountdown, binding.videoMic, binding.videoTimer)
     }
     private var stillControlDegrees = Float.NaN
 
@@ -2199,9 +2266,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val display = binding.previewView.display?.rotation ?: Surface.ROTATION_0
         val degrees = CameraOrientation.controlDegrees(true, cameraTargetRotation, display)
         if (stillControlDegrees == degrees) return
+        val first = stillControlDegrees.isNaN()
         stillControlDegrees = degrees
-        binding.lookSelector.clipChildren = false
-        stillRotationControls.forEach { it.rotation = degrees }
+        listOf(binding.lookSelector, binding.captureRow, binding.toolRow, binding.lensSelector)
+            .forEach { it.clipChildren = false }
+        stillRotationControls.forEach { control ->
+            if (first || !motionEnabled()) {
+                control.animate().cancel()
+                control.rotation = degrees
+            } else {
+                control.animate().rotation(degrees).setDuration(180L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+            }
+        }
         if (retroChrome) retroShell.setControlRotation(degrees)
     }
 
@@ -2550,7 +2627,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.lensCropButton.setOnClickListener { selectLens(LensMode.DETAIL_ZOOM) }
         binding.frontCameraButton.setOnClickListener { toggleCameraFacing() }
         binding.shutterFlip.setOnClickListener { toggleCameraFacing() }
-        binding.promptQuickButton.setOnClickListener { openQuickPromptEditor() }
+        binding.promptQuickButton.setOnClickListener {
+            if (recordingBlocks()) return@setOnClickListener
+            if (videoMode) { blockNotice("录像模式下先切回拍照再写提示词"); return@setOnClickListener }
+            openQuickPromptEditor()
+        }
         binding.qualityButton.setOnClickListener { if (videoMode) showVideoQuality() else showOriginalCaptureOptions() }
         binding.filterHandle.setOnClickListener {
             if (drawerOpen) setDrawer(false) else openCameraHandle()
@@ -2687,42 +2768,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             // 开：立刻发累积；关：清掉未发送的累积，之后不再记录/发送。
             if (next) MoonTelemetry.flush(this) else MoonTelemetry.clearPending(this)
             showMoonNotice(if (next) "已开启匿名上报（错误类型与方案计数，不含照片与提示词）" else "已关闭匿名上报，不再发送", Toast.LENGTH_SHORT)
-        }
-        settingsUi.checkUpdate.setOnClickListener {
-            settingsUi.checkUpdate.note("正在检查…")
-            filmExecutor.execute {
-                val result = MoonAbout.checkUpdate(this)
-                runOnUiThread {
-                    when (result) {
-                        is MoonAbout.UpdateResult.Latest ->
-                            settingsUi.checkUpdate.note("已是最新版本 ${result.tag}")
-                        is MoonAbout.UpdateResult.Available -> {
-                            settingsUi.checkUpdate.note("有新版本 ${result.tag}，点按打开下载页")
-                            settingsUi.errorReport.setOnClickListener {
-            val intent = MoonAbout.feedbackIntent(this).apply {
-                putExtra(Intent.EXTRA_SUBJECT, "Moon-Cam 错误报告 ${MoonAbout.versionName(this@MainActivity)}")
-                putExtra(Intent.EXTRA_TEXT, MoonErrorLog.reportText(this@MainActivity))
-            }
-            runCatching { startActivity(intent) }
-                .onFailure { showMoonNotice("未找到邮件应用，可直接写信到 ${MoonAbout.FEEDBACK_EMAIL}", Toast.LENGTH_LONG) }
-        }
-        settingsUi.remoteReport.setOnClickListener {
-            val next = !MoonErrorLog.remoteOptIn(this)
-            MoonErrorLog.setRemoteOptIn(this, next)
-            settingsUi.remoteReport.value(if (next) "开启" else "关闭")
-            // 开：立刻发累积；关：清掉未发送的累积，之后不再记录/发送。
-            if (next) MoonTelemetry.flush(this) else MoonTelemetry.clearPending(this)
-            showMoonNotice(if (next) "已开启匿名上报（错误类型与方案计数，不含照片与提示词）" else "已关闭匿名上报，不再发送", Toast.LENGTH_SHORT)
-        }
-        settingsUi.checkUpdate.setOnClickListener {
-                                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(result.url))) }
-                            }
-                        }
-                        is MoonAbout.UpdateResult.Failed ->
-                            settingsUi.checkUpdate.note("检查失败：${result.reason}")
-                    }
-                }
-            }
         }
         settingsUi.day.setOnClickListener { applyAppearance(MoonAppearance.Choice.DAY) }
         settingsUi.night.setOnClickListener { applyAppearance(MoonAppearance.Choice.NIGHT) }
@@ -3185,10 +3230,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val options = OriginalCaptureProfile.entries
         val notes = listOf(
             "日常使用，弱光时尝试系统夜景，支持时输出 Ultra HDR",
-            "优先系统人像虚化；不支持就用主体保护虚化",
-            "三档包围曝光融合，逆光大光比更稳（稍慢）",
+            "优先系统人像虚化；本机虚化时融合长边上限 4096，原片按融合结果保存",
+            "三档包围曝光融合，逆光大光比更稳（稍慢）；融合长边上限 3072，原片按融合结果保存",
             "静态、光线足时优先尝试更高像素",
-            "优先系统夜景；不支持就多帧降噪合并",
+            "优先系统夜景；本机多帧合并时长边上限 4096，原片按合并结果保存",
             "动作、街拍；减少快门等待"
         )
         val fallback = when {
@@ -3198,6 +3243,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             else -> ""
         }
         val dialog = AlertDialog.Builder(this).setTitle("原片拍摄$fallback")
+            .setMessage(if (directorEnabled())
+                "自动/人像/弱光/高细节档会占用系统画质管线，实时姿势、语音引导和一键辅助在这些档位下暂停（构图线照常显示）；高动态/抓拍档可同时用。"
+                else null)
             .setSingleChoiceItems(options.mapIndexed { i, item -> "${item.label} · ${notes[i]}" }.toTypedArray(),
                 options.indexOf(captureProfile)) { picker, index ->
                 picker.dismiss()
@@ -4142,7 +4190,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun selectLens(mode: LensMode) {
-        if (recording != null) return
+        if (recordingBlocks()) return
         if (maxPixelShot != null || !binding.shutterButton.isEnabled) return
         if (ultraSelected && mode != LensMode.WIDE) {
             showMoonNotice("200 MP 仅使用 1× 主摄，关闭后可切换镜头", Toast.LENGTH_SHORT)
@@ -4194,7 +4242,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun toggleCameraFacing() {
-        if (recording != null) return
+        if (recordingBlocks()) return
         if (maxPixelShot != null || !binding.shutterButton.isEnabled) return
         if (ultraSelected) {
             showMoonNotice("200 MP 仅使用后置 1×，关闭后可切换前摄", Toast.LENGTH_SHORT)
@@ -4901,6 +4949,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         recording == null && !recordingStopping && !cuePending && isCameraViewVisible()
 
     private fun setCameraMode(mode: Int) {
+        if (mode in -1..1 && mode != cameraMode() && recordingBlocks()) { settleModeStrip(); return }
         if (mode !in -1..1 || shutterGate.busy || recording != null || recordingStopping || cuePending) { settleModeStrip(); return }
         val from = cameraMode()
         if (mode != from) {
@@ -5040,9 +5089,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (gradePresets.archive.find(id)?.hasCurrentBundledCover == false) return null
         val filename = "$id.webp"
         if (filename !in recipeArtFiles) return null
-        val bitmap = recipeArtCache.get(id) ?: runCatching {
-            assets.open("recipe_art/$filename").use { android.graphics.BitmapFactory.decodeStream(it) }
-        }.getOrNull()?.also { recipeArtCache.put(id,it) } ?: return null
+        val bitmap = recipeArtCache.get(id) ?: try {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            assets.open("recipe_art/$filename").use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 512) sample *= 2
+            assets.open("recipe_art/$filename").use {
+                android.graphics.BitmapFactory.decodeStream(it, null,
+                    android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            }
+        } catch (t: Throwable) { null }?.also { recipeArtCache.put(id,it) } ?: return null
         return android.graphics.drawable.BitmapDrawable(resources, bitmap)
     }
 
@@ -5399,7 +5455,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun showVideoQuality() {
-        if (recording != null || recordingStopping) return
+        if (recordingBlocks()) return
         val info = if (videoMode && camera != null) camera?.cameraInfo else runCatching {
             val selector = if (usingFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA
                 else {
@@ -5627,13 +5683,31 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         return true
     }
 
+    /** 静默守卫统一给一句反馈（节流，避免连点刷屏）。 */
+    private fun blockNotice(message: String) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBlockNoticeAt < 1_500L) return
+        lastBlockNoticeAt = now
+        showMoonNotice(message, Toast.LENGTH_SHORT)
+    }
+
+    private fun recordingBlocks(): Boolean {
+        if (recording == null && !recordingStopping) return false
+        blockNotice("正在录像，先结束录像再操作")
+        return true
+    }
+
     private fun capturePhoto(localOnly: Boolean = false) {
         if (directorOneShot.armed) {
             stopDirectorOneShot()
             syncDirectorOverlay()
         }
         if (drawerOpen) setDrawer(false)
-        if (!isCameraViewVisible() || !binding.shutterButton.isEnabled || camera == null || !cameraStreamReady || shutterGate.busy) return
+        if (!isCameraViewVisible() || !binding.shutterButton.isEnabled || camera == null || !cameraStreamReady || shutterGate.busy) {
+            if (isCameraViewVisible()) blockNotice(
+                if (shutterGate.busy) "上一张还在处理，稍等一下" else "相机还没准备好，稍等一下")
+            return
+        }
         val shutterTappedAt = SystemClock.elapsedRealtime()
         val flow = currentCaptureFlow()
         val preparedProvider = if (directCapture && !localOnly) editingProvider() else null
@@ -5646,10 +5720,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         val directProvider = preparedProvider.takeIf { skipAiReason == null }
         if (directProvider != null && authorizedRevision != null) {
-            val acknowledged = "charge_consent_revision_" + directProvider.name
+            val acknowledged = "charge_consent_revision_" + directProvider.name +
+                "_self_" + activeImageModel(directProvider) + "_" + aiDirectResolution().longEdge
             if (framePrefs.getString(acknowledged, null) != authorizedRevision) {
                 AlertDialog.Builder(this).setTitle("启用 AI 直出")
-                    .setMessage("按下快门会先保存原片，再向 ${directProvider.displayName} · ${activeImageModel(directProvider)} 发送一份图片副本。服务可能收费，实际以服务商账单为准。")
+                    .setMessage(if (MoonSaveOptions.keepDirectOriginal(this))
+                        "按下快门会先保存原片，再向 ${directProvider.displayName} · ${activeImageModel(directProvider)} 发送一份图片副本。服务可能收费，实际以服务商账单为准。"
+                    else "已按设置不保留原图：按下快门直接向 ${directProvider.displayName} · ${activeImageModel(directProvider)} 发送照片。原图不进相册，生成失败也找不回。服务可能收费，实际以服务商账单为准。")
                     .setPositiveButton("确认并拍摄") { _, _ ->
                         if (editingProvider() == directProvider &&
                             imageConfigRevision(directProvider) == authorizedRevision && directCapture) {
@@ -5732,6 +5809,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             else -> "single"
         }
         val frameCount = when (qualityKind) { "hdr" -> 3; "denoise" -> 4; else -> 1 }
+        if (qualityKind == "single" && !requested200 && captureProfile in setOf(
+                OriginalCaptureProfile.HDR, OriginalCaptureProfile.LOW_LIGHT, OriginalCaptureProfile.PORTRAIT) &&
+            (flashMode != ImageCapture.FLASH_MODE_OFF || directCapture)) {
+            val nowMs = SystemClock.elapsedRealtime()
+            if (nowMs - lastQualityNoticeAt > 60_000L) {
+                lastQualityNoticeAt = nowMs
+                showMoonNotice(
+                    if (directCapture) "AI 直出下本次单张拍摄，不做多帧画质融合"
+                    else "闪光灯下本次单张拍摄，不做多帧画质融合", Toast.LENGTH_SHORT)
+            }
+        }
         val frameFiles = mutableListOf(file)
         repeat(frameCount - 1) {
             runCatching {
@@ -5746,6 +5834,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 .coerceIn(exposureMin, exposureMax)
         }
         fun finishQualityCapture(collected: List<File>) {
+            if (collected.size < frameCount) showMoonNotice(
+                "有 ${frameCount - collected.size} 帧没拍成，已用其余帧出图", Toast.LENGTH_SHORT)
             if (qualityKind == "hdr") runCatching {
                 camera?.cameraControl?.setExposureCompensationIndex(baseExposureIndex)
             }
@@ -5764,8 +5854,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                                 if (mid !== file) mid.copyTo(file, overwrite = true)
                             }
                         }
-                        "denoise" -> MoonQualityCapture.mergeDenoise(collected, file)
-                        "portrait" -> MoonQualityCapture.portraitBlur(file)
+                        "denoise" -> if (!MoonQualityCapture.mergeDenoise(collected, file))
+                            runOnUiThread { showMoonNotice("多帧合并没成功，已按单张原片保存", Toast.LENGTH_SHORT) }
+                        "portrait" -> if (!MoonQualityCapture.portraitBlur(file))
+                            runOnUiThread { showMoonNotice("本机虚化没成功，已按单张原片保存", Toast.LENGTH_SHORT) }
                     }
                     collected.filter { it !== file }.forEach { it.delete() }
                     val belowTarget = requested200 && !verify200(file)
@@ -5922,11 +6014,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         authorizedRevision: String? = null, skipAiReason: String? = null, presetId: String? = null,
         instantPrint: Boolean = false, dateImprint: String? = null, outputLongEdge: Int? = null
     ) {
-        val originalInfo = ImageUtils.readOriginalInfo(source)
-        val originalUri = try {
-            saveOriginalCopy(source)
+        // AI 直出不保留原图：只在确实要送冲洗时才不进相册；
+        // 文件改 direct_ 前缀，孤儿清理直接删除，不会被原片恢复捞回。
+        val discardOriginal = provider != null && !MoonSaveOptions.keepDirectOriginal(this)
+        val captureSource = if (!discardOriginal) source else {
+            val renamed = File(source.parentFile, "direct_" + source.name.removePrefix("capture_"))
+            if (source.renameTo(renamed)) renamed else source
+        }
+        val originalInfo = ImageUtils.readOriginalInfo(captureSource)
+        val originalUri: Uri? = try {
+            if (discardOriginal) null else saveOriginalCopy(captureSource)
         } catch (_: Exception) {
-            val kept = retainOriginal(source)
+            val kept = retainOriginal(captureSource)
             runOnUiThread {
                 finishShutter()
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -5940,35 +6039,55 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             return
         }
         val printBitmap = if (instantPrint) runCatching {
-            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(source)) { decoder, info, _ ->
+            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(captureSource)) { decoder, info, _ ->
                 val (width, height) = OriginalCaptureProfile.previewDimensions(info.size.width, info.size.height, 512)
                 decoder.setTargetSize(width, height)
                 decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
             }
         }.getOrNull() else null
         val preview = if (provider != null && recipe == GradeRecipe.MONO) {
-            runCatching { ImageUtils.createMonochromePreview(source) }.getOrDefault(source)
-        } else source
+            runCatching { ImageUtils.createMonochromePreview(captureSource) }.getOrDefault(captureSource)
+        } else captureSource
         runOnUiThread {
             if (isFinishing || isDestroyed) {
-                deleteTemporaryCaptureFiles(source, preview)
+                if (discardOriginal) {
+                    // 界面已退出、冲洗没启动：原图存回相册，不凭空消失。
+                    cameraExecutor.execute {
+                        runCatching { saveOriginalCopy(captureSource) }
+                        deleteTemporaryCaptureFiles(captureSource, preview)
+                    }
+                } else deleteTemporaryCaptureFiles(captureSource, preview)
                 return@runOnUiThread
             }
             lastOriginalInfo = originalInfo
             if (instantPrint && retroChrome && retroBody==RetroCameraBody.INSTANT) retroShell.savedPhoto(printBitmap)
             finishShutter()
             if (provider != null && authorizedRevision != null &&
-                enqueueEnhancement(source, preview, look, quality, provider, recipe, originalGalleryUri = originalUri,
+                enqueueEnhancement(captureSource, preview, look, quality, provider, recipe, originalGalleryUri = originalUri, discardOriginal = discardOriginal,
                     expectedConfigRevision = authorizedRevision, presetId = presetId, outputLongEdge = outputLongEdge)) {
                 showPendingThumbnail(preview)
                 loadPhotoLibrary()
+            } else if (discardOriginal) {
+                // 冲洗没启动（配置变更/额度等）：原图存回相册并如实提示。
+                cameraExecutor.execute {
+                    val saved = runCatching { saveOriginalCopy(captureSource) }.getOrNull()
+                    deleteTemporaryCaptureFiles(captureSource, preview)
+                    runOnUiThread {
+                        if (!isDestroyed) {
+                            loadPhotoLibrary(preferredUri = saved)
+                            showMoonNotice(
+                                if (saved != null) "冲洗未启动，原图已保存到相册" else "冲洗未启动，原图未能保存",
+                                Toast.LENGTH_LONG)
+                        }
+                    }
+                }
             } else {
-                deleteTemporaryCaptureFiles(source, preview)
+                deleteTemporaryCaptureFiles(captureSource, preview)
                 loadPhotoLibrary(preferredUri = originalUri)
-                previews.show(binding.latestThumbnail, originalUri, 180, true)
+                previews.show(binding.latestThumbnail, checkNotNull(originalUri), 180, true)
                 binding.latestThumbnail.visibility = View.VISIBLE
                 binding.importIcon.visibility = View.GONE
-                if (localFilm != null) enqueueLocalFilm(originalUri, localFilm, localFilmStrength, dateImprint)
+                if (localFilm != null) enqueueLocalFilm(checkNotNull(originalUri), localFilm, localFilmStrength, dateImprint)
                 val reason = skipAiReason ?: if (provider != null) "未满足发送条件" else null
                 if (reason != null) showMoonNotice("原片已保存，未发送冲洗：$reason", Toast.LENGTH_LONG)
             }
@@ -6034,7 +6153,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         inputUri: Uri? = null,
         presetId: String? = null,
         textEdit: Boolean = false,
-        outputLongEdge: Int? = null
+        outputLongEdge: Int? = null,
+        discardOriginal: Boolean = false,
+        overwriteUri: Uri? = null
     ): Boolean {
         val ticket = runCatching { imageProfiles.ticketForActive() }.getOrNull()
         if (ticket == null || ticket.provider != provider || ticket.version != expectedConfigRevision ||
@@ -6068,7 +6189,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             inputUri = inputUri?.toString(),
             presetId = presetId,
             textEdit = textEdit,
-            outputLongEdge = outputLongEdge
+            outputLongEdge = outputLongEdge,
+            discardOriginal = discardOriginal,
+            overwriteUri = overwriteUri?.toString()
         )
         if (!generationStore.add(job.bindApiRoute(ticket))) {
             budgetStore.release(job, status = "queue_write_failed")
@@ -6640,16 +6763,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val input = pendingImportOriginalUri ?: return
         if (importingSource || awaitingImportFilmRestore || binding.importEditorOverlay.visibility != View.VISIBLE) return
         val ticket = importTicket
-        showLocalFilm(input, filmExecutor, restore = restore, onDraftChanged = { activeFilmDraft = it },
-            onClosed = { activeFilmDraft = null }) { savedCopy ->
-            activeFilmDraft = null
-            if (isFinishing || isDestroyed || importTicket != ticket) return@showLocalFilm
-            cancelImportEditor()
-            setTimelineMedia(null)
-            applyRollFilter(RollFilter(RollFilter.Kind.LOCAL))
-            pendingSavedCopyFocus = savedCopy
-            loadPhotoLibrary()
-            showMoonNotice("滤镜副本已保存到 Moon 相册", Toast.LENGTH_SHORT)
+        withOverwriteConsent(listOf(input)) { granted ->
+            showLocalFilm(input, filmExecutor, restore = restore, onDraftChanged = { activeFilmDraft = it },
+                onClosed = { activeFilmDraft = null },
+                overwriteUri = input.takeIf { it in granted }) { savedCopy ->
+                activeFilmDraft = null
+                if (isFinishing || isDestroyed || importTicket != ticket) return@showLocalFilm
+                cancelImportEditor()
+                setTimelineMedia(null)
+                applyRollFilter(RollFilter(RollFilter.Kind.LOCAL))
+                pendingSavedCopyFocus = savedCopy
+                loadPhotoLibrary()
+                showMoonNotice(when {
+                    savedCopy == input -> "已覆盖原图"
+                    MoonSaveOptions.overwriteOnEdit(this) -> "覆盖未获授权，滤镜副本已另存到 Moon 相册"
+                    else -> "滤镜副本已保存到 Moon 相册"
+                }, Toast.LENGTH_SHORT)
+            }
         }
     }
 
@@ -6975,6 +7105,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         keys: List<String>, provider: ImageProvider, recipe: GradeRecipe,
         look: PhotoLook, quality: PhotoQuality, presetId: String, expectedRevision: String
     ) {
+        withOverwriteConsent(keys.map(Uri::parse)) { granted ->
+            submitManualBatchGranted(keys, provider, recipe, look, quality, presetId, expectedRevision, granted)
+        }
+    }
+
+    private fun submitManualBatchGranted(
+        keys: List<String>, provider: ImageProvider, recipe: GradeRecipe,
+        look: PhotoLook, quality: PhotoQuality, presetId: String, expectedRevision: String,
+        overwriteGranted: Set<Uri> = emptySet()
+    ) {
         if (preparingManual) return
         val canonicalCoverId = gradePresets.all().firstOrNull { it.id == presetId }?.let(::coverId)
         preparingManual = true
@@ -6993,7 +7133,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 var queued = 0
                 copies.forEach { (key, source) ->
                     if (enqueueEnhancement(source, source, look, quality, provider, recipe, Uri.parse(key),
-                            useCaptureTimeContext = key in nativeOriginals, schedule = false, expectedConfigRevision = expectedRevision, presetId = canonicalCoverId)) queued++
+                            useCaptureTimeContext = key in nativeOriginals, schedule = false, expectedConfigRevision = expectedRevision, presetId = canonicalCoverId,
+                            overwriteUri = Uri.parse(key).takeIf { it in overwriteGranted })) queued++
                     else source.delete()
                 }
                 if (queued > 0) {
@@ -8094,6 +8235,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         input: Uri, project: Uri, provider: ImageProvider, recipe: GradeRecipe, presetId: String?,
         confirmedRevision: String? = null, textEdit: Boolean = false, onSent: () -> Unit
     ) {
+        // 修图覆盖原图：入队前先取得系统授权，拒绝则另存（不阻断冲洗）。
+        withOverwriteConsent(listOf(input)) { granted ->
+            confirmOnlineVersionGranted(input, project, provider, recipe, presetId,
+                confirmedRevision, textEdit, overwriteUri = input.takeIf { it in granted }, onSent)
+        }
+    }
+
+    private fun confirmOnlineVersionGranted(
+        input: Uri, project: Uri, provider: ImageProvider, recipe: GradeRecipe, presetId: String?,
+        confirmedRevision: String? = null, textEdit: Boolean = false, overwriteUri: Uri? = null, onSent: () -> Unit
+    ) {
         if (preparingManual) {
             showMoonNotice("上一张照片正在准备，请稍候", Toast.LENGTH_SHORT)
             return
@@ -8139,7 +8291,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     copy.delete()
                 } else if (enqueueEnhancement(copy, copy, look, quality, provider, recipe, project,
                         useCaptureTimeContext = false, expectedConfigRevision = expectedRevision, inputUri = input,
-                        presetId = canonicalCoverId, textEdit = textEdit)) {
+                        presetId = canonicalCoverId, textEdit = textEdit, overwriteUri = overwriteUri)) {
                     presetId?.let(gradePresets::noteUsed)
                     refreshGenerationState()
                     showMoonNotice("已加入冲洗队列", Toast.LENGTH_SHORT)
@@ -8157,11 +8309,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (showingImportedOriginal || isViewerAiResult(selected)) return
         val shown = displayedPhotoUri ?: return
         val root = activeRollGroup()?.source?.let(Uri::parse) ?: shown
-        showLocalFilm(shown, filmExecutor, restore = restore, onDraftChanged = { activeFilmDraft = it },
-            onClosed = { activeFilmDraft = null }) {
-            activeFilmDraft = null
-            if (root != shown) importLinkStore.link(it, root)
-            if (!isDestroyed) loadPhotoLibrary(preferredUri = it)
+        withOverwriteConsent(listOf(shown)) { granted ->
+            showLocalFilm(shown, filmExecutor, restore = restore, onDraftChanged = { activeFilmDraft = it },
+                onClosed = { activeFilmDraft = null },
+                overwriteUri = shown.takeIf { it in granted }) {
+                activeFilmDraft = null
+                if (root != shown && it != shown) importLinkStore.link(it, root)
+                if (!isDestroyed) {
+                    loadPhotoLibrary(preferredUri = it)
+                    if (MoonSaveOptions.overwriteOnEdit(this))
+                        showMoonNotice(if (it == shown) "已覆盖原图" else "覆盖未获授权，已另存副本", Toast.LENGTH_SHORT)
+                }
+            }
         }
     }
 
@@ -8691,7 +8850,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun showSettings(firstRun: Boolean) {
         cancelCameraCountdown()
-        if (recording != null) return
+        if (recordingBlocks()) return
         setDrawer(false)
         if (settingsOpen || deferCameraExit { showSettings(firstRun) }) return
         stopCameraSession()

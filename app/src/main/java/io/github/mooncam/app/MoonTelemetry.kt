@@ -27,6 +27,7 @@ internal object MoonTelemetry {
     private const val PREFS = "moon_telemetry"
     private const val KEY_COUNTS = "preset_counts"
     private const val KEY_ERROR_WATERMARK = "error_watermark"
+    private const val KEY_DISCARD_PENDING_ERRORS = "discard_pending_errors"
     private const val MAX_DISTINCT_PRESETS = 300
     private const val MAX_EVENTS_PER_BATCH = 100
     private const val FLUSH_THRESHOLD = 20
@@ -58,12 +59,17 @@ internal object MoonTelemetry {
         if (total >= FLUSH_THRESHOLD) flush(context)
     }
 
-    /** 关闭开关时调用：未发送的累积一并清掉。 */
+    /**
+     * 关闭开关时调用：未发送的累积一并清掉。本地错误日志在关闭期间仍会
+     * 记录（供用户手动发邮件报告），但绝不能在重新开启时补报关闭期间的
+     * 错误——置 discard 标记，下一次 flush 先把水位线推到当下再发。
+     */
     fun clearPending(context: Context) {
         synchronized(lock) {
             prefs(context).edit()
                 .remove(KEY_COUNTS)
                 .putLong(KEY_ERROR_WATERMARK, System.currentTimeMillis())
+                .putBoolean(KEY_DISCARD_PENDING_ERRORS, true)
                 .apply()
         }
     }
@@ -92,6 +98,13 @@ internal object MoonTelemetry {
         // 首次启用水位线设为当前：只报此后的新错误，不追溯上报旧日志。
         if (!prefs(app).contains(KEY_ERROR_WATERMARK)) {
             prefs(app).edit().putLong(KEY_ERROR_WATERMARK, now).apply()
+        }
+        if (prefs(app).getBoolean(KEY_DISCARD_PENDING_ERRORS, false)) {
+            // 刚从关闭恢复：关闭期间记下的错误一律不报，水位线推到现在。
+            prefs(app).edit()
+                .remove(KEY_DISCARD_PENDING_ERRORS)
+                .putLong(KEY_ERROR_WATERMARK, now)
+                .apply()
         }
         val watermark = prefs(app).getLong(KEY_ERROR_WATERMARK, now)
         val newErrors = MoonErrorLog.entries(app)
@@ -126,7 +139,9 @@ internal object MoonTelemetry {
             .toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url(URL).post(body).build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return // 静默保留，下次启动再试
+            // 400 = 这批事件格式不被接受，重发永远还是 400：直接丢弃推进
+            // 水位线，免得一条毒事件堵住之后所有上报。其他失败保留重试。
+            if (!response.isSuccessful && response.code != 400) return
         }
 
         // 成功才推进水位线并扣掉已发计数（期间新增的计数保留）。

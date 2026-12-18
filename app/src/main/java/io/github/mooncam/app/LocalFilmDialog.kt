@@ -33,6 +33,7 @@ internal fun AppCompatActivity.showLocalFilm(
     restore: FilmDialogDraft? = null,
     onDraftChanged: (FilmDialogDraft) -> Unit = {},
     onClosed: () -> Unit = {},
+    overwriteUri: Uri? = null,
     onSaved: (Uri) -> Unit
 ) {
     fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
@@ -297,11 +298,11 @@ internal fun AppCompatActivity.showLocalFilm(
         dialog.setCanceledOnTouchOutside(false)
         mark()
         val strength = slider.progress
-        feedback.text = "正在本机保存副本，不上传。"
+        feedback.text = if (overwriteUri != null) "正在本机覆盖原图，不上传。" else "正在本机保存副本，不上传。"
         try {
             executor.execute {
                 val result = try {
-                    runCatching { LocalFilmRenderer.save(applicationContext, source, choice, strength) }
+                    runCatching { LocalFilmRenderer.save(applicationContext, source, choice, strength, overwriteUri = overwriteUri) }
                 } finally {
                     activeFilmSaves.remove(source)
                 }
@@ -313,7 +314,7 @@ internal fun AppCompatActivity.showLocalFilm(
                         dialog.dismiss()
                         onSaved(it)
                     }.onFailure {
-                        saveFailed("滤镜副本未保存，输入照片未改动。可重试或关闭。")
+                        saveFailed(if (overwriteUri != null) "滤镜未保存。可重试或关闭。" else "滤镜副本未保存，输入照片未改动。可重试或关闭。")
                     }
                 }
             }

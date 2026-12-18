@@ -1,298 +1,1292 @@
 [
-  {
-    "id": "camera_look",
-    "title": "跟随相机影调",
-    "asset_sha256": "0a07f19bec8430802070b1c1c067fed908d69b0607d888c46b58b912fe979b70"
-  },
-  {
-    "id": "natural",
-    "title": "自然还原",
-    "asset_sha256": "1c4672fccebf862cf483769f44c94303c83ad3dad90c04440ea911099822beb0"
-  },
-  {
-    "id": "film",
-    "title": "清透日系胶片",
-    "asset_sha256": "70258ab33a8e89ff5d256011e393d23fde13ce7e58a4c8d7b0f869d2ec9557e5"
-  },
-  {
-    "id": "stage",
-    "title": "夜场舞台",
-    "asset_sha256": "4d9d15e341486e7abe3eef9f53fb488d741e0ef6d26a7395598df5a3953749c1"
-  },
-  {
-    "id": "mono",
-    "title": "高反差黑白",
-    "asset_sha256": "f526024a49c0c08cda867b4c8d828897cd1c3b040f67bae23126b14b216bfbd4"
-  },
-  {
-    "id": "creative_travel_ink",
-    "title": "晴蓝砂粉旅行插画",
-    "asset_sha256": "a0da736bb52bd7b08d95a8bef5f882d0250c8b44d0a7e54a177de6b1df0d4b1d"
-  },
-  {
-    "id": "creative_abstract_geometry",
-    "title": "现代抽象几何",
-    "asset_sha256": "b2907c592bc11d0100e3d473e3252459fd3175112c165b4f24bb09f7c74d2bc9"
-  },
-  {
-    "id": "creative_defocus_grid",
-    "title": "失焦九宫格",
-    "asset_sha256": "fa3bf6702b597cd940f55f7fd0430db116235892b7f06aa33ebbd996839b0ecd"
-  },
-  {
-    "id": "creative_neon_spirit",
-    "title": "精灵化",
-    "asset_sha256": "e4afb38d5aed71fc2ecb5c339037c5762faee12f758ce27e1b185917cb322b9b"
-  },
-  {
-    "id": "creative_constructivism",
-    "title": "构成主义 / 至上主义风格海报",
-    "asset_sha256": "52202795552fc59654cf4b4fc99a391e0a58cdc2ba69c97a26d2b028d6949a82"
-  },
-  {
-    "id": "quality_night_noise",
-    "title": "夜景轻降噪",
-    "asset_sha256": "20fcea9cafed1cec10397e2e2df69ac25a90eca80545df2bd95559ccc2277d36"
-  },
-  {
-    "id": "quality_motion",
-    "title": "轻微虚焦修整",
-    "asset_sha256": "0040967336b3c9471fedcc032fb2704624f2a4ac629f0fa9c0e6a14cd74e2e3d"
-  },
-  {
-    "id": "quality_clean",
-    "title": "压缩痕迹清理",
-    "asset_sha256": "d656ef288996dc991b7a1b89aae8aba2510ad8c4a8c2f97dfb4349df4b8996d6"
-  },
-  {
-    "id": "quality_skin",
-    "title": "人像质感保全",
-    "asset_sha256": "467b50cc39900ba7ebe04be9d9c997cd1d12d132c1e1bfb0dbc4084d64b2e2af"
-  },
-  {
-    "id": "color_moonlight",
-    "title": "月光放映室 · 冷幕暖肤",
-    "asset_sha256": "6a36596a1b763d4b0c1b94855a6a02e2918511e20e8a896393714a3a0af3323b"
-  },
-  {
-    "id": "color_stage_led",
-    "title": "舞台 LED · 保蓝压紫",
-    "asset_sha256": "0fe1863b91a1e8263678e91f65b53ec76e17793ed3edb5f8a926e6cb745edf85"
-  },
-  {
-    "id": "color_rain",
-    "title": "雨后城市 · 雾青灰",
-    "asset_sha256": "781584c8299ae473bdb0badedb696dbd3dd519a7bd47ff819a79812ca24bc295"
-  },
-  {
-    "id": "color_tungsten",
-    "title": "钨丝灯 · 暖夜",
-    "asset_sha256": "017e80b23f6bcbe99d900501c6ef58dddf82507911b1541c85c01f8728380cd6"
-  },
-  {
-    "id": "color_film_muted",
-    "title": "柔灰胶片 · 低饱和",
-    "asset_sha256": "0ce7bc27343e10bf48925cffe0e1e3329702fe43aebd4c4543e92659eb636757"
-  },
-  {
-    "id": "style_naive",
-    "title": "稚拙手工招贴",
-    "asset_sha256": "03ef7ae6ed4c34aa3286e226877ff388945cba49d2919d0cbc3ec03931a5c2b6"
-  },
-  {
-    "id": "style_riso",
-    "title": "错版孔版印刷",
-    "asset_sha256": "6885e76f9d654caeb0cf9d77bee22000074cae8cd457e545f4d0029d88c5975b"
-  },
-  {
-    "id": "style_woodcut",
-    "title": "两色木刻",
-    "asset_sha256": "ea971b5c603ae4b6c8119de82d4978c19d9c42ca6f451d85704e6d164ea1f639"
-  },
-  {
-    "id": "artist_hokusai",
-    "title": "葛饰北斋 · 浮世绘线色",
-    "asset_sha256": "5fe1a4cae31d991d1621f25aea540a55cc57636427cd0b3bfeeee97960d2d0a1"
-  },
-  {
-    "id": "artist_monet",
-    "title": "莫奈 · 反光与碎笔触",
-    "asset_sha256": "fbb71f60ff89b0ccce598685d9e1016d99fcc65a921a4b51de2e1bddfe21e521"
-  },
-  {
-    "id": "artist_matisse",
-    "title": "马蒂斯 · 剪纸形体",
-    "asset_sha256": "00840fb6dcad3c639be32881d4e1b7452b757adaa753770e7dd198870e2cb462"
-  },
-  {
-    "id": "artist_klee",
-    "title": "保罗·克利 · 线与色面",
-    "asset_sha256": "9583480b10219677aa6d31fce7773e9b079d9f335996a270991a27335b2a88cf"
-  },
-  {
-    "id": "layout_album",
-    "title": "独立专辑封面 · 1:1 构图",
-    "asset_sha256": "7c49d46e70c69ab5630803336e030d757f64145c508f467569812a8564027dfa"
-  },
-  {
-    "id": "layout_contact",
-    "title": "胶片接触印样",
-    "asset_sha256": "a058d2102d58f26c534b5612f3db0dff099b2de0bf813d52cae8645c04a04e26"
-  },
-  {
-    "id": "ml-fx-0021",
-    "title": "冷光拓边",
-    "asset_sha256": "a14119444f88d23e71815a3c8a5f515f7efe02363f1e5528feca6caa81d2115c",
-    "generated_original_sha256": "a0362004ab9082a83968f91bdf5a18024d286dfe6120f956a65b6315a589ff27",
-    "recipe_prompt_sha256": "d464320b3713fe7798c7c9cd25c4656ab2682727667fafe11b32de1330e80711",
-    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
-    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
-    "source_kind": "ai_style_demonstration",
-    "moon_provider_output": false,
-    "engine": "built-in-image-generation",
-    "width": 384,
-    "height": 384,
-    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: photoreal cyberpunk rain night, dense megacity alley, elevated rail and layered facades, hard electric cyan and bright rose reflected in puddles, real lighting structure, low angle and strong wet perspective. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction.",
-    "illustration_recipe_revision_sha256": "dc98c1837abe6b8258a5034ed3225ff47c81ad447e975ab6dc8345efbf2c4929",
-    "illustration_review": "Existing synthetic demonstration retained after visual review; not regenerated with this recipe revision."
-  },
-  {
-    "id": "ml-fx-0022",
-    "title": "曲面反照",
-    "asset_sha256": "633d799057098cd5ae03ce983f290e788dbd6fe9b16c2ebad05b27b0396b2d4e",
-    "generated_original_sha256": "12e1026abfdf6851fc804af5efa26bb677c06de687410fa472323ab6f8eb0906",
-    "recipe_prompt_sha256": "2395ffd4cb6f71da20487122eed02ccf943c21071fccac1ced13b25d0d8bc88b",
-    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
-    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
-    "source_kind": "ai_style_demonstration",
-    "moon_provider_output": false,
-    "engine": "built-in-image-generation",
-    "width": 384,
-    "height": 384,
-    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: Y2K pop product poster, acid lime, candy pink, mirror-silver chrome, translucent candy toy acrylic, circular lens flash, optical studio bench, physically assembled chunky minimal pop collage. Optimistic bright flat color, late 1990s consumer futurism. No rainbow or biological structure. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction.",
-    "illustration_recipe_revision_sha256": "1e98c9affb2451e5b431a629247d69e6c2f6d5281ac662a3d27aacbb663c9e51",
-    "illustration_review": "Existing synthetic demonstration retained after visual review; not regenerated with this recipe revision."
-  },
-  {
-    "id": "ml-fx-0023",
-    "title": "断层黑场",
-    "asset_sha256": "4d17fc027a0d90dc9928f21b66c41ad4bd4728b965ccf030cfb3805b5b11a7ad",
-    "generated_original_sha256": "33ee4a81b04cd27858fe05cef61b076196e2df5ac5f216168bd807a17eb96178",
-    "recipe_prompt_sha256": "1d37b336001ab05a729d3158c102490df32923fa1b3a0054818c8d7c31a8bb60",
-    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
-    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
-    "source_kind": "ai_style_demonstration",
-    "moon_provider_output": false,
-    "engine": "built-in-image-generation",
-    "width": 384,
-    "height": 384,
-    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: dark futu­rist architecture directed image, gallery poster of massive black basalt hovering monoliths above a shadowed planetary floor, hard bright diagonal white light reveals dramatically cut edges, very sparse scale cues. Strict charcoal, white, near-black with no neon. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
-  },
-  {
-    "id": "ml-fx-0024",
-    "title": "工业细线",
-    "asset_sha256": "25cac05d065f9ec07e50a80b2613d0250f44b7c9d46f9f83a184db10454b4565",
-    "generated_original_sha256": "448e6a8485b3458312f22af0643c3599650e50aa3cd2c26ba1fc22391bff9f3f",
-    "recipe_prompt_sha256": "f179b3a9e41ea43eebc591154578f8c9870b80ab61576c09f504bd298a537285",
-    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
-    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
-    "source_kind": "ai_style_demonstration",
-    "moon_provider_output": false,
-    "engine": "built-in-image-generation",
-    "width": 384,
-    "height": 384,
-    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: mechanical industrial exhibition editorial photo, deep blue machined steel, exploded parts suspended on thin hidden rods, honest engineer's details, hard closeup side light, sandblasted glass and small enamel safety-orange pieces. Clarity instead of cyan neon. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
-  },
-  {
-    "id": "ml-fx-0025",
-    "title": "弹性笔触",
-    "asset_sha256": "03f967db2b83392b288a6b73eead14cdba34664429f624ab7efee6cedc33a145",
-    "generated_original_sha256": "70d715f4a480537cf7e23b0c6683e2cd26c6fc613848ac69349059d607a618c7",
-    "recipe_prompt_sha256": "e962ebf5c72237554d4340cf7889028a1b2394de99f6b280f4713384259bd56d",
-    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
-    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
-    "source_kind": "ai_style_demonstration",
-    "moon_provider_output": false,
-    "engine": "built-in-image-generation",
-    "width": 384,
-    "height": 384,
-    "generation_prompt": "Use case: stylized-concept. Make finished square cover art for the Y3K category, as an extraordinary photo of ONE INANIMATE OBJECT and abstract material sculptures in an EMPTY studio. No models or people at all. Show the object clearly: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Recognizable torus remains matte ivory. Empty studio full of organic alien-liquid chrome structures like abstract curved folded tide pools with icy silver speculars, polarizing lilac-to-lime-cyan edges and a translucent prismatic membrane. Media are organic only in their abstract geometry, no depiction of biological beings. Distinct editorial futuristic Y3K form control and materials. No person, no humanoid, no mannequin, no torso, no human figure or statue, no head, no face, no hand. No acrylic candy colors, text, pseudo-text, logos or glyphs. Single scene; centrally framed torus crisp and readable; clear tone at 96px.",
-    "illustration_recipe_revision_sha256": "eda4ea394069a76700116fd3bc0cf006fef70803254db6b344fc6528bd76452c",
-    "illustration_review": "Existing synthetic demonstration retained after visual review; not regenerated with this recipe revision."
-  },
-  {
-    "id": "ml-fx-0026",
-    "title": "镂空投影",
-    "asset_sha256": "3faa86739e39939a057c67b8550d72d3648ab8dfa67e348db1ae1628d7ee429d",
-    "generated_original_sha256": "498b85a95e9114aefbb9d6a07388eb8ba07f7e7478ddaafa8b7bcaba171ca435",
-    "recipe_prompt_sha256": "fa60b17d561ff0aa5c2f88ee8c1ccb161792a91ca36cc1c7ea7292b873916d07",
-    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
-    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
-    "source_kind": "ai_style_demonstration",
-    "moon_provider_output": false,
-    "engine": "built-in-image-generation",
-    "width": 384,
-    "height": 384,
-    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: experimental real optics studio poster, several large glass prisms and a recognizable split band of precisely refracted spectral color physically shining through them, long black shadows, natural lighting physics and single clean beam, bright neutral table. No overall rainbow filter. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
-  },
-  {
-    "id": "ml-fx-0027",
-    "title": "粉彩留息",
-    "asset_sha256": "3544f1a7dc5894210be2f247aaf3709c51a64377ae1200a5099afe801a2055d6",
-    "generated_original_sha256": "a915fc1df12a8e01d7581d5744b5d793376915ad21094079d8d1df367178e924",
-    "recipe_prompt_sha256": "0736636f7ca0e84767d440593b421a62997cde911357c5917aaa5bfee31055ac",
-    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
-    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
-    "source_kind": "ai_style_demonstration",
-    "moon_provider_output": false,
-    "engine": "built-in-image-generation",
-    "width": 384,
-    "height": 384,
-    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: soft sci-fi eco design editorial, white ceramic biosphere with huge translucent biological gel chambers and vein-like channels, pale mint and blue-green natural soft lighting, real life-giving materials, diffuse creamy light, calm gentle spatial depth rather than just a pastel tint. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
-  },
-  {
-    "id": "ml-fx-0028",
-    "title": "像素布面",
-    "asset_sha256": "fd2ca26bba95ade0bce2a5e308916842210d079103c9fd9294ca4a559863a7cc",
-    "generated_original_sha256": "67517abe4818dd8e6ee70f8e931f5b1a50f6ee0a32c5e94532482d50d310bd9a",
-    "recipe_prompt_sha256": "bce4e9af0184767bad56abdc344937ff877840a5d3c01a80f4808c4cb73aac1f",
-    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
-    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
-    "source_kind": "ai_style_demonstration",
-    "moon_provider_output": false,
-    "engine": "built-in-image-generation",
-    "width": 384,
-    "height": 384,
-    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: algorithmic textile material art cover, immensely zoomed coarse charcoal warp threads become a twisting woven room with physical loom structure, tiny oxblood accents, hanging lattice, interesting knots and repeating strand geometry and shadows, dramatic wide-angle daylight. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
-  },
-  {
-    "id": "ml-fx-0029",
-    "title": "明暗缺口",
-    "asset_sha256": "2fb611cc5552a4e59d541ed5cf0ba6948f5d5109686cff30cda40e3f58d8561d",
-    "generated_original_sha256": "c55cc7aa14c74e5d5eccda6cfdadab0908e039f96e02c71bb8c9cac0cd61a7c2",
-    "recipe_prompt_sha256": "862bb2bdff53da1d8a0ddbd30ddfe4be047a9cf2b3be0f34d36b30c2476eac76",
-    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
-    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
-    "source_kind": "ai_style_demonstration",
-    "moon_provider_output": false,
-    "engine": "built-in-image-generation",
-    "width": 384,
-    "height": 384,
-    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: hard-edge digital constructivist poster, concrete-gray stage with bold monolithic pure black and saturated bright vermilion solid geometric projections, voxel steps and stacked offsets, architecture exploded as a high-contrast vector-ish 3D print, purposeful flat forms no checkerboard. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
-  },
-  {
-    "id": "ml-fx-0030",
-    "title": "点阵侧影",
-    "asset_sha256": "323ae1b980df5fd74cccbdc24cf3064aae02278661afed9b548b79cdf055237e",
-    "generated_original_sha256": "5d48926cc97ab64dcfd1aee01202654e987f22a681c497511e81f7e94c32d379",
-    "recipe_prompt_sha256": "ed28bc4ad156b3ce099d3468cac73c7d26c23bd844f9bbf98ec645151c904cae",
-    "generated_subject": "Fictional matte ivory ceramic torus with one vermilion enamel block.",
-    "synthetic_subject_id": "moon-future-imaging-ivory-torus-v1",
-    "source_kind": "ai_style_demonstration",
-    "moon_provider_output": false,
-    "engine": "built-in-image-generation",
-    "width": 384,
-    "height": 384,
-    "generation_prompt": "Use case: stylized-concept. Standalone finished square cover art, edge-to-edge, clear central silhouette at very small size. A single recognizable fictional object must recur: an opaque matte ivory doughnut-shaped hollow ceramic object, clean continuous torus outline with widely open central hole, flat unmarked surface and a single small vermilion enamel block fixed directly to its outer edge. Visually preserve this recognizability in the new style. This is a software thumbnail for Moon Future Imaging. Creative reconstruction: post-internet screen-printed independent graphic poster, strongly visible error-diffusion coarse ink halftone plus simple solid black screen masses and hot pink + chartreuse overprints on neutral recycled stock, cropped high-contrast silhouette negative-space composition rather than an accent texture. Do not render any labels, lettering, numbers, signature, glyphs, marks, watermark, layout preview or border. Only one scene. Expert art direction."
-  }
+ {
+  "id": "ad_brand_grid",
+  "title": "九格叙事 · 产品品牌故事图",
+  "asset_sha256": "708ad447b2b0cdf612e5ecf825480194e5442f7886256f4d030b28582d313790"
+ },
+ {
+  "id": "ad_floating_hero",
+  "title": "水面悬浮 · 产品广告英雄图",
+  "asset_sha256": "9cc32dee5954e8b4f86ae8fe4dd5ef71939408befefd14fb4e3011aee48612d9"
+ },
+ {
+  "id": "ad_lifestyle_scene",
+  "title": "晨光桌面 · 产品场景种草图",
+  "asset_sha256": "1b171152dee4393789e9488347ab8a57d2f46ee0107bee6a49ae442ce307c577"
+ },
+ {
+  "id": "artist_hokusai",
+  "title": "葛饰北斋 · 浮世绘线色",
+  "asset_sha256": "ebeac495514b82fbc1900bf1383b177f1edb46bd972d676a48d20e9118cf256d"
+ },
+ {
+  "id": "artist_klee",
+  "title": "保罗·克利 · 线与色面",
+  "asset_sha256": "9583480b10219677aa6d31fce7773e9b079d9f335996a270991a27335b2a88cf"
+ },
+ {
+  "id": "artist_matisse",
+  "title": "马蒂斯 · 剪纸形体",
+  "asset_sha256": "41f5d024d9bc9dda6d6983135036ba2e6b4c6596d5c504d47df86681a44e193a"
+ },
+ {
+  "id": "artist_monet",
+  "title": "莫奈 · 反光与碎笔触",
+  "asset_sha256": "fbb71f60ff89b0ccce598685d9e1016d99fcc65a921a4b51de2e1bddfe21e521"
+ },
+ {
+  "id": "camera_look",
+  "title": "跟随相机影调",
+  "asset_sha256": "0a07f19bec8430802070b1c1c067fed908d69b0607d888c46b58b912fe979b70"
+ },
+ {
+  "id": "close_macro",
+  "title": "一寸纹理 · 微距质感特写",
+  "asset_sha256": "037b23cdea6e29638db9946df6d73e86ffc54191fbbc671a749e0332365de3a7"
+ },
+ {
+  "id": "close_miniature_world",
+  "title": "微缩世界 · 杯中夜街",
+  "asset_sha256": "6432b7e93df94761edbb50db6391510c749978520539acb23f7b93e5f67f6a88"
+ },
+ {
+  "id": "close_product",
+  "title": "叶影石台 · 产品静物英雄图",
+  "asset_sha256": "cd4a94995f263404b4e8252365b09f6b6309df444f852da157eb12542e090269"
+ },
+ {
+  "id": "close_white_background",
+  "title": "白底主图 · 电商产品",
+  "asset_sha256": "d5db3786a9674116053568226a68e626d71ced0beebc2d329432ef26d2ab974f"
+ },
+ {
+  "id": "color_film_muted",
+  "title": "柔灰胶片 · 低饱和",
+  "asset_sha256": "bdc38368376160abb4dba58542785ffdbc421661d628e0abd3e026bacf86f468"
+ },
+ {
+  "id": "color_moonlight",
+  "title": "月光放映室 · 冷幕暖肤",
+  "asset_sha256": "8fa57c61140f4122edd2aa9a7808e35ec199f62500f041ef8e759d19f060d6a5"
+ },
+ {
+  "id": "color_rain",
+  "title": "雨后城市 · 雾青灰",
+  "asset_sha256": "781584c8299ae473bdb0badedb696dbd3dd519a7bd47ff819a79812ca24bc295"
+ },
+ {
+  "id": "color_stage_led",
+  "title": "舞台 LED · 保蓝压紫",
+  "asset_sha256": "85a3eb91d74585d34e04438927171b21b7aa5b0d36f90db6ed89ae5b3916609c"
+ },
+ {
+  "id": "color_tungsten",
+  "title": "钨丝灯 · 暖夜",
+  "asset_sha256": "ff2cfdb99169939c602e14002729cedea07ce4e682cd90c55ea11b6c90d7e309"
+ },
+ {
+  "id": "creative_abstract_geometry",
+  "title": "现代抽象几何",
+  "asset_sha256": "f58ef7a4d8ce753c57d7783f518cdf7424f200db5d9fcd65593677a8572713bd"
+ },
+ {
+  "id": "creative_animal_worker",
+  "title": "动物上班 · 纪实抓拍",
+  "asset_sha256": "553f8fa9e6961258e0dbc158aea8d4998196d88a600fcf1a14a27adfaa43b318"
+ },
+ {
+  "id": "creative_constructivism",
+  "title": "构成主义 / 至上主义风格海报",
+  "asset_sha256": "ad04ed5714c26c76b40ae999ce5abe6c86b3a9123f95121bd12d009a4d3b38e7"
+ },
+ {
+  "id": "creative_defocus_grid",
+  "title": "失焦九宫格",
+  "asset_sha256": "fa3bf6702b597cd940f55f7fd0430db116235892b7f06aa33ebbd996839b0ecd"
+ },
+ {
+  "id": "creative_neon_spirit",
+  "title": "精灵化",
+  "asset_sha256": "e4afb38d5aed71fc2ecb5c339037c5762faee12f758ce27e1b185917cb322b9b"
+ },
+ {
+  "id": "creative_social_cover",
+  "title": "小红书封面 · 中文大标题",
+  "asset_sha256": "cb987a43329c2f43d7e8e68999b00034d70a6061e10235f4fc816680f108162e"
+ },
+ {
+  "id": "creative_travel_ink",
+  "title": "晴蓝砂粉旅行插画",
+  "asset_sha256": "a0da736bb52bd7b08d95a8bef5f882d0250c8b44d0a7e54a177de6b1df0d4b1d"
+ },
+ {
+  "id": "creative_watercolor_redraw",
+  "title": "手绘重绘 · 水彩绘本",
+  "asset_sha256": "f0b7eace45cdcdfe846434bdeca572fc02e5de940b9c5f5d0727fdf4cf8f9ed1"
+ },
+ {
+  "id": "edit_cinematic_rain",
+  "title": "霓虹雨幕 · 电影感雨夜人像",
+  "asset_sha256": "9e5fed0bd0df6a81afa3d339001c3744e96ffd5ffbc1c2f21256fa6f69b6b6d4"
+ },
+ {
+  "id": "ep12_acid_portrait",
+  "title": "荧光铬浪 · 酸性视觉人像",
+  "asset_sha256": "9643d1685d805d2f7756758f396d10c2fe3a6b984895642ae67412654626c388"
+ },
+ {
+  "id": "ep12_glitch_portrait",
+  "title": "RGB 错位边缘 · 故障艺术人像",
+  "asset_sha256": "6aeb20a1d4e3af8593c31a8b639ea70488c9bc4f20be9f5a31ff1bdc12334de2"
+ },
+ {
+  "id": "ep12_glow_portrait",
+  "title": "奶金光雾 · 梦幻光晕人像",
+  "asset_sha256": "7566c9af69f50b91cedec38b76307dd086180e872d1388b76521d46892d1983f"
+ },
+ {
+  "id": "ep12_haze_portrait",
+  "title": "雾中浮现 · 空灵雾感人像",
+  "asset_sha256": "91fe3483b42a33f45a26ac0c4d7c04bbf66fdcd2d25d81c5a1f80f256584d66d"
+ },
+ {
+  "id": "ep12_lomo_portrait",
+  "title": "漏光暗角 · Lomo 胶片人像",
+  "asset_sha256": "5b5527b03e66a187186e841489090037021421a19f6db9c7fa73b7685ff95c37"
+ },
+ {
+  "id": "ep12_showa_portrait",
+  "title": "红蓝米色版画 · 昭和复古广告",
+  "asset_sha256": "a795acb4ec7650ba28ce1a0274428620ca72750c35ab5a770295f2fb242dea51"
+ },
+ {
+  "id": "far_giant_object_city",
+  "title": "巨物入城 · 机窗视角",
+  "asset_sha256": "4258ba7bacb8e544608c35bec34c5f5cbb618bde76ee8cab7b0b573660a43ec7"
+ },
+ {
+  "id": "far_landmark_portrait",
+  "title": "地标同框 · 黄金时刻",
+  "asset_sha256": "84000b88f23f756290aec8ddb8f58f0125512f2631ff5f92d002ef17c222aeca"
+ },
+ {
+  "id": "far_qinglv_mountains",
+  "title": "山海远景 · 青绿云海",
+  "asset_sha256": "b6906b26766dfcd18c3268ce46530be18ec9baa746c55b8255d06cfe9ad06fc7"
+ },
+ {
+  "id": "far_sea",
+  "title": "潮线镀金 · 海边落日远景",
+  "asset_sha256": "a446c068186a13ada5f10f47907163bb24a95aa2fc6e592588e31d5b22d18735"
+ },
+ {
+  "id": "festival_birthday_party",
+  "title": "彩带纷飞时 · 生日派对抓拍",
+  "asset_sha256": "22245b690477cb1ff5cf3b4f62fe7ce3d27e80d5a7d1f28895a49f7c217bc651"
+ },
+ {
+  "id": "festival_new_year",
+  "title": "红灯笼下 · 新年贺岁写真",
+  "asset_sha256": "c93acae57a1202beb6d63c9d0bc17d6dc820689ca9a6f9721f14a3a75667d246"
+ },
+ {
+  "id": "film",
+  "title": "清透日系胶片",
+  "asset_sha256": "70258ab33a8e89ff5d256011e393d23fde13ce7e58a4c8d7b0f869d2ec9557e5"
+ },
+ {
+  "id": "food_dark",
+  "title": "暗桌聚光 · 美食暗调高级",
+  "asset_sha256": "e47820af1f85ed90795c9058d3e6e8d6d3c4a3b876953ee0f86cab135c7c223e"
+ },
+ {
+  "id": "food_dish_poster",
+  "title": "菜品海报 · 暗调东方",
+  "asset_sha256": "dd68f1ac1170fcd327d043119556677385849f6c7ec60e21a5b3d4ef8e9fb7ec"
+ },
+ {
+  "id": "food_ingredient_poster",
+  "title": "成分说明海报",
+  "asset_sha256": "0b8b51abdb4d93f8c8c1162054036342b73a81df0e17e997635a28b8920bc290"
+ },
+ {
+  "id": "food_warm",
+  "title": "热气与酱光 · 美食暖光食欲",
+  "asset_sha256": "bc2e83d4458a8bff4c0cd9ec95321d71ce3f47418de52668fba3db1c5b31067f"
+ },
+ {
+  "id": "hot_anime_key_visual",
+  "title": "赛璐璐登场 · 动漫主视觉海报",
+  "asset_sha256": "11e27b16bf70311e56bb5c1894d1e327b74f1c92cbc6787ef6033a93ff132db6"
+ },
+ {
+  "id": "hot_butterfly_light_studio",
+  "title": "蝶翼落鼻尖 · 蝴蝶光影棚人像",
+  "asset_sha256": "94d50369fb3aecbf132b6e23b46d21ea0421bbf5a84d04d6a38250fae21b8e26"
+ },
+ {
+  "id": "hot_double_exposure_poster",
+  "title": "剪影藏山海 · 双重曝光海报",
+  "asset_sha256": "a6b7b1c780a601b6514ed6b899eae8d329925f221bfc10b949cfd2034bb1e1cf"
+ },
+ {
+  "id": "hot_golden_hour_identity",
+  "title": "发丝镀金边 · 黄金时刻人像",
+  "asset_sha256": "232c519d25c6d7ca85ba1ccfc24d5ad7db2359bcf2c2a5bc338456e05df1e261"
+ },
+ {
+  "id": "hot_liquid_glass_bento",
+  "title": "磨砂玻璃悬浮 · 液态玻璃信息图",
+  "asset_sha256": "5622347c9dbe38c6b9c47a905d70037a2f017888a890149afda0e1a0490d308b"
+ },
+ {
+  "id": "hot_luxury_beauty",
+  "title": "瓷光肌理 · 高端美容大片",
+  "asset_sha256": "5e92f370fd295adaf4502d1b5e455f6aae1860883afb98f93cc59c82142ff678"
+ },
+ {
+  "id": "id_blue_background",
+  "title": "蓝底正装 · 标准证件照",
+  "asset_sha256": "0e56eef9408792a0cfd2afbcf0aa9a35181eed20d3822f812a0dc7ad235010b4"
+ },
+ {
+  "id": "id_korean_style",
+  "title": "清透柔光 · 韩式证件照",
+  "asset_sha256": "d97db303f10617d96f735e562c63d9910396cd5ac720e7a75c763d3eabd80c47"
+ },
+ {
+  "id": "id_linkedin_profile",
+  "title": "窗光西装 · 领英职业形象照",
+  "asset_sha256": "716f39a73779a7561f9308278da8badee8fb2372f60bfce5f172989be1cf58b0"
+ },
+ {
+  "id": "kid_birthday",
+  "title": "蜡烛与气球 · 儿童生日写真",
+  "asset_sha256": "496d7c470a8bb31dbb2220e52c5e4196ea699a68837988da4f343effcae8c269"
+ },
+ {
+  "id": "kid_family_storybook",
+  "title": "水彩晚安页 · 儿童亲子绘本",
+  "asset_sha256": "b3a8e2f6a2c577e26728d83093134400458b88e5b75f7f840a624875952b31ee"
+ },
+ {
+  "id": "layout_album",
+  "title": "独立专辑封面 · 1:1 构图",
+  "asset_sha256": "7c49d46e70c69ab5630803336e030d757f64145c508f467569812a8564027dfa"
+ },
+ {
+  "id": "layout_contact",
+  "title": "胶片接触印样",
+  "asset_sha256": "a058d2102d58f26c534b5612f3db0dff099b2de0bf813d52cae8645c04a04e26"
+ },
+ {
+  "id": "ml-fx-0021",
+  "title": "未来城市街景 · 雨夜霓虹",
+  "asset_sha256": "a14119444f88d23e71815a3c8a5f515f7efe02363f1e5528feca6caa81d2115c"
+ },
+ {
+  "id": "ml-fx-0022",
+  "title": "赛博人像 · 街头霓虹",
+  "asset_sha256": "633d799057098cd5ae03ce983f290e788dbd6fe9b16c2ebad05b27b0396b2d4e"
+ },
+ {
+  "id": "ml-fx-0023",
+  "title": "未来日常 · 智能家居一角",
+  "asset_sha256": "4d17fc027a0d90dc9928f21b66c41ad4bd4728b965ccf030cfb3805b5b11a7ad"
+ },
+ {
+  "id": "ml-fx-0024",
+  "title": "未来物件 · 概念产品台",
+  "asset_sha256": "25cac05d065f9ec07e50a80b2613d0250f44b7c9d46f9f83a184db10454b4565"
+ },
+ {
+  "id": "ml-fx-0025",
+  "title": "山海经实拍 · 异兽同框",
+  "asset_sha256": "03f967db2b83392b288a6b73eead14cdba34664429f624ab7efee6cedc33a145"
+ },
+ {
+  "id": "ml-fx-0026",
+  "title": "山海经实拍 · 山野异植",
+  "asset_sha256": "3faa86739e39939a057c67b8550d72d3648ab8dfa67e348db1ae1628d7ee429d"
+ },
+ {
+  "id": "ml-fx-0027",
+  "title": "未来旅行 · 轨道站台",
+  "asset_sha256": "3544f1a7dc5894210be2f247aaf3709c51a64377ae1200a5099afe801a2055d6"
+ },
+ {
+  "id": "ml-fx-0028",
+  "title": "未来穿搭 · 日常机能风",
+  "asset_sha256": "fd2ca26bba95ade0bce2a5e308916842210d079103c9fd9294ca4a559863a7cc"
+ },
+ {
+  "id": "ml-fx-0029",
+  "title": "未来市集 · 夜市摊位",
+  "asset_sha256": "2fb611cc5552a4e59d541ed5cf0ba6948f5d5109686cff30cda40e3f58d8561d"
+ },
+ {
+  "id": "ml-fx-0030",
+  "title": "未来合影 · 全息相框",
+  "asset_sha256": "323ae1b980df5fd74cccbdc24cf3064aae02278661afed9b548b79cdf055237e"
+ },
+ {
+  "id": "ml-pt-0101",
+  "title": "湿版银盐幽灵肖像",
+  "asset_sha256": "b75457b2ef9d57721a58ae141ec5aa7b083bbd8aa0547c75790c92898dad2079"
+ },
+ {
+  "id": "ml-pt-0102",
+  "title": "蓝晒负片肖像",
+  "asset_sha256": "a1cf139cc5f6f929d8cfd226069b3edec1fadcf435478a14865b0ccd40bbebd6"
+ },
+ {
+  "id": "ml-pt-0103",
+  "title": "蛋白相纸古董肖像",
+  "asset_sha256": "1083a105eedf82918ed3d6ce5eaee72f5e3c0c47914b9060c8908196c7b6a607"
+ },
+ {
+  "id": "ml-pt-0104",
+  "title": "树胶重铬酸盐绘画摄影",
+  "asset_sha256": "43ae649a750b7fa34d9f8c39024f1e34601d16ade813049c28706533ca7fa877"
+ },
+ {
+  "id": "ml-pt-0105",
+  "title": "暗房反转银化肖像",
+  "asset_sha256": "8aae12be262ef7e19b41f7134d687c515a8b2fe4865a5540e8a6607e5e5f2b16"
+ },
+ {
+  "id": "ml-pt-0106",
+  "title": "盐纸印相肖像",
+  "asset_sha256": "b1d89a392889175f34348d593278de70613c152ad45427b8ac72018b0db0ecce"
+ },
+ {
+  "id": "ml-pt-0107",
+  "title": "明胶银盐接触印相",
+  "asset_sha256": "5ed1199e152fdda8ac4c3c45789a2402389ffa1189005a23438131cf52acfb97"
+ },
+ {
+  "id": "ml-pt-0108",
+  "title": "红外异色肖像",
+  "asset_sha256": "e685a5d7cb09b71be506622c3de170e9df653e0b9adef59f16e4079184ad93cb"
+ },
+ {
+  "id": "ml-pt-0109",
+  "title": "交叉冲洗反转片",
+  "asset_sha256": "94842e204d111dca6439996839f390836dad753cb6e0fc5169ab4e20996a6e03"
+ },
+ {
+  "id": "ml-pt-0110",
+  "title": "针孔慢门肖像",
+  "asset_sha256": "a56d0d5fdb96d16c6b7880227f43432f9b3a9346d0172324ab72c08a12d443cb"
+ },
+ {
+  "id": "ml-pt-0111",
+  "title": "九十年代闪光快照",
+  "asset_sha256": "272ab10c395fe039d03694b9330732812fbd1204d8f680df1eca895bf04a3262"
+ },
+ {
+  "id": "ml-pt-0112",
+  "title": "新浪潮黑白剧照",
+  "asset_sha256": "5a8d790839ff1b06a9d6fd6a1114967d530096088561cf0c7309ec87ea1fc48d"
+ },
+ {
+  "id": "ml-pt-0113",
+  "title": "七十年代彩色负片",
+  "asset_sha256": "80cb753294158c7fb959444a7d739d8dd0dbdec70986a68cc5048d788d2039f1"
+ },
+ {
+  "id": "ml-pt-0114",
+  "title": "黑色电影百叶光肖像",
+  "asset_sha256": "438a3a0fe31353f7547659dcf888b8ed9b9ebd7fae701d29bb1197c1b89a2a25"
+ },
+ {
+  "id": "ml-pt-0115",
+  "title": "城市雨夜反光肖像",
+  "asset_sha256": "6f4cb5b072b9aebe95fd67c724832a42a54dff4ac9991f7f349dc8e8bd8084f8"
+ },
+ {
+  "id": "ml-pt-0116",
+  "title": "十六毫米胶片定格",
+  "asset_sha256": "f8ed427624112fbfc5e315433065eac0d9511f7799a355bbe5761b3053197068"
+ },
+ {
+  "id": "ml-pt-0117",
+  "title": "摄影接触表挑片",
+  "asset_sha256": "aa0ad8580403bb5926c43c1b062cffa27bcbb38a6e19e9a847f98eae9890018b"
+ },
+ {
+  "id": "ml-pt-0118",
+  "title": "高反差街头摄影",
+  "asset_sha256": "033feaf92b3c39fcaeab15de8ff16c00c9b7c784640664e39432800b6ac1fc1e"
+ },
+ {
+  "id": "ml-pt-0119",
+  "title": "午夜便利店静帧",
+  "asset_sha256": "587bc3730e215cde8b82d50453371d1c7d73b0a26811c87992d0b4b04d5c3018"
+ },
+ {
+  "id": "ml-pt-0120",
+  "title": "八毫米家庭电影",
+  "asset_sha256": "43fb1e30130863089300c87719431c2d2cac8f85f322b0149a34e06829655b0d"
+ },
+ {
+  "id": "ml-pt-0121",
+  "title": "野兽派肖像",
+  "asset_sha256": "38b6bf11883f6689d78866d14c234e75f12f59480a6653e2dfb2d44878636a20"
+ },
+ {
+  "id": "ml-pt-0122",
+  "title": "桥社木刻式表现肖像",
+  "asset_sha256": "d3c42b274008e4f62cdb4c42d93387404ecc2637734e21d528ea64f075dd0585"
+ },
+ {
+  "id": "ml-pt-0123",
+  "title": "新表现主义厚涂肖像",
+  "asset_sha256": "dd87867760ddf92ad77ebed117096f5c430b1f301bf9aeec00d08d93b113e112"
+ },
+ {
+  "id": "ml-pt-0124",
+  "title": "分析立体主义面部切面",
+  "asset_sha256": "55c74851fc9ee7ca96a76d796be47147f004567a80fe7e0870dfcf7dfad0f196"
+ },
+ {
+  "id": "ml-pt-0125",
+  "title": "综合立体主义纸片肖像",
+  "asset_sha256": "9a9cac7ac581738f2d7d0e12738fd4ffeae75b3ba713056d3897633339ac38d7"
+ },
+ {
+  "id": "ml-pt-0126",
+  "title": "奥费主义旋转色面",
+  "asset_sha256": "6ad8e624089ce208897c93ec2b6c9254313e3d715246a25b729403bffbcae87e"
+ },
+ {
+  "id": "ml-pt-0127",
+  "title": "未来主义动态分身",
+  "asset_sha256": "fc6bf293f9ea5f39aca350fcfe48c5f061a967f2116deed1d8a8adf2632b7189"
+ },
+ {
+  "id": "ml-pt-0128",
+  "title": "纳比派装饰色面",
+  "asset_sha256": "690e0f5a9b781f7d45e54dda204600051bd1488cc277d676e6b4f533cab80c4a"
+ },
+ {
+  "id": "ml-pt-0129",
+  "title": "形而上绘画肖像",
+  "asset_sha256": "657310a12e82ed00e5cd08dba1b88d42c7bd0707689b81ea6e6895aba8da4865"
+ },
+ {
+  "id": "ml-pt-0130",
+  "title": "点彩色光肖像",
+  "asset_sha256": "012bdc108967aa4c826b41d636a4eac2271659f5fb7b089385033818dbd47915"
+ },
+ {
+  "id": "ml-pt-0131",
+  "title": "木刻刀痕肖像",
+  "asset_sha256": "cc139df71d94f14711ad802e1904d16df2d82829f5efd3fffe05ee3dacff2d0b"
+ },
+ {
+  "id": "ml-pt-0132",
+  "title": "亚麻油毡版画肖像",
+  "asset_sha256": "78c645e2b7fc71010e57bf3167fefc108e87057bda12985b151d4b7af562a38d"
+ },
+ {
+  "id": "ml-pt-0133",
+  "title": "铜版干刻毛边肖像",
+  "asset_sha256": "54f3df4e22d77bcc0a0c22254eb51d8a0f621893be8e2b19dbe7c379c335d726"
+ },
+ {
+  "id": "ml-pt-0134",
+  "title": "美柔汀深黑肖像",
+  "asset_sha256": "32e715f544cb1b7d0c9a3dca9d2dbf3c55edd57a292b48a58ca3cb71ade0b511"
+ },
+ {
+  "id": "ml-pt-0135",
+  "title": "丝网印刷网点肖像",
+  "asset_sha256": "ab3a2378c468cf6e7bb7bcf4a4a4b15c1831c3a251a738554e7f88beaa017e19"
+ },
+ {
+  "id": "ml-pt-0136",
+  "title": "孔版双层套印肖像",
+  "asset_sha256": "ae178d88b77ccc68110c426aa9463bf69825b8e47352be925f8ce3e74d88b449"
+ },
+ {
+  "id": "ml-pt-0137",
+  "title": "复印机失真肖像",
+  "asset_sha256": "c5abe2aa9d372932eaa8f2597792892d3f97710077d5d5aa6b7c90cdd68238a9"
+ },
+ {
+  "id": "ml-pt-0138",
+  "title": "圆珠笔密写肖像",
+  "asset_sha256": "1c5789fbe740265e8207480389f0c82a10dfdb7b76e73b8baf1e1d19349a6e58"
+ },
+ {
+  "id": "ml-pt-0139",
+  "title": "炭笔擦除肖像",
+  "asset_sha256": "87d74e1ce92dcddecd96731316ed6c78bc8beb2273a2554797214219418db549"
+ },
+ {
+  "id": "ml-pt-0140",
+  "title": "蜡笔生涩速写肖像",
+  "asset_sha256": "032fcbb00ccfb98b093cfe0c2a31a75cc2cba751f6405188ff8c9cda3eb4b8fe"
+ },
+ {
+  "id": "ml-pt-0141",
+  "title": "中国木版年画肖像",
+  "asset_sha256": "d32f4923ed4864f2b290f1c74a6adb9df2f62bf8343e5cda491cee6f4d973f02"
+ },
+ {
+  "id": "ml-pt-0142",
+  "title": "韩国民画怪趣肖像",
+  "asset_sha256": "b2ecf0991f2e6aee9db8c84d524be4fe7672fe967839338f6b92b750f53564fc"
+ },
+ {
+  "id": "ml-pt-0143",
+  "title": "日本浮世绘大首绘",
+  "asset_sha256": "74df35cbe76413918ec8701acd6bd88cf364c1993e193957d842f7646d7bafde"
+ },
+ {
+  "id": "ml-pt-0144",
+  "title": "印度卡利加特水彩肖像",
+  "asset_sha256": "ac1c96298f2e4b4e4598bc930e0b9d4b3216c7f553753e6a25cbf5b5a0554d7e"
+ },
+ {
+  "id": "ml-pt-0145",
+  "title": "墨西哥还愿画肖像",
+  "asset_sha256": "c221323c4ccdbb674cc169f7e906b503cee2dca6d56a0c39df333b732ca9dec9"
+ },
+ {
+  "id": "ml-pt-0146",
+  "title": "埃塞俄比亚民间圣像画法",
+  "asset_sha256": "aba2dd2089d68a849e142c7e6261532e0485a63489a32799dceecef4bb2f7a53"
+ },
+ {
+  "id": "ml-pt-0147",
+  "title": "海地彩绘铁艺剪影",
+  "asset_sha256": "1d623c24cdce9ee1d8294d30d8435af32229c4a56f09b5039ba0cdec25d9dc48"
+ },
+ {
+  "id": "ml-pt-0148",
+  "title": "印尼蜡染线描人像",
+  "asset_sha256": "8285c70ce73ce9111e6fadcd44d6b3f92ae3032f7cc54eb679f64219810ffc63"
+ },
+ {
+  "id": "ml-pt-0149",
+  "title": "拜占庭碎片镶嵌肖像",
+  "asset_sha256": "4b199c0fbcd2a8cef5e866dfde068be4033aa559913b777ba21f66145b3f8151"
+ },
+ {
+  "id": "ml-pt-0150",
+  "title": "安第斯刺绣纹样肖像",
+  "asset_sha256": "d78089e04c8393446a49cff9f3c7b3b2ff81fdde7691117d1e79093bb95f1d43"
+ },
+ {
+  "id": "ml-pt-0151",
+  "title": "瑞士网格人像编辑",
+  "asset_sha256": "bd7d3a9d2e789f175e6d8bfa1e044df0c3c7ca7c9a107fb2c9437ae8e49ec357"
+ },
+ {
+  "id": "ml-pt-0152",
+  "title": "朋克复印演出传单肖像",
+  "asset_sha256": "790e92523f442f5421d00c1f6ec18eaf7c72d3ed8c8107641bc22144eb3ce74c"
+ },
+ {
+  "id": "ml-pt-0153",
+  "title": "后现代孟菲斯人像",
+  "asset_sha256": "70d2da755dcbd85eec2d12ce10699cda39d7721d1e5ded774ed0106c8dda80a2"
+ },
+ {
+  "id": "ml-pt-0154",
+  "title": "反设计网页杂志肖像",
+  "asset_sha256": "209d71b4e7eb9d1ed6d0993190314d14b0fda3c878ec13b8ec1690267bd94ebb"
+ },
+ {
+  "id": "ml-pt-0155",
+  "title": "野蛮主义独立刊肖像",
+  "asset_sha256": "e624cb60af4e1977414ced1d8e0e9fffd5dcfe886380a9c03bdbac7d49e3df66"
+ },
+ {
+  "id": "ml-pt-0156",
+  "title": "达达反逻辑人像拼贴",
+  "asset_sha256": "97e2d158e3a49bafdaa43782882251d27c0c72bf483c23bb8a6cac1ed55fd74a"
+ },
+ {
+  "id": "ml-pt-0157",
+  "title": "瑞士国际字体派解构肖像",
+  "asset_sha256": "e8388fe48bf9bf8292a1dbf6b501202b79763d2afac6c629bff7acd2180ca997"
+ },
+ {
+  "id": "ml-pt-0158",
+  "title": "偶像工业撕票拼版肖像",
+  "asset_sha256": "d4510595c17c4828f8a48401d41a3f29d32c462e79740e4423eba928d710ba25"
+ },
+ {
+  "id": "ml-pt-0159",
+  "title": "未来主义报纸肖像",
+  "asset_sha256": "92809da5bc98d23dbd768cc413333207e3d4f0a91ae855f1edf615b290b5238b"
+ },
+ {
+  "id": "ml-pt-0160",
+  "title": "艺术书纸页套叠肖像",
+  "asset_sha256": "e4a6333ee6ef7428e876ade59ac74eb9b567e07abd271827dae094ccaf315ff3"
+ },
+ {
+  "id": "ml-pt-0161",
+  "title": "韩国粗糙童拙人物",
+  "asset_sha256": "9a9c3da8102f09aea9b3c49af0528ca83f34c005d977a795f1cb4b126a9aeaf6"
+ },
+ {
+  "id": "ml-pt-0162",
+  "title": "鼠标画图失败美学肖像",
+  "asset_sha256": "c8382b8a4e6f0e34897916f8e7ac734a2c36853ea9e11d1871b4285d748763a2"
+ },
+ {
+  "id": "ml-pt-0163",
+  "title": "儿童蜡笔心理肖像",
+  "asset_sha256": "e56f1a8bfa65ed933a08cd6766b37246922919f6859ca71f2437737f7e68f1e7"
+ },
+ {
+  "id": "ml-pt-0164",
+  "title": "独立绘本不透明水粉肖像",
+  "asset_sha256": "536e020c859cd21c38faa3bdc283ef2d99cc364061477da4104b9be352167ac2"
+ },
+ {
+  "id": "ml-pt-0165",
+  "title": "丑萌地下漫画人物",
+  "asset_sha256": "63f6085a6f58aa19c95013d50f84919e5c15e293350f21526224784a02b93d5f"
+ },
+ {
+  "id": "ml-pt-0166",
+  "title": "成人涂鸦式内心画像",
+  "asset_sha256": "1aa5eac67eed3fdd4b7dc7e395909148daeeb7f04692d781077c74cd3d400f77"
+ },
+ {
+  "id": "ml-pt-0167",
+  "title": "剪纸错位人像",
+  "asset_sha256": "943e5a5cc1e389619738e629c5601d962e5e376770fa4a11ed6cd67c3941a524"
+ },
+ {
+  "id": "ml-pt-0168",
+  "title": "软陶指纹小雕像肖像",
+  "asset_sha256": "ec96b582b4258f4b9da166f4bfa1ce7a092ed3c6337069e026b6596dc32eccab"
+ },
+ {
+  "id": "ml-pt-0169",
+  "title": "纸浆手偶肖像",
+  "asset_sha256": "2abd627ce190e62085c04de8d299b3365096eb1372656153634d33bf66fe822a"
+ },
+ {
+  "id": "ml-pt-0170",
+  "title": "儿童杂志拼贴涂改肖像",
+  "asset_sha256": "9818439e3f9a41a9cbb5a279056f77754394bef8d4df7b0a361add6a9b590d32"
+ },
+ {
+  "id": "ml-pt-0171",
+  "title": "四阶掌机抖动画像",
+  "asset_sha256": "821361555ccc9fd22d526cfe6b529836aad223a0d8a3647742c58b43c190c30d"
+ },
+ {
+  "id": "ml-pt-0172",
+  "title": "八位机角色像素头像",
+  "asset_sha256": "afcc18eb6b888e8dc5fa6e301c6362fb191d71f775ef0f1be337c46c13d23353"
+ },
+ {
+  "id": "ml-pt-0173",
+  "title": "ASCII 字符人像",
+  "asset_sha256": "a5cf0388233df9ec3e5df5369341ba739a821c80120fb82bfc2235f96f44304c"
+ },
+ {
+  "id": "ml-pt-0174",
+  "title": "针式打印机肖像",
+  "asset_sha256": "0a2b68c563b339e0b1ac64545bed3292534f724a67c2284db585cd1a940a7ba1"
+ },
+ {
+  "id": "ml-pt-0175",
+  "title": "CRT 荧光屏扫描肖像",
+  "asset_sha256": "68c866990a33de559cf5b2fc4dad6e285771612ddb451ac54dfcf2b3c48c4ed4"
+ },
+ {
+  "id": "ml-pt-0176",
+  "title": "模拟视频磁带故障",
+  "asset_sha256": "8036fad8ada9ec3356fd22a6f192ce224e2b5bd85200cb6cd4d514ee7151b636"
+ },
+ {
+  "id": "ml-pt-0177",
+  "title": "早期三维低多边形肖像",
+  "asset_sha256": "0f1677335b8c5cacce8d1f8664dc20e92a68b803adabced3a120629670464b8c"
+ },
+ {
+  "id": "ml-pt-0178",
+  "title": "体素积木人像",
+  "asset_sha256": "ee3261cda85d6753d578c2d34587ac94cd62875d683c148d315260b9ea4e3fe5"
+ },
+ {
+  "id": "ml-pt-0179",
+  "title": "三维扫描点云人像",
+  "asset_sha256": "508d5b1411d8d954f167f1a9a873bce65b94388fb713fae8eb16ade4824053db"
+ },
+ {
+  "id": "ml-pt-0180",
+  "title": "热成像光谱肖像",
+  "asset_sha256": "23d3b15913a805b5ec35f6215ba3c36639bb7362b0bacc05a73205d1a7785995"
+ },
+ {
+  "id": "ml-pt-0181",
+  "title": "浮雕纸雕层叠肖像",
+  "asset_sha256": "98edafcc4f28062f69c8381bde16cfa249edb22f0d5d905e69a209e18e6faa38"
+ },
+ {
+  "id": "ml-pt-0182",
+  "title": "毛毡针毡肖像",
+  "asset_sha256": "ef9a57e32a00a0720006ca686e83d52d2e683efb2a94eda4179d0892657d2eb4"
+ },
+ {
+  "id": "ml-pt-0183",
+  "title": "粗针绣线人像",
+  "asset_sha256": "6159bd776d4a97f5b1437709692cbbc2469020dc720b3a124ca94b1936ce42a0"
+ },
+ {
+  "id": "ml-pt-0184",
+  "title": "提花织毯像素肖像",
+  "asset_sha256": "2a4d32fd12407fdbe34af3f785aacfc5847c611fbe073e56ccbd051619099d00"
+ },
+ {
+  "id": "ml-pt-0185",
+  "title": "彩色玻璃铅条肖像",
+  "asset_sha256": "2fee1a8580c2f9716ce5cf23a8a68649f6151eedecd88510e4dcea17ae81bc93"
+ },
+ {
+  "id": "ml-pt-0186",
+  "title": "陶瓷碎片镶嵌肖像",
+  "asset_sha256": "26c32dd025d9c1ff5eb4eec299229500e3c1988efc48d41c73bcb80e9c578469"
+ },
+ {
+  "id": "ml-pt-0187",
+  "title": "木皮镶嵌肖像",
+  "asset_sha256": "67e93a1b9ac9a390a822a85ab026bf69cf9d019c8973d01d36188531927320b2"
+ },
+ {
+  "id": "ml-pt-0188",
+  "title": "金属錾刻浮雕肖像",
+  "asset_sha256": "6b38347033aca928c1921aab6606364c979ec01d4fff4ca76f37645071854b03"
+ },
+ {
+  "id": "ml-pt-0189",
+  "title": "蜡雕半透明胸像",
+  "asset_sha256": "be4d1113c6d46a2505517a68a0e4a4b413bbe66830bd0a352c30384dd4323bc3"
+ },
+ {
+  "id": "ml-pt-0190",
+  "title": "折纸结构脸谱",
+  "asset_sha256": "a60f85c632af90bcb31ed5f57f0e7b5f1a8695ce1659921d966e3e832b32187a"
+ },
+ {
+  "id": "ml-pt-0191",
+  "title": "镜面折射错位肖像",
+  "asset_sha256": "b6308ab117d15597055f6b3951f96cf4f90cce766916652b4a52884d51c2b94d"
+ },
+ {
+  "id": "ml-pt-0192",
+  "title": "多重曝光自我叠影",
+  "asset_sha256": "6600d620729e120a5f16a6328acdd0f7320c9268bd945b78f1242ddefb009261"
+ },
+ {
+  "id": "ml-pt-0193",
+  "title": "人体投影剪影叙事",
+  "asset_sha256": "bcb1110c1018d4f209aca26184fc7712709963d5c50b64a885d400675cede6b4"
+ },
+ {
+  "id": "ml-pt-0194",
+  "title": "悬浮遮挡的负空间肖像",
+  "asset_sha256": "14bf973896e4d96d5c8523cb51ba972be6f063a70f6d972b00d053ffc708eb9f"
+ },
+ {
+  "id": "ml-pt-0195",
+  "title": "错视立体纸板人像",
+  "asset_sha256": "3447a1befb8dec0d30089aad8eb325b34c5fbeb490cbca64e907374aa9f518a6"
+ },
+ {
+  "id": "ml-pt-0196",
+  "title": "超现实尺度静物人像",
+  "asset_sha256": "96e3c4e7e30bacb1649bf58d0ad84673851878d6a7a5a534e22e34fa6fcd4127"
+ },
+ {
+  "id": "ml-pt-0197",
+  "title": "法医标本式身份档案",
+  "asset_sha256": "6f0460b751f6e9716a60dbf25cea55427c2030ee7d76c236a6165175a0595404"
+ },
+ {
+  "id": "ml-pt-0198",
+  "title": "剥落墙皮中的面孔",
+  "asset_sha256": "121a4421b018fe7ad23c5696c493e42f1ad7f94d8cec2bbb49863b01ef98e016"
+ },
+ {
+  "id": "ml-pt-0199",
+  "title": "玻璃水波扭曲肖像",
+  "asset_sha256": "69c7ae6e2403ba35e922c94ae321f98c5d2f51f0b63aa60048feadb3565a7001"
+ },
+ {
+  "id": "ml-pt-0200",
+  "title": "影子先于人物的肖像",
+  "asset_sha256": "382650f1ca53668d310dfdd5178df44ae9c7729e72281255f3069d83fae11afe"
+ },
+ {
+  "id": "ml-va-0001",
+  "title": "剪纸式电影极简主义",
+  "asset_sha256": "dc1b115d5eeb47c2c25b5786b0579c8ec0dd1723ba6b439b63870095c38f2306"
+ },
+ {
+  "id": "ml-va-0002",
+  "title": "观念式唱片封面",
+  "asset_sha256": "cc1d0090704a0a00ad9e3ad1b3c4dc2bf8b95181288c5713ebecc3246084d9f0"
+ },
+ {
+  "id": "ml-va-0003",
+  "title": "日本地下剧场迷幻拼贴",
+  "asset_sha256": "6c869a4f380bd13865342302e3fe806bc830f88d2c98c30f184a65ff7ccf130e"
+ },
+ {
+  "id": "ml-va-0004",
+  "title": "机械透视装饰艺术",
+  "asset_sha256": "212deac14536b3ec48d2a6c302cf34a47879da92986cbb7a1f674d1c108dd493"
+ },
+ {
+  "id": "ml-va-0005",
+  "title": "巴黎夜场平版剪影",
+  "asset_sha256": "55f00a163df2dca8681ecd7fa70b78de54b590427ebdc773e5be49a98e0a3459"
+ },
+ {
+  "id": "ml-va-0006",
+  "title": "新艺术花纹广告",
+  "asset_sha256": "900e2fcc3d6f5706a8390481b579cea5c5557f4fafcbdda67dc1964a118ab26d"
+ },
+ {
+  "id": "ml-va-0007",
+  "title": "苏俄几何宣言",
+  "asset_sha256": "a0b8f3cc8be7a1c30f7dd61a1ca9ea2fdfb30dd49b6c0f25db086097e4c61647"
+ },
+ {
+  "id": "ml-va-0008",
+  "title": "构成主义口号摄影",
+  "asset_sha256": "a9398810ad15038a61c1adb4d5521ee70f7047e058d72df1860e3db9bb761e9f"
+ },
+ {
+  "id": "ml-va-0009",
+  "title": "阿尔卑斯摄影蒙太奇",
+  "asset_sha256": "1f7b59b4d8371697b6af718b8f4c3c59a4a277023a9cd03b370745555e2058cc"
+ },
+ {
+  "id": "ml-va-0010",
+  "title": "达达厨房刀蒙太奇",
+  "asset_sha256": "848d243018cecc0f690c152049345f5f4e9f702008a6c0908aa4a2a4b10ecfe1"
+ },
+ {
+  "id": "ml-va-0013",
+  "title": "梅尔茨杂志封面",
+  "asset_sha256": "d954207efe06b982cf4f842afcbbecc1d431576ac92133c8e1e8cd174a198360"
+ },
+ {
+  "id": "ml-va-0015",
+  "title": "迷幻剪影长卷肖像",
+  "asset_sha256": "d3de0b83272831965e5b9eaed6e12f08d9702151f082cb4e924955f34d3b2bc6"
+ },
+ {
+  "id": "ml-va-0016",
+  "title": "波兰怪趣手绘剧场",
+  "asset_sha256": "f5eb7a777a6369d7309cddb7517676cabd49e91835b8184597c78c3183cbb146"
+ },
+ {
+  "id": "ml-va-0017",
+  "title": "日本民艺叛逆插画",
+  "asset_sha256": "6e94d6820c43de87b5e5b13d034a9110e8dfb96aa9a883e6b4d56e3f43fb73f4"
+ },
+ {
+  "id": "ml-va-0018",
+  "title": "和风几何面孔",
+  "asset_sha256": "8dd5ba499807f9a26bf7db5ecde523319686f5e5a5f043fd6ac94529cb99caa5"
+ },
+ {
+  "id": "ml-va-0019",
+  "title": "罗马尼亚式摄影折叠拼贴",
+  "asset_sha256": "80170a9184b59bdf5ba8574e5a5fa2b75398d18a6a06d5fe1dbf638bf735a0cf"
+ },
+ {
+  "id": "ml-va-0020",
+  "title": "波兰刻蚀怪诞剧照",
+  "asset_sha256": "8bc79c1a98a422f3a1f078590e1832491c11a1bbcff1663997a58d1e7ba08ada"
+ },
+ {
+  "id": "ml-va-0021",
+  "title": "波兰黑色寓言海报",
+  "asset_sha256": "8e10721d8c811576c1cacc575819003b10ec9e0a2d4691b3bfe4d8887fd92eff"
+ },
+ {
+  "id": "ml-va-0023",
+  "title": "瑞士新浪潮破格排版",
+  "asset_sha256": "4a2ace4e4f69c82cc532fb8a766bc77b199f7126e6c0a393daacbe7cb296b3d8"
+ },
+ {
+  "id": "ml-va-0025",
+  "title": "奥运纪实几何摄影",
+  "asset_sha256": "c8145203eacb9030aa11cc41ed07ea1b1603ce906eba00f77675d34e2355f347"
+ },
+ {
+  "id": "ml-va-0026",
+  "title": "日本生态寓言版画",
+  "asset_sha256": "e76808672d2789416b8bdef2c8ddd000f5e9d4c89b12c11597fd67b434934445"
+ },
+ {
+  "id": "ml-va-0027",
+  "title": "跨文化人体时尚拼贴",
+  "asset_sha256": "7ad8543a81faa4081501ea6e275c34c2fdfe6671d40df8fc09d0cc83931c4c9b"
+ },
+ {
+  "id": "ml-va-0030",
+  "title": "旧金山互补色迷幻花纹",
+  "asset_sha256": "4d93b195955c23394abfb5c33b8c2c1de3b8d2be4ac6729b6e77cb32dbd80998"
+ },
+ {
+  "id": "ml-va-0032",
+  "title": "朋克漫画黑白传单",
+  "asset_sha256": "c8ec6003cd479e6321b3f49df67de30ff45e2ea20012c06002e0bd575111f9c4"
+ },
+ {
+  "id": "ml-va-0034",
+  "title": "九十年代解构杂志",
+  "asset_sha256": "fa109acd141b497747d1bceb4715d7d47f37c2c294690c81c32070d53c78210d"
+ },
+ {
+  "id": "ml-va-0035",
+  "title": "英国时尚电子排版",
+  "asset_sha256": "e6b0bdb243320a0532606c1a0c2c5b1d8e7470546be3257138ead8227d2746d7"
+ },
+ {
+  "id": "ml-va-0037",
+  "title": "古巴电影怪趣插画",
+  "asset_sha256": "3052bf6385f820dcc368900b6105d2493e2955fcb1c1d5ffd69517ab720f2717"
+ },
+ {
+  "id": "ml-va-0039",
+  "title": "加纳面粉袋电影画",
+  "asset_sha256": "b9cb3c1ba50c081996e29b746ab2162fd49835fd53b4a2fde27d0907e5c6f2cb"
+ },
+ {
+  "id": "ml-va-0040",
+  "title": "宝莱坞手绘群像广告",
+  "asset_sha256": "15b7c026569cd9ae5997ea6f0ebc77395263831482db8b7ff8796c384fc401ff"
+ },
+ {
+  "id": "ml-va-0046",
+  "title": "意大利时尚纸偶插画",
+  "asset_sha256": "b69ff5a4caa7bea29c8e5cd62517c8fddd605d09bab1edb91321a2d0bdf0c08d"
+ },
+ {
+  "id": "ml-va-0048",
+  "title": "未来主义几何偶戏",
+  "asset_sha256": "f34a158beb866e0c69ef41da7c4a6b7f16af5e9e38183e53865c1dda5a644208"
+ },
+ {
+  "id": "ml-va-0050",
+  "title": "包豪斯展览几何字图",
+  "asset_sha256": "47bdc88596e513e77b06b5888840a0bd6f0dd0fcce49d17f10d6156c81cb48d9"
+ },
+ {
+  "id": "ml-va-0051",
+  "title": "捷克建构主义杂志",
+  "asset_sha256": "223d14b94baf642a3a53e21b45c7acf8eadf90f456d6fb20153a39e9b1c0b845"
+ },
+ {
+  "id": "ml-va-0052",
+  "title": "苏联电影螺旋蒙太奇",
+  "asset_sha256": "d585a157cdc2ae5b15b522007911a3d2e70c9b99ace18e16f9aaa8fb2887d8f7"
+ },
+ {
+  "id": "ml-va-0053",
+  "title": "德国物品即广告",
+  "asset_sha256": "9db4549e2c02b916af1cc97343e8bd817da23f35032c520fe4e4cbcf4d70770b"
+ },
+ {
+  "id": "ml-va-0055",
+  "title": "墨西哥民俗黑色讽画",
+  "asset_sha256": "df03c14c025bd0554c284a9ef68806cd3e28751ed4596f44a57862d259fbfe2a"
+ },
+ {
+  "id": "ml-va-0056",
+  "title": "巴西热带主义唱片拼贴",
+  "asset_sha256": "c62ad7c197601c17de8727e207bf5a7331a56f6c2bb2b38218868a6a529b3395"
+ },
+ {
+  "id": "ml-va-0061",
+  "title": "英国暗黑动物标本封面",
+  "asset_sha256": "399065bc709baf4c48950a49ca9ab4408e1917ec108e032be366b73f862d7aad"
+ },
+ {
+  "id": "ml-va-0063",
+  "title": "日本宇宙荧光喷绘",
+  "asset_sha256": "9d6bcc8bcbc5c2123e6ddeb28d09d0950f0f423de30c6bb0acbbb820b964ceb3"
+ },
+ {
+  "id": "ml-va-0064",
+  "title": "黑白光学扭曲几何",
+  "asset_sha256": "7d64c041b12896053e7e9006681cdc3a64bdc59a0d612c6fb31d9554bd865bc6"
+ },
+ {
+  "id": "ml-va-0065",
+  "title": "意大利视觉双关广告",
+  "asset_sha256": "aaf921974147992530eea90211785d22a44b4c68737222a8ae0f2932b4f9bd55"
+ },
+ {
+  "id": "ml-va-0066",
+  "title": "孟菲斯后现代儿童涂绘",
+  "asset_sha256": "632e65008ecde9dc79e72fb95378f3818e7deb4aa90db45e59a4ac53b04895b8"
+ },
+ {
+  "id": "ml-va-0067",
+  "title": "波兰生物机械噩梦",
+  "asset_sha256": "5047d8ecd423f4719dc26a684856d5888f6f1148d9fd310f3567b6cdc88443b1"
+ },
+ {
+  "id": "ml-va-0068",
+  "title": "波兰爵士泼墨图像",
+  "asset_sha256": "34e7465e25c5aac611f64d90e71f09e332bb8f02f1488a8c3345899b35466ec3"
+ },
+ {
+  "id": "ml-va-0069",
+  "title": "波兰双面心理电影绘画",
+  "asset_sha256": "4d4da9791137da57cc5113004e9782ae5802c0fa46cbf158affab463f46d3230"
+ },
+ {
+  "id": "ml-va-0070",
+  "title": "捷克彩色网点恐怖拼接",
+  "asset_sha256": "402946efe36b87cc4be09a1bc080a22a0f63bc2ee39d18eec1e296bc06af8583"
+ },
+ {
+  "id": "ml-va-0071",
+  "title": "澳洲迷幻细胞肖像",
+  "asset_sha256": "3ec166e12fe07f61db72faf3e00c1b80cfd07ac2846d935745929c48bdc66856"
+ },
+ {
+  "id": "ml-va-0072",
+  "title": "英国金属荧光迷幻版画",
+  "asset_sha256": "7afcdea26280f612e1b6a8b7fc8667216d8a43f9fb25f97140db9f545f5259f4"
+ },
+ {
+  "id": "ml-va-0073",
+  "title": "昭和式怪趣扁平广告",
+  "asset_sha256": "49be1f3d2c1081c69e2d0a37cc8c9a7d5828015f820a049510bd8b081a4c39f0"
+ },
+ {
+  "id": "ml-va-0074",
+  "title": "孔版印刷荧光格构",
+  "asset_sha256": "de83c37019715a0d527420942340b5c5f978be6c98572d58af6540c99a4979c3"
+ },
+ {
+  "id": "ml-va-0075",
+  "title": "移民文化实验微刊",
+  "asset_sha256": "6d9ee714038a6fdccfcb9e53907eb2a342f886fcc9694020e991e23ff4ae5db4"
+ },
+ {
+  "id": "ml-va-0078",
+  "title": "海派月份牌商业画",
+  "asset_sha256": "d39fc2d632ab0746ad4093a1a1b8362809f7c1118adc424c27ea77278cc77b84"
+ },
+ {
+  "id": "ml-va-0079",
+  "title": "香港喜剧电影讽漫画",
+  "asset_sha256": "33e7777385d13ea10392b776b57eebaca6a1ed319f5aeac5b9c58dc26f8dc169"
+ },
+ {
+  "id": "ml-va-0081",
+  "title": "泰国旧戏院油彩群像",
+  "asset_sha256": "8dd572e1283aec6a6f551190c9c6f8527893c92356bf444dd34bcff8c3c43a8f"
+ },
+ {
+  "id": "ml-va-0082",
+  "title": "民国现代西游连环画",
+  "asset_sha256": "b8deb6c29b8b8c502ed0536f8a04b01e38d9518a911342812da11f6d86e749fb"
+ },
+ {
+  "id": "ml-va-0083",
+  "title": "土耳其叶什尔恰姆电影绘画",
+  "asset_sha256": "420388fb33786736bd2e57a11b8b4befab4714b45d980075c38232e980da68db"
+ },
+ {
+  "id": "ml-va-0085",
+  "title": "滑稽社会批评漫画",
+  "asset_sha256": "2cb2a7e3a32dba6001338f1b18918819cf522d6a8533fb2c67f90e1a96997d39"
+ },
+ {
+  "id": "ml-va-0087",
+  "title": "瑞士舞蹈颗粒摄影",
+  "asset_sha256": "7ce3d04bae4cdba511853af0f84c516fd218e78d6484299646d1685c70079244"
+ },
+ {
+  "id": "ml-va-0090",
+  "title": "意大利竞速箭头现代主义",
+  "asset_sha256": "926f6d6e0301abbd2a87203f286f8364faa1f84a4dbeb541e47997bf9c22f3a2"
+ },
+ {
+  "id": "ml-va-0093",
+  "title": "新字体斜轴出版主义",
+  "asset_sha256": "38d2d4d48da194e4bf75f745a00eb451c5f52a1a55aa299c6ace70c506fcf77e"
+ },
+ {
+  "id": "ml-va-0094",
+  "title": "海浪剪影丝网印刷",
+  "asset_sha256": "c434d56f66557dca5a9f19e166eaa824f7434c8da1b2bc9f951fa4b011478b3c"
+ },
+ {
+  "id": "ml-va-0096",
+  "title": "波兰旧电影隐喻招贴",
+  "asset_sha256": "a34c065cd7082e0159482a2fe33ee184ca2657764bc0853e34f43a1513286fbd"
+ },
+ {
+  "id": "ml-va-0097",
+  "title": "极简负空间双关",
+  "asset_sha256": "1e1588398f0110261e147d7b3155356d701728dadcb7f676b47e6b69b995799d"
+ },
+ {
+  "id": "ml-va-0100",
+  "title": "账本底纸叠色单刷",
+  "asset_sha256": "4a081baf0cb424348fbad32c610bfa5e03afea3155532fc63d24a7264b7a3d1d"
+ },
+ {
+  "id": "mono",
+  "title": "高反差黑白",
+  "asset_sha256": "4e65d14aa117f60d0e72ec5bbadf50bfbf81e7d9ade08f8c080ac8c2b3d37630"
+ },
+ {
+  "id": "natural",
+  "title": "自然还原",
+  "asset_sha256": "024ba52066f13e6949ef737f2dece510617d71a02a1c6df0db69253374dc2f8e"
+ },
+ {
+  "id": "person_90s_film_still",
+  "title": "90 年代剧照 · 暖调胶片",
+  "asset_sha256": "90d2d1495df5b4183bf554b4d2b2e2d6d3de985243085624aa338339b5bb57ee"
+ },
+ {
+  "id": "person_backlight",
+  "title": "逆光人像 · 脸不黑",
+  "asset_sha256": "6f485914bba7147416487e105fe8292b48eb7d336b8d12f7749e0fc29052e769"
+ },
+ {
+  "id": "person_christmas_seasonal",
+  "title": "节日限定 · 圣诞（12月）",
+  "asset_sha256": "a8c7d9f130a946e3022d7b6cba7b9075a34d32b034b89d8045274f18f643b0bf"
+ },
+ {
+  "id": "person_figurine_desk",
+  "title": "桌面手办 · 1/7 收藏款",
+  "asset_sha256": "edcd4f169d6c08ea59671b5716dcba5a74ab92bf07255c4a016ee7a4106940aa"
+ },
+ {
+  "id": "person_group",
+  "title": "合影保真 · 每张脸都在",
+  "asset_sha256": "3b1f341f9d51304ae252e077bd671921f45e01c2ac6c3f97059dacac631c1760"
+ },
+ {
+  "id": "person_outfit_swap",
+  "title": "只换装 · 其余不变",
+  "asset_sha256": "889afe6ccb04316a37d361c2a046e67f5b6539372198030ac1373322f4a9557d"
+ },
+ {
+  "id": "person_professional_headshot",
+  "title": "职业头像 · 棚拍",
+  "asset_sha256": "c66c4df97c4c57c4ffbff25f1725f5b9162cc8ccc61c8fef58fd406cdb79779a"
+ },
+ {
+  "id": "pet_comic_strip",
+  "title": "三格小剧场 · 宠物漫画",
+  "asset_sha256": "15ca8738b2a5a43c43659ee930fe2bf91ea7c28745642480e915ed6b4dc87534"
+ },
+ {
+  "id": "pet_studio_portrait",
+  "title": "毛茸茸主角 · 宠物棚拍肖像",
+  "asset_sha256": "88cd0cde686b21ddb3b3f93f5a03df943f199ec0be87d28ebe1a9f9fe2c8732a"
+ },
+ {
+  "id": "pet_with_owner",
+  "title": "贴贴时刻 · 人宠同框生活照",
+  "asset_sha256": "81a7be6e187f7e04adedd39bb234ef42cf1747a0a5f44e2ddef838eef84e890e"
+ },
+ {
+  "id": "poster_event_blank",
+  "title": "标题待落笔 · 活动海报留白",
+  "asset_sha256": "e4124cbf406575b100334e714a5c5d3a0a4f11660444c937c76ed7bea58a0db9"
+ },
+ {
+  "id": "poster_film_keyart",
+  "title": "大特写登场 · 电影海报主视觉",
+  "asset_sha256": "d67fdb3a5732917c999263eb8a592ca77ed737a7f77321c107d81912fa9ad632"
+ },
+ {
+  "id": "quality_clean",
+  "title": "压缩痕迹清理",
+  "asset_sha256": "d656ef288996dc991b7a1b89aae8aba2510ad8c4a8c2f97dfb4349df4b8996d6"
+ },
+ {
+  "id": "quality_motion",
+  "title": "轻微虚焦修整",
+  "asset_sha256": "0040967336b3c9471fedcc032fb2704624f2a4ac629f0fa9c0e6a14cd74e2e3d"
+ },
+ {
+  "id": "quality_night_noise",
+  "title": "夜景轻降噪",
+  "asset_sha256": "20fcea9cafed1cec10397e2e2df69ac25a90eca80545df2bd95559ccc2277d36"
+ },
+ {
+  "id": "quality_skin",
+  "title": "人像质感保全",
+  "asset_sha256": "bf09985eba0d0172f0a329c5fc98ca688a92d6eefc0ac3a0de08e06b8c481ceb"
+ },
+ {
+  "id": "restore_deblur",
+  "title": "雾里找回轮廓 · 模糊照片变清晰",
+  "asset_sha256": "e6fe998742d0f0e668c160aa3e5c332031b2933ce839e377ea896d03db8e9cce"
+ },
+ {
+  "id": "restore_old_photo",
+  "title": "岁月回彩 · 老照片修复上色",
+  "asset_sha256": "4e75e1f19bf6bcfb1753eed4318e55dc3a65ea5ea70c517d1bf4ad072556c776"
+ },
+ {
+  "id": "restore_remove_objects",
+  "title": "画面清场 · 去路人杂物修复",
+  "asset_sha256": "da82b858cb640000972c7778da9108b9da5f5b15f9e626c96c80efb2a0c06b5c"
+ },
+ {
+  "id": "space_listing_bright",
+  "title": "通透入户光 · 房源明亮展示图",
+  "asset_sha256": "068f61c03c0cac86c6ea9d247191e54eb8c0c803e7106fdd89a9159f32056d3b"
+ },
+ {
+  "id": "space_material_swap",
+  "title": "旧墙新肌理 · 空间换材质焕新",
+  "asset_sha256": "53f1d09624368461139f7bfe7f18d2d5604383cb8446619edea8071de58a1d85"
+ },
+ {
+  "id": "space_storefront",
+  "title": "蓝调暖橱窗 · 店面门头氛围图",
+  "asset_sha256": "8b9527302c09a72062b356b4404b3a6583c50e82ff0a420d77c8c50b7b1f44c8"
+ },
+ {
+  "id": "stage",
+  "title": "夜场舞台",
+  "asset_sha256": "666f2a4c8549355c5b74117d8cc758ba2afb5234a2c9d44a1b375d289a9b0a7e"
+ },
+ {
+  "id": "style_naive",
+  "title": "稚拙手工招贴",
+  "asset_sha256": "479b1eea87f49585fc7732691725b69dfb783411c58099ed2320ee62ffc8f611"
+ },
+ {
+  "id": "style_riso",
+  "title": "错版孔版印刷",
+  "asset_sha256": "6885e76f9d654caeb0cf9d77bee22000074cae8cd457e545f4d0029d88c5975b"
+ },
+ {
+  "id": "style_woodcut",
+  "title": "两色木刻",
+  "asset_sha256": "25bee4433159791cabe782f8ad31e61d67a102fc20bad47fa27e872e448fe169"
+ }
 ]

@@ -84,6 +84,15 @@ class GradePresetDialogs(
     }
 
     fun open(selectedId: String, temporary: Boolean, onUse: (GradePreset) -> Unit) {
+        // 方案库渲染兜底：数据/封面异常只提示，不闪退；错误进本机错误日志可反馈。
+        runCatching { openGuarded(selectedId, temporary, onUse) }.onFailure { error ->
+            MoonErrorLog.record(activity, "preset-library",
+                "${error.javaClass.simpleName}: ${error.message}")
+            activity.showMoonNotice("方案库没打开，方案数据没动。稍后再试，或在关于页发错误报告。")
+        }
+    }
+
+    private fun openGuarded(selectedId: String, temporary: Boolean, onUse: (GradePreset) -> Unit) {
         if (temporary) {
             activity.showPresetLibrary(store, activity.recipeCopy("本张照片的冲洗方案"), selectedId,
                 onSelect = { detail(it, selectedId, true, onUse) },

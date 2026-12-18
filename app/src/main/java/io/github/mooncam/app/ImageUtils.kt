@@ -27,13 +27,30 @@ object ImageUtils {
         val inputDir = File(context.filesDir, "pending").apply { mkdirs() }
         val output = File(inputDir, "import_${UUID.randomUUID()}.source")
         try {
+            // Cap the copy: a mis-picked video/archive or a huge file must not
+            // fill the device before the format check below ever runs.
+            val maxBytes = 128L * 1024 * 1024
             context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(output).use { input.copyTo(it) }
+                FileOutputStream(output).use { sink ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        total += read
+                        require(total <= maxBytes) { "The selected photograph is too large (over 128 MB)" }
+                        sink.write(buffer, 0, read)
+                    }
+                }
             } ?: error("Unable to open the selected photograph")
             require(output.length() > 0L) { "The selected photograph is empty" }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(output.absolutePath, bounds)
             require(bounds.outWidth > 0 && bounds.outHeight > 0) { "The photograph format is unsupported" }
+            require(bounds.outWidth <= 32768 && bounds.outHeight <= 32768 &&
+                bounds.outWidth.toLong() * bounds.outHeight <= 300_000_000L) {
+                "The photograph dimensions are too large"
+            }
             return output
         } catch (error: Exception) {
             output.delete()

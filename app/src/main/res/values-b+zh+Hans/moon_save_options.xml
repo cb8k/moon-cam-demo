@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="moon_save_options_group">保存方式</string>
+    <string name="moon_save_keep_direct_original">AI 直出保留原图</string>
+    <string name="moon_save_keep_direct_original_note">默认开启。关闭后拍完直接出生成图，原图只临时使用、不进相册，生成失败原图也找不回</string>
+    <string name="moon_save_overwrite_on_edit">修图覆盖原图</string>
+    <string name="moon_save_overwrite_on_edit_note">默认关闭。开启后冲洗与本地滤镜直接写回原文件，不另存；他人的照片会先请系统授权</string>
+    <string name="moon_save_on">开启</string>
+    <string name="moon_save_off">关闭</string>
+</resources>

@@ -2,12 +2,12 @@
 <resources>
     <string name="moon_director_assist_arm">Arm one pose shot</string>
     <string name="moon_director_assist_arm_explain">Only for templates with live pose guidance. After a stable pose, counts down 3 seconds and takes one photo. Tap the viewfinder hint to cancel.</string>
-    <string name="moon_director_assist_arm_unavailable">Select a live pose template and turn off flash, the regular timer, and high-resolution mode.</string>
+    <string name="moon_director_assist_arm_unavailable">Select a live pose template, turn off flash, timer and high-resolution mode, and set original quality to HDR or Action (Auto/Portrait/Low-light use the system pipeline and pause live pose).</string>
     <string name="moon_director_assist_waiting">Waiting for alignment · Tap to cancel</string>
     <string name="moon_director_assist_countdown">Photo in %1$d s · Tap to cancel</string>
     <string name="moon_director_assist_canceled">Pose shutter canceled</string>
     <string name="moon_director_assist_speech">Offline voice guidance</string>
-    <string name="moon_director_assist_speech_explain">Uses an installed system voice that works offline. Text stays available without one.</string>
+    <string name="moon_director_assist_speech_explain">Uses an installed offline system voice. Without one it stays silent; guide lines still show.</string>
     <string name="moon_director_assist_left">Move a little left in the frame.</string>
     <string name="moon_director_assist_right">Move a little right in the frame.</string>
     <string name="moon_director_assist_up">Frame the person a little higher.</string>

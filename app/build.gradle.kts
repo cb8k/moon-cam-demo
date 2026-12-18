@@ -5,6 +5,26 @@ plugins {
 val isolatedPose = providers.gradleProperty("moonIsolatedPose").orNull == "true"
 val directorPoseEnabled = providers.gradleProperty("moonDirectorPose").orNull == "true" || isolatedPose
 
+// Release signing credentials are injected, never committed to the repo.
+// Keystore: $MOON_KS_PATH, else ~/.config/moon-cam/moon-cam-release.keystore,
+// else ../signing/moon-cam-release.keystore (maintainer layout, outside the tree).
+// Password: $MOON_KS_PASS, else ~/.config/moon-cam/ks-pass. Alias: $MOON_KS_ALIAS or "mooncam".
+// Without both, release builds unsigned (assembleRelease still succeeds) so a
+// fresh clone builds; check-release.sh rejects unsigned/debuggable APKs at ship time.
+val moonHome = System.getenv("HOME") ?: System.getProperty("user.home")
+val moonKsFile = listOfNotNull(
+    System.getenv("MOON_KS_PATH"),
+    "$moonHome/.config/moon-cam/moon-cam-release.keystore",
+    rootProject.file("../signing/moon-cam-release.keystore").absolutePath
+).map { File(it) }.firstOrNull { it.isFile }
+val moonKsPass = System.getenv("MOON_KS_PASS")?.takeIf { it.isNotBlank() }
+    ?: File(moonHome, ".config/moon-cam/ks-pass")
+        .takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+val moonSigningReady = moonKsFile != null && moonKsPass != null
+if (!moonSigningReady) {
+    logger.lifecycle("Moon-Cam: release signing not configured (no keystore/password); release APK will be UNSIGNED.")
+}
+
 android {
     namespace = "io.github.mooncam.app"
     compileSdk = 37
@@ -17,8 +37,8 @@ android {
         if (providers.gradleProperty("moonQaAbi").orNull == "arm64-v8a") {
             ndk.abiFilters.add("arm64-v8a")
         }
-        versionCode = 207
-        versionName = "1.5.2"
+        versionCode = 208
+        versionName = "1.5.3"
     }
 
     sourceSets.named("main") {
@@ -54,14 +74,27 @@ android {
         viewBinding = true
     }
 
+    signingConfigs {
+        if (moonSigningReady) {
+            create("release") {
+                storeFile = moonKsFile
+                storePassword = moonKsPass
+                keyAlias = System.getenv("MOON_KS_ALIAS") ?: "mooncam"
+                keyPassword = moonKsPass
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // Recovery builds must not silently replace the existing Android app signer.
             if (providers.gradleProperty("moonUnsignedCandidate").orNull == "true") signingConfig = null
         }
         release {
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
+            if (moonSigningReady) signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

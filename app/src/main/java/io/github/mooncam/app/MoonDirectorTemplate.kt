@@ -59,7 +59,7 @@ data class MoonDirectorTemplate(
         val builtIns = listOf(
             MoonDirectorTemplate("street-third", "街角回头", "人像", "侧身后回头，抬画面右侧的手", body=DirectorBody(.44f,.54f,.80f)),
             MoonDirectorTemplate("moon_director_selfie_hand", "窗边托腮", "人像", "靠近窗边，用画面左侧的手轻托脸颊", body=DirectorBody(.49f,.55f,.82f,DirectorBody.Variant.PORTRAIT)),
-            MoonDirectorTemplate("stance-center", "轻倚站姿", "人像", "将肩线和脚尖对齐站姿线", body=DirectorBody(.53f,.53f,.84f, DirectorBody.Variant.CONTRAPPOSTO)),
+            MoonDirectorTemplate("stance-center", "直立站姿", "人像", "直立站稳，重心压一条腿，肩线和脚尖对齐站姿线", body=DirectorBody(.53f,.53f,.84f, DirectorBody.Variant.CONTRAPPOSTO)),
             MoonDirectorTemplate("negative-portrait", "人像留白", "人像", "把人物放在右侧，保留左侧空间", listOf(path(.67f,.04f,.67f,.96f)), DirectorBody(.67f,.60f,.67f)),
             MoonDirectorTemplate("half-portrait", "半身特写", "人像", "把眼睛放到上方参考线附近", listOf(path(.06f,.33f,.94f,.33f)), DirectorBody(.50f,.62f,.70f, DirectorBody.Variant.PORTRAIT)),
             MoonDirectorTemplate("architecture-axis", "中轴对称", "建筑", "将建筑中心对齐中线", listOf(path(.5f,.03f,.5f,.97f),path(.25f,.17f,.25f,.85f),path(.75f,.17f,.75f,.85f))),

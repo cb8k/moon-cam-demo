@@ -198,7 +198,9 @@ class OpenAiImageEditor(private val context: Context) {
 
         withCall(request, canSend, beforeSubmit) { response ->
             if (!response.isSuccessful) throw apiFailure(response)
-            val raw = response.body.string()
+            val reply = response.body.source()
+            require(!reply.request(36L * 1024 * 1024)) { "Image response too large" }
+            val raw = reply.readUtf8()
 
             val json = JSONObject(raw)
             val encoded = json.getJSONArray("data")
@@ -210,7 +212,7 @@ class OpenAiImageEditor(private val context: Context) {
             }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Unreadable image dimensions" }
+            require(bounds.outWidth in 1..8192 && bounds.outHeight in 1..8192) { "Unreadable image dimensions" }
             val cost = calculateCostDetails(json, provider)
             return EditResult(
                 jpegBytes = bytes,

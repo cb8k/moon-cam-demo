@@ -39,7 +39,11 @@ data class PendingGeneration(
     val pauseEvidence: GenerationPauseEvidence? = null,
     val outputLongEdge: Int? = null,
     val pausedAt: Long = 0L,
-    val autoRetries: Int = 0
+    val autoRetries: Int = 0,
+    // AI 直出不保留原图：源文件只是临时件，任务结束清理，失败提示如实说明。
+    val discardOriginal: Boolean = false,
+    // 修图覆盖原图的目标条目（入队时已取得授权）；null 表示另存成片。
+    val overwriteUri: String? = null
 )
  {
     internal fun apiRoute(): MoonQueuedApiRoute =
@@ -265,7 +269,7 @@ class GenerationStore(context: Context) {
                     .put("configRevision", job.configRevision)
                     .put("executionPrompt", job.executionPrompt)
                     .put("outputLongEdge", MoonAiDirectOutput.normalize(job.outputLongEdge))
-                    .put("pausedAt", job.pausedAt).put("autoRetries", job.autoRetries), job.apiRoute())
+                    .put("pausedAt", job.pausedAt).put("autoRetries", job.autoRetries).put("discardOriginal", job.discardOriginal).put("overwriteUri", job.overwriteUri), job.apiRoute())
             )
         }
         return preferences.edit().putString(KEY_JOBS, array.toString()).commit()
@@ -327,6 +331,8 @@ class GenerationStore(context: Context) {
                             outputLongEdge = MoonAiDirectOutput.normalize(item.opt("outputLongEdge") as? Int),
                             pausedAt = item.optLong("pausedAt", 0L),
                             autoRetries = item.optInt("autoRetries", 0).coerceIn(0, 2),
+                            discardOriginal = item.optBoolean("discardOriginal"),
+                            overwriteUri = item.optString("overwriteUri").takeIf { it.startsWith("content:") },
                             lastError = item.optString("lastError")
                                 .takeIf { it.isNotBlank() && it != "null" }
                         )

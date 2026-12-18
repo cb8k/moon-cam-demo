@@ -122,4 +122,5 @@
     <string name="moon_source_current_description">この画像をテキストで編集し、新しい版として保存</string>
     <string name="moon_source_missing_description">元画像を利用できない理由を見る</string>
     <string name="moon_nav_about">アプリについて</string>
+    <string name="moon_import_preview_description">現像待ちの写真</string>
 </resources>

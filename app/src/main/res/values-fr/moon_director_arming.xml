@@ -2,12 +2,12 @@
 <resources>
     <string name="moon_director_assist_arm">Armer une photo sur pose</string>
     <string name="moon_director_assist_arm_explain">Pour les modèles avec guidage de pose en direct. Quand la pose est stable, compte à rebours de 3 secondes et une seule photo. Touchez le conseil pour annuler.</string>
-    <string name="moon_director_assist_arm_unavailable">Choisissez un modèle avec guidage en direct et désactivez flash, retardateur et haute résolution.</string>
+    <string name="moon_director_assist_arm_unavailable">Choisissez un modèle avec guidage en direct, désactivez flash, retardateur et haute résolution, et réglez la qualité sur HDR ou Action (Auto/Portrait/Basse lumière occupent le pipeline système).</string>
     <string name="moon_director_assist_waiting">Pose en attente · Toucher pour annuler</string>
     <string name="moon_director_assist_countdown">Photo dans %1$d s · Toucher pour annuler</string>
     <string name="moon_director_assist_canceled">Déclenchement sur pose annulé</string>
     <string name="moon_director_assist_speech">Guidage vocal hors ligne</string>
-    <string name="moon_director_assist_speech_explain">Utilise une voix système installée qui fonctionne hors ligne. Le texte reste disponible sans cette voix.</string>
+    <string name="moon_director_assist_speech_explain">Utilise une voix système hors ligne installée. Sans elle, aucun son ; les lignes de composition restent affichées.</string>
     <string name="moon_director_assist_left">Déplacez-vous un peu vers la gauche dans le cadre.</string>
     <string name="moon_director_assist_right">Déplacez-vous un peu vers la droite dans le cadre.</string>
     <string name="moon_director_assist_up">Cadrez la personne un peu plus haut.</string>

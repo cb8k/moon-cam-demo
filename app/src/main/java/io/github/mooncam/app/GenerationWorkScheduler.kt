@@ -21,6 +21,7 @@ object GenerationWorkScheduler {
         val request = OneTimeWorkRequestBuilder<GenerationWorker>()
             .setInputData(androidx.work.workDataOf(SAVE_ONLY to true))
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             SAVE_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, request

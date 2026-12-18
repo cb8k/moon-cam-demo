@@ -84,11 +84,22 @@ open class GenerationWorker(
                 stopped = { isStopped },
                 process = { job ->
                     try { processQueuedJob(job) }
+                    // OOM is an Error, not an Exception: without this the process
+                    // dies, the job is requeued on restart, and it crashes again.
+                    catch (error: OutOfMemoryError) {
+                        Log.w(LOG_TAG, "Out of memory completing queued image", error)
+                        val current = generationStore.find(job.id)
+                        if (current?.status == GenerationStatus.PROCESSING) {
+                            val message = honest(job, "照片太大，内存不足，冲洗已暂停。原片已保留。")
+                            generationStore.pause(job.id, message)
+                            GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
+                        }
+                    }
                     catch (error: Exception) {
                         Log.w(LOG_TAG, "Unable to complete queued image", error)
                         val current = generationStore.find(job.id)
                         if (current?.status == GenerationStatus.PROCESSING) {
-                            val message = "冲洗中断，已保留原片。请先核对服务商账单。"
+                            val message = honest(job, "冲洗中断，已保留原片。请先核对服务商账单。")
                             generationStore.pause(job.id, message)
                             GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
                         }
@@ -104,6 +115,13 @@ open class GenerationWorker(
             }
         }
     }
+
+    /** 不保留原图的任务失败时，文案不能再说「原片已保留」。 */
+    private fun honest(job: PendingGeneration, message: String): String =
+        if (!job.discardOriginal) message
+        else message.replace("原片已保留", "原图未保留（已按设置不保存原图）")
+            .replace("已保留原片", "原图未保留（已按设置不保存原图）")
+            .replace("原片不覆盖", "原图未保留（已按设置不保存原图）")
 
     private fun processQueuedJob(job: PendingGeneration): Result {
         if (isStopped || Thread.currentThread().isInterrupted || !generationStore.claimQueued(job.id)) return Result.success()
@@ -147,7 +165,7 @@ open class GenerationWorker(
         if (snapshot == null) {
             val message = if (route == MoonQueuedApiRoute.Legacy && configuration.revision(job.provider) == job.configRevision)
                 "${job.provider.displayName} 的密钥或工作区不可用"
-            else "服务配置已变更或不可用。原片已保留，请从相册重新选择配方和服务。"
+            else honest(job, "服务配置已变更或不可用。原片已保留，请从相册重新选择配方和服务。")
             generationStore.pause(job.id, message, GenerationPauseEvidence.NOT_SENT)
             GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
             return Result.success()
@@ -183,7 +201,7 @@ open class GenerationWorker(
             Result.success()
         } catch (error: ImageEditException) {
             // A timeout can arrive after a paid request was accepted. Never resend automatically.
-            val message = error.message ?: "冲洗已暂停"
+            val message = honest(job, error.message ?: "冲洗已暂停")
             MoonErrorLog.record(applicationContext, "develop:${job.provider.name}", message)
             // Failures confirmed unsent retry themselves a couple of times
             // instead of parking as an error record for the user to clear.
@@ -231,19 +249,32 @@ open class GenerationWorker(
                 }
             }
             if (completed == null && resultFile?.isFile != true) {
-                localSaveFailed(job, recoverable = false, "找不到设备上的成片文件。已保留原片，不会再次上传。")
+                localSaveFailed(job, recoverable = false, honest(job, "找不到设备上的成片文件。已保留原片，不会再次上传。"))
                 return
             }
+            var overwriteFellBack = false
             val uri = completed ?: requireNotNull(resultFile).let { edited ->
                 val original = source.takeIf { it.isFile }
                 val name = checkNotNull(useName) { "No available local output name" }
                 MoonAiDirectOutput.withSizedResult(applicationContext.cacheDir, edited, job.outputLongEdge) { sized ->
-                    GallerySaver.saveEditedFile(applicationContext, sized, name, original ?: edited,
+                    val target = job.overwriteUri?.let { android.net.Uri.parse(it) }
+                    val overwritten = target?.let {
+                        runCatching {
+                            GallerySaver.overwriteEditedFile(applicationContext, it, sized,
+                                original ?: edited,
+                                preserveSourceCaptureTime = original != null && job.useCaptureTimeContext)
+                        }.onFailure { error ->
+                            // 授权失效/格式不支持：不丢成片，回退另存并在完成提示里说明。
+                            overwriteFellBack = true
+                            Log.w(LOG_TAG, "Overwrite original failed, saving a copy instead", error)
+                        }.getOrNull()
+                    }
+                    overwritten ?: GallerySaver.saveEditedFile(applicationContext, sized, name, original ?: edited,
                         preserveSourceCaptureTime = original != null && job.useCaptureTimeContext,
                         verifyBeforePublish = if (job.outputLongEdge == null) null else ::verify)
                 }
             }
-            job.originalGalleryUri?.let { original ->
+            job.originalGalleryUri?.takeIf { it != uri.toString() }?.let { original ->
                 ImportLinkStore(applicationContext).apply {
                     check(link(uri, android.net.Uri.parse(original)))
                     markDateNormalized(uri)
@@ -265,6 +296,7 @@ open class GenerationWorker(
                 job.id,
                 GenerationEvents.STATUS_COMPLETED,
                 uri = uri,
+                error = if (overwriteFellBack) "覆盖原图未获授权或格式不支持，已另存成片" else null,
                 inputUri = job.inputUri ?: job.originalGalleryUri
             )
         } catch (error: Exception) {

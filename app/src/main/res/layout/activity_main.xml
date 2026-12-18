@@ -720,7 +720,7 @@
                 android:id="@+id/importPreviewImage"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:contentDescription="待处理原片"
+                android:contentDescription="@string/moon_import_preview_description"
                 android:scaleType="fitCenter" />
 
 

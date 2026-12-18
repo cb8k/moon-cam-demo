@@ -64,6 +64,49 @@ object GallerySaver {
         }
     }
 
+    /**
+     * 修图覆盖原图：把成片写回已有 MediaStore 条目，不新建文件。
+     * 先在临时副本上备好 EXIF 并校验可读，再截断写入，避免写一半才发现坏图。
+     * 授权不足抛 SecurityException、格式不支持抛 IllegalStateException，
+     * 调用方据此回退另存。文件名/目录/拍摄时间保留原条目的，只更新修改时间与尺寸。
+     */
+    fun overwriteEditedFile(
+        context: Context,
+        target: Uri,
+        editedFile: File,
+        source: File,
+        preserveSourceCaptureTime: Boolean = true
+    ): Uri {
+        check(MoonSaveOptions.isOverwritableType(context, target)) {
+            "Only JPEG photos can be overwritten in place"
+        }
+        return GalleryExportStaging.withCopy(context.cacheDir, editedFile) { temp ->
+            copyUsefulExif(source, temp, preserveSourceCaptureTime)
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(temp.absolutePath, bounds)
+            check(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outMimeType == "image/jpeg") {
+                "Edited photo is not a readable JPEG"
+            }
+            val resolver = context.contentResolver
+            resolver.openOutputStream(target, "wt")?.use { out ->
+                check(temp.inputStream().use { it.copyTo(out) } > 0) { "Photo data became unavailable" }
+            } ?: error("Unable to open the original photo for overwrite")
+            runCatching {
+                resolver.update(
+                    target,
+                    ContentValues().apply {
+                        put(MediaStore.Images.Media.DATE_MODIFIED, System.currentTimeMillis() / 1_000L)
+                        put(MediaStore.Images.Media.WIDTH, bounds.outWidth)
+                        put(MediaStore.Images.Media.HEIGHT, bounds.outHeight)
+                        put(MediaStore.Images.Media.SIZE, temp.length())
+                    },
+                    null, null
+                )
+            }
+            target
+        }
+    }
+
     fun findCompleted(context: Context, displayName: String): Uri? {
         val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val known = (listOf(GalleryPaths.relative(GalleryPaths.classify(displayName))) +
@@ -179,6 +222,20 @@ object GallerySaver {
                 ExifInterface.TAG_FLASH
                 ))
             }
+            // 成片自带的上游元数据先清掉：GPS/XMP/描述可能含定位或提示词，
+            // 只保留下面白名单从原片复制的拍摄参数。逐个 runCatching，
+            // 某种格式不支持删标签时不拖垮整次复制。
+            listOf(
+                ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LATITUDE_REF,
+                ExifInterface.TAG_GPS_LONGITUDE, ExifInterface.TAG_GPS_LONGITUDE_REF,
+                ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF,
+                ExifInterface.TAG_GPS_TIMESTAMP, ExifInterface.TAG_GPS_DATESTAMP,
+                ExifInterface.TAG_GPS_PROCESSING_METHOD, ExifInterface.TAG_GPS_AREA_INFORMATION,
+                ExifInterface.TAG_XMP, ExifInterface.TAG_IMAGE_DESCRIPTION,
+                ExifInterface.TAG_ARTIST, ExifInterface.TAG_COPYRIGHT,
+                "HostComputer", ExifInterface.TAG_CAMERA_OWNER_NAME,
+                ExifInterface.TAG_BODY_SERIAL_NUMBER, ExifInterface.TAG_LENS_SERIAL_NUMBER
+            ).forEach { tag -> runCatching { to.setAttribute(tag, null) } }
             tags.forEach { tag -> from.getAttribute(tag)?.let { to.setAttribute(tag, it) } }
             // Keep the provider result's orientation. Never copy the source orientation onto an edited JPEG.
             to.setAttribute(ExifInterface.TAG_SOFTWARE, "Moon-Cam")

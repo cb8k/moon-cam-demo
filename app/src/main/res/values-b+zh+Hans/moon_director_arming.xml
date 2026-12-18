@@ -2,12 +2,12 @@
 <resources>
     <string name="moon_director_assist_arm">开启一次姿势快门</string>
     <string name="moon_director_assist_arm_explain">仅对带实时姿势提示的模板生效。姿势稳定后倒数 3 秒，只拍一张。点取景提示可取消。</string>
-    <string name="moon_director_assist_arm_unavailable">先选支持实时姿势的模板，并关闪光灯、普通倒计时和高像素模式</string>
+    <string name="moon_director_assist_arm_unavailable">先选支持实时姿势的模板，关闪光灯、普通倒计时和高像素模式；原片画质切到高动态或抓拍（自动/人像/弱光档占用系统管线，实时姿势暂停）</string>
     <string name="moon_director_assist_waiting">等姿势对齐 · 点此取消</string>
     <string name="moon_director_assist_countdown">%1$d 秒后拍摄 · 点此取消</string>
     <string name="moon_director_assist_canceled">已取消姿势快门</string>
     <string name="moon_director_assist_speech">离线语音指导</string>
-    <string name="moon_director_assist_speech_explain">仅使用本机已安装且不联网的系统语音，未安装时保留文字提示。</string>
+    <string name="moon_director_assist_speech_explain">仅使用本机已安装且不联网的系统语音；没有离线语音时不会出声，构图线照常显示。</string>
     <string name="moon_director_assist_left">人物往画面左侧一点</string>
     <string name="moon_director_assist_right">人物往画面右侧一点</string>
     <string name="moon_director_assist_up">把人物留在画面更上方</string>

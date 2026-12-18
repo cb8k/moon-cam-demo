@@ -124,4 +124,5 @@
     <string name="moon_source_original_description">使用最初原片选择方案，另存成片</string>
     <string name="moon_source_current_description">用文字改当前成片，另存新版本</string>
     <string name="moon_source_missing_description">原图不可用，查看原因</string>
+    <string name="moon_import_preview_description">待处理原片</string>
 </resources>
