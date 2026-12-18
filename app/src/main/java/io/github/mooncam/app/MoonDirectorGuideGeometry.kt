@@ -367,12 +367,17 @@ internal object MoonDirectorGuideGeometry {
         else -> null
     }
 
-    fun referenceAspect(id:String):Float? = when {
-        MoonDirectorPortraitPilot.contains(id) -> MoonDirectorPortraitPilot.ASPECT
-        calibratedSquare(id)!=null -> 1f
-        MoonUpstreamPoseGuides.contains(id) -> .8f
-        else -> null
-    }
+    fun referenceAspect(id:String):Float? =
+        // 2026-12-18: lines are traced in the reference photo's own space, so
+        // the viewfinder must fit the photo aspect exactly like the panel
+        // card does. Returning null here stretched 0.8-aspect lines across
+        // the full preview frame.
+        MoonLicensedDirectorPhotos.find(id)?.aspect ?: when {
+            MoonDirectorPortraitPilot.contains(id) -> MoonDirectorPortraitPilot.ASPECT
+            calibratedSquare(id)!=null -> 1f
+            MoonUpstreamPoseGuides.contains(id) -> .8f
+            else -> null
+        }
 
     fun strokes(template: MoonDirectorTemplate): List<DirectorStroke> {
         // 1.3.7: live guides are the practical 1-2 alignable lines, never the

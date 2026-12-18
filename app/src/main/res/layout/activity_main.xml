@@ -462,11 +462,33 @@
 
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/directRecipeTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="24dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/control_pill_compact"
+        android:clickable="false"
+        android:elevation="11dp"
+        android:ellipsize="end"
+        android:focusable="false"
+        android:gravity="center"
+        android:maxLines="1"
+        android:maxWidth="180dp"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:textColor="@color/chrome_fg"
+        android:textSize="11sp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/captureRow"
+        app:layout_constraintStart_toStartOf="parent" />
+
     <TextView android:id="@+id/filterHandle" android:layout_width="wrap_content" android:layout_height="48dp"
-        android:minWidth="104dp" android:gravity="center" android:paddingHorizontal="10dp"
+        android:minWidth="48dp" android:gravity="center" android:paddingHorizontal="6dp"
         android:clickable="true" android:focusable="true" android:contentDescription="@string/moon_camera_local_film_open"
-        android:text="@string/moon_camera_swipe_filters" android:textSize="12sp" android:textColor="@android:color/white"
-        android:drawablePadding="2dp" android:drawableStart="@drawable/ic_chevron_up" android:drawableTint="@android:color/white"
+        android:textSize="12sp" android:textColor="@android:color/white"
+        android:drawablePadding="0dp" android:drawableStart="@drawable/ic_chevron_up" android:drawableTint="@android:color/white"
         android:shadowColor="#C0000000" android:shadowRadius="3"
         android:elevation="18dp" app:layout_constraintStart_toStartOf="@id/lensSelector"
         app:layout_constraintEnd_toEndOf="@id/lensSelector" app:layout_constraintBottom_toTopOf="@id/lensSelector" />

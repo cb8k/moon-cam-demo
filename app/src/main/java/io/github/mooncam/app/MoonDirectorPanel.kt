@@ -58,6 +58,22 @@ internal class MoonDirectorPanel(
     }
 
     private val palette = DirectorPalette(context, isNight)
+    private var currentId: String? = selectedId
+    private val detailThumb = FrameLayout(context).apply {
+        background = palette.shape(palette.tile, 10)
+        clipToOutline = true
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+    private val detailTitle = palette.label("", 15).apply {
+        typeface = Typeface.DEFAULT_BOLD
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+    private val detailBody = palette.label("", 12).apply {
+        setTextColor(palette.quiet)
+        maxLines = 3
+        ellipsize = TextUtils.TruncateAt.END
+    }
     private val cards = LinearLayout(context).apply { orientation = HORIZONTAL }
     private val cardGap = palette.dp(8)
     private val captionHeight = palette.dp((24 * resources.configuration.fontScale).roundToInt().coerceIn(24, 38))
@@ -114,7 +130,7 @@ internal class MoonDirectorPanel(
                 }, FrameLayout.LayoutParams(palette.dp(18), palette.dp(18), Gravity.CENTER))
             }
             addView(collapse, FrameLayout.LayoutParams(palette.dp(56), LayoutParams.MATCH_PARENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-            if (selectedId != null) addView(palette.label("自由拍摄", 12).apply {
+            addView(palette.label("自由拍摄", 12).apply {
                 gravity = Gravity.CENTER
                 setTextColor(palette.quiet)
                 minWidth = palette.dp(66)
@@ -122,7 +138,12 @@ internal class MoonDirectorPanel(
                 contentDescription = "自由拍摄，清除构图参考"
                 isFocusable = true
                 background = palette.hit(Color.TRANSPARENT)
-                setOnClickListener { onSelect("moon_director_clear") }
+                setOnClickListener {
+                    currentId = "moon_director_clear"
+                    updateDetail()
+                    render()
+                    onSelect("moon_director_clear")
+                }
             }, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, Gravity.END))
         }, LayoutParams(LayoutParams.MATCH_PARENT, palette.dp(48)))
         content.addView(LinearLayout(context).apply {
@@ -145,13 +166,65 @@ internal class MoonDirectorPanel(
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = palette.dp(8)
         })
+        // 怎么拍只在这里说：取景页不留描述文字。点卡片切换，详情随之更新，面板不关。
+        content.addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            background = palette.shape(palette.tile, 14, palette.line)
+            val pad = palette.dp(10)
+            setPadding(pad, pad, pad, pad)
+            addView(detailThumb, LayoutParams(palette.dp(52), palette.dp(64)))
+            addView(LinearLayout(context).apply {
+                orientation = VERTICAL
+                addView(detailTitle)
+                addView(detailBody, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = palette.dp(3)
+                })
+            }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = palette.dp(10) })
+        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = palette.dp(10)
+        })
         content.addView(tabs, LayoutParams(LayoutParams.MATCH_PARENT, palette.dp(44)).apply {
             bottomMargin = palette.dp(10)
         })
         content.addView(scroll.apply {
             addView(cards, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        updateDetail()
         render()
+    }
+
+    private fun updateDetail() {
+        val item = templates.firstOrNull { it.id == currentId }
+        detailThumb.removeAllViews()
+        if (item == null || item.id == "moon_director_clear") {
+            detailTitle.text = "自由拍摄"
+            detailBody.text = "清除构图参考线，按自己的取景拍。"
+            detailThumb.addView(palette.label("自由", 12).apply {
+                gravity = Gravity.CENTER
+                setTextColor(palette.quiet)
+            }, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            return
+        }
+        detailTitle.text = item.title
+        val recipe = (item.customGuide?.category ?: MoonDirectorTemplate.find(item.id)?.category)
+            ?.let { "\n冲洗建议：" + MoonDirectorTemplate.recipeHint(it) } ?: ""
+        detailBody.text = item.subtitle + recipe
+        val real = MoonLicensedDirectorPhotos.find(item.id)
+        val fashion = MoonDirectorFashion.art(item.id)
+        val visual: View = when {
+            MoonDirectorReferenceStore.isReferenceId(item.id) || item.customGuide?.usesPackPhoto == true ->
+                MoonLocalDirectorPhoto(context, item.id, 160, item.customGuide)
+            real != null -> MoonLicensedDirectorPhotos.SquarePhoto(context, real).apply { showLines(true) }
+            fashion != null -> MoonDirectorWaterfall.Photo(context, fashion, true)
+            item.customGuide != null -> MoonDirectorGuideCard(context, item.customGuide)
+            MoonDirectorGuideGeometry.hasGeometry(MoonDirectorTemplate.find(item.id)) ->
+                MoonDirectorGuideCard(context, item.id)
+            else -> palette.label(context.getString(R.string.moon_director_visual_none), 12).apply {
+                gravity = Gravity.CENTER
+                setTextColor(palette.quiet)
+            }
+        }
+        detailThumb.addView(visual, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     private fun render() {
@@ -168,7 +241,15 @@ internal class MoonDirectorPanel(
                 background = palette.hit(if (i == 0) palette.selection else Color.TRANSPARENT)
                 setOnClickListener {
                     if (i == 2) onFilters()
-                    else if (i == 1) MoonDirectorWaterfall(context, isNight, templates, onSelect).open()
+                    else if (i == 1) MoonDirectorWaterfall(context, isNight, templates) { id ->
+                        if (id != "moon_director_import" && id != MoonDirectorLibraryIndex.PACK_PREVIEW) {
+                            currentId = id
+                            updateDetail()
+                            render()
+                        }
+                        onSelect(id)
+                        onClose()
+                    }.open()
                 }
             }, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         }
@@ -178,7 +259,7 @@ internal class MoonDirectorPanel(
         val byId = available.associateBy { it.id }
         val aligned = available.filter { it.hasAlignedReference() }.map { it.id }
         val people = available.filter { MoonDirectorTemplate.portraitLane(it.id, it.category) < 4 }.map { it.id }
-        val results = MoonDirectorLibraryIndex.quickPickIds(available.map { it.id }, selectedId, latestLocal,
+        val results = MoonDirectorLibraryIndex.quickPickIds(available.map { it.id }, currentId, latestLocal,
             available.filter { it.recommended }.map { it.id }, aligned, people).mapNotNull(byId::get)
         if (results.isEmpty()) {
             cards.addView(palette.label("暂无可用模板", 14).apply {
@@ -188,7 +269,7 @@ internal class MoonDirectorPanel(
             return
         }
         results.forEachIndexed { index, item ->
-            val selected = selectedId == item.id
+            val selected = currentId == item.id
             val tile = LinearLayout(context).apply {
                 orientation = VERTICAL
                 isFocusable = true
@@ -196,7 +277,12 @@ internal class MoonDirectorPanel(
                 contentDescription = listOfNotNull(item.title, item.category.takeIf(String::isNotBlank),
                     item.subtitle.takeIf(String::isNotBlank), context.getString(item.source().label), "已选择".takeIf { selected }).joinToString("，")
                 foreground = palette.hit(Color.TRANSPARENT)
-                setOnClickListener { onSelect(item.id) }
+                setOnClickListener {
+                    currentId = item.id
+                    updateDetail()
+                    render()
+                    onSelect(item.id)
+                }
             }
             val image = FrameLayout(context).apply {
                 background = palette.shape(palette.tile, 10)

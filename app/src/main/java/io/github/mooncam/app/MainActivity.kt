@@ -2093,21 +2093,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (directorOneShot.armed && !canDirectorOneShot()) stopDirectorOneShot()
         val armStatus = directorOneShot.visible(SystemClock.elapsedRealtime())
         directorArmVisual = armStatus
-        val hint = when {
-            !active || content == null || drawerOpen || shutterGate.busy || !guideEnabled || template == null -> null
-            armStatus is MoonDirectorOneShot.Status.Countdown ->
-                getString(R.string.moon_director_assist_countdown, armStatus.seconds)
-            armStatus == MoonDirectorOneShot.Status.Waiting -> getString(R.string.moon_director_assist_waiting)
-            pilotLandscape -> getString(R.string.moon_director_pilot_rotate_hint)
-            directorReferenceRequest.id == template.id && directorReferenceRequest.failed ->
-                getString(R.string.moon_local_ref_unavailable)
-            directorSignal == MoonDirectorLuma.Signal.DARK -> "画面偏暗"
-            directorSignal == MoonDirectorLuma.Signal.CLIPPED -> "亮部可能过曝"
-            else -> directorPoseMessage() ?: template.previewHint(usingFrontCamera).takeIf { it.isNotBlank() }
-        }
+        // 取景页零文字：构图描述与短状态都不上屏，怎么拍只在选构图面板详情区显示。
+        // 一键辅助武装时保留一块无文字点击区取消（快门按下同样取消），语音引导不动。
         binding.moonDirectorHint.apply {
-            visibility = if (hint != null) View.VISIBLE else View.GONE
-            val cancelable = directorOneShot.armed && hint != null
+            text = ""
+            background = null
+            val cancelable = directorOneShot.armed && active && !drawerOpen
+            visibility = if (cancelable) View.VISIBLE else View.GONE
+            minHeight = if (cancelable) dp(48f).toInt() else 0
+            contentDescription = if (cancelable) "取消姿势快门" else null
             setOnClickListener(if (cancelable) View.OnClickListener {
                 stopDirectorOneShot()
                 syncDirectorOverlay()
@@ -2115,17 +2109,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             } else null)
             isClickable = cancelable
             isFocusable = cancelable
-            if (hint != null && text.toString() != hint) text = hint
-            val night = !MoonAppearance.isDay(this@MainActivity)
-            setTextColor(if (night) 0xffedf1f8.toInt() else 0xff202631.toInt())
-            if (hint != null && tag != night) {
-                tag = night
-                background = android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                    if (night) intArrayOf(0xde3a4557.toInt(),0xdf141c28.toInt())
-                    else intArrayOf(0xeef2f3fa.toInt(),0xeed2d9e5.toInt())
-                ).apply { cornerRadius = dp(16f) }
-            }
         }
     }
 
@@ -2200,7 +2183,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             binding.settingsButton, binding.frontCameraButton, binding.shutterFlip, binding.shutterButton,
             binding.importIcon, binding.filterHandle, binding.lensUltraWideButton, binding.lensWideButton,
             binding.lensCropButton, binding.quickPresetButton, binding.quickLocalFilmButton,
-            binding.colorLookButton, binding.blackAndWhiteLookButton, binding.portraitLookButton)
+            binding.colorLookButton, binding.blackAndWhiteLookButton, binding.portraitLookButton,
+            binding.directRecipeTitle)
     }
     private var stillControlDegrees = Float.NaN
 
@@ -3010,11 +2994,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         }
         constraints.clear(R.id.captureRow, bottom)
+        constraints.clear(R.id.directRecipeTitle, bottom)
         constraints.clear(R.id.lookSelector, bottom)
         constraints.clear(R.id.lensSelector, bottom)
         constraints.connect(R.id.captureRow, bottom, parent, bottom, max(cameraSafe.bottom, dp(7f).roundToInt()))
-        constraints.connect(R.id.lookSelector, bottom, R.id.captureRow, top, dockGap)
+        constraints.connect(R.id.directRecipeTitle, bottom, R.id.captureRow, top, dockGap)
+        constraints.connect(R.id.lookSelector, bottom, R.id.directRecipeTitle, top, dockGap)
         constraints.connect(R.id.lensSelector, bottom, R.id.lookSelector, top, dockGap)
+        // 标题标签贴边小胶囊，单行截断，不挡画面中间。
+        constraints.clear(R.id.directRecipeTitle, end)
+        constraints.connect(R.id.directRecipeTitle, start,
+            if (usePhoneRail) R.id.phoneLandscapeDivider else cameraStart,
+            if (usePhoneRail || shouldUseFoldLayout) end else start,
+            cameraSafe.left + dp(12f).roundToInt())
+        constraints.constrainWidth(R.id.directRecipeTitle, ConstraintSet.WRAP_CONTENT)
+        constraints.constrainMaxWidth(R.id.directRecipeTitle, dp(180f).roundToInt())
         if (compactRetroDock) {
             constraints.clear(R.id.filterHandle,start)
             constraints.connect(R.id.filterHandle,end,parent,end,cameraSafe.right+dp(8f).roundToInt())
@@ -4613,8 +4607,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.lensSelector.background = if (floatingDirectorZoom) pill(false) else null
         binding.filterHandle.apply {
             background = if (floatingDirectorZoom) pill(true) else null
-            minimumWidth = zoomLayoutPx(if (floatingDirectorZoom || compactRetroDock) 48 else 104)
-            val inset = zoomLayoutPx(if (floatingDirectorZoom) 5 else 10)
+            minimumWidth = zoomLayoutPx(48)
+            val inset = zoomLayoutPx(5)
             setPaddingRelative(inset, 0, inset, 0)
         }
         updateFilterExpandCue()
@@ -4631,14 +4625,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.filterHandle.apply {
             // The open surfaces have their own downward cue, over the same region.
             visibility = if (recording == null && !drawerOpen && !coversZoom) View.VISIBLE else View.GONE
-            text = when {
-                compactRetroDock -> ""
-                floatingDirectorZoom -> "构图"
-                directCapture -> "上滑选方案"
-                directorInPhoto() -> "上滑选构图"
-                normalPhotoMode() -> getString(R.string.moon_director_off)
-                else -> "上滑选滤镜"
-            }
+            // 取景区只留箭头图标，说明文字进无障碍描述。
+            text = ""
+            compoundDrawablePadding = 0
             contentDescription = when {
                 directCapture -> "打开 AI 冲洗方案"
                 directorInPhoto() -> "打开构图与滤镜"
@@ -4649,6 +4638,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun openCaptureArchive() {
+        // 服务状态从拍摄页挪到这里说清。
+        var statusAction: (() -> Unit)? = null
+        val statusLine = if (editingProvider() == null) {
+            statusAction = {
+                captureRecipeSheet?.dismiss(); captureRecipeSheet = null; drawerOpen = false
+                showSettings(firstRun = false)
+                settingsUi.show(MoonSettingsPanel.Page.DEVELOP)
+            }
+            "冲洗服务未配置 · 只存原片 ›"
+        } else "自备服务 · 费用以服务商账单为准"
         captureRecipeSheet = showPresetLibrary(gradePresets, recipeCopy("AI 冲洗"), gradePresets.selected().id, onSelect = { preset ->
             if (gradePresets.select(preset.id)) refreshGradeLabels()
             updateRetroControls()
@@ -4656,7 +4655,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             drawerOpen = false
             updateFilterExpandCue()
             captureRecipeSheet = null
-        })
+        }, statusLine = statusLine, onStatusAction = statusAction)
     }
 
     private fun renderCameraDrawer() {
@@ -4710,7 +4709,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         MoonDirectorWaterfall.noteUsed(this, selected)
                     }
                     edit.apply()
-                    setDrawer(false)
+                    // 面板不关：详情区随切换更新，用户看完怎么拍再收起。
                     syncDirectorOverlay()
                 }, { setDrawer(false) }, {
                     directorLocalFilters = true
@@ -5040,8 +5039,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun updateDirectSummary() {
-        if (!directCapture) return
-        binding.quickPresetButton.contentDescription = "冲洗配方：${gradePresets.selected().recipe.title}"
+        val title = gradePresets.selected().recipe.title
+        binding.quickPresetButton.contentDescription = "冲洗配方：$title"
+        // AI 直出拍摄页只留当前提示词标题小标签，扣点信息在选方案面板。
+        binding.directRecipeTitle.apply {
+            visibility = if (directCapture && !videoMode) View.VISIBLE else View.GONE
+            text = if (directCapture) title else ""
+            contentDescription = if (directCapture) "当前提示词：$title" else null
+        }
     }
 
     private fun applyStillPreviewLook() {

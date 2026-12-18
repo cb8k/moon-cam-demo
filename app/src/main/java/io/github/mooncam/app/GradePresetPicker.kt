@@ -39,7 +39,9 @@ internal fun AppCompatActivity.showPresetLibrary(
     state: GradePickerState = GradePickerState(),
     onMore: (() -> Unit)? = null,
     captureSheet: Boolean = false,
-    onClosed: (() -> Unit)? = null
+    onClosed: (() -> Unit)? = null,
+    statusLine: String? = null,
+    onStatusAction: (() -> Unit)? = null
 ): AlertDialog {
     fun dp(px: Int) = (px * resources.displayMetrics.density + 0.5f).toInt()
     val optical = MoonOpticalChrome(this)
@@ -180,6 +182,27 @@ internal fun AppCompatActivity.showPresetLibrary(
         body.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(4); bottomMargin = dp(8)
         })
+        // 扣点/服务状态只在选方案面板说清，拍摄页不挂长句。
+        if (statusLine != null) {
+            body.addView(TextView(this).apply {
+                text = statusLine
+                textSize = 12f
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setTextColor(quietInk)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(raised)
+                }
+                if (onStatusAction != null) {
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { onStatusAction() }
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
     }
     val search = EditText(this).apply {
         hint = if (captureSheet) recipeCopy("搜索方案") else recipeCopy("搜索名称、英文、标签或提示词")
