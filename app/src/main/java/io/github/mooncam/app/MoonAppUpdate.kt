@@ -1,0 +1,362 @@
+package io.github.mooncam.app
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
+import java.security.MessageDigest
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * App 内更新：查 moon.oblivia.cc 的版本清单 → 下载对应渠道 APK（断点续传、
+ * 进度、sha256 + 包名 + 签名三重校验）→ 调系统安装器覆盖安装。
+ *
+ * 安全口径：
+ * - 清单只从 https://moon.oblivia.cc 拉（域名锁定，usesCleartextTraffic=false）；
+ * - APK 地址只接受 https 且 host 在白名单（moon.oblivia.cc / github.com /
+ *   objects.githubusercontent.com，后两者是开源版 GitHub Release 资产）；
+ * - 下载完先验 sha256 与清单一致，再验包名与当前 App 相同、签名证书与
+ *   当前 App 相同，任一不符直接删包不拉起安装（防中间人换包）；
+ * - 渠道按包名分：商业版下商业包、开源版下开源包，互不串。
+ */
+internal object MoonAppUpdate {
+    private const val MANIFEST_URL = "https://moon.oblivia.cc/v1/app/version"
+    private const val COMMERCIAL_PACKAGE = "io.github.noisystyle.nxtcam.cn.paralleltest"
+    private val ALLOWED_HOSTS = setOf("moon.oblivia.cc", "github.com", "objects.githubusercontent.com")
+    private const val PREFS = "moon_app_update"
+    private const val KEY_LAST_CHECK = "last_check_ms"
+    private const val KEY_DISMISSED = "dismissed_version_code"
+    private const val KEY_CACHED = "cached_manifest"
+    private const val AUTO_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
+
+    private val executor = Executors.newSingleThreadExecutor()
+    @Volatile private var downloading = false
+
+    data class Release(
+        val versionCode: Long,
+        val versionName: String,
+        val notes: String,
+        val url: String,
+        val sha256: String,
+        val sizeBytes: Long,
+        val force: Boolean,
+    )
+
+    sealed interface CheckResult {
+        data class Available(val release: Release) : CheckResult
+        data object Latest : CheckResult
+        data class Failed(val reason: String) : CheckResult
+    }
+
+    private fun channel(c: Context): String =
+        if (c.packageName == COMMERCIAL_PACKAGE) "commercial" else "open"
+
+    private fun client(): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    /** Blocking; call off the main thread. */
+    fun check(c: Context): CheckResult {
+        val request = Request.Builder().url(MANIFEST_URL)
+            .header("User-Agent", "Moon-Cam/${MoonAbout.versionName(c)}")
+            .build()
+        return runCatching {
+            client().newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return CheckResult.Failed("服务器返回 ${response.code}")
+                val body = response.body?.string().orEmpty()
+                val release = parse(c, body)
+                    ?: return CheckResult.Failed("版本清单读不懂")
+                c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(KEY_CACHED, body)
+                    .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
+                    .apply()
+                if (release.versionCode > MoonAbout.versionCode(c)) {
+                    CheckResult.Available(release)
+                } else {
+                    CheckResult.Latest
+                }
+            }
+        }.getOrElse { CheckResult.Failed(it.message ?: "网络不可用") }
+    }
+
+    private fun parse(c: Context, body: String): Release? = runCatching {
+        val root = JSONObject(body)
+        val ch = root.optJSONObject(channel(c)) ?: root
+        val url = ch.optString("url").trim()
+        val uri = Uri.parse(url)
+        require(uri.scheme == "https" && uri.host in ALLOWED_HOSTS) { "下载地址不合规" }
+        Release(
+            versionCode = ch.optLong("versionCode", 0),
+            versionName = ch.optString("versionName").trim(),
+            notes = ch.optString("notes").trim(),
+            url = url,
+            sha256 = ch.optString("sha256").trim().lowercase(),
+            sizeBytes = ch.optLong("sizeBytes", 0),
+            force = ch.optBoolean("force", false),
+        ).takeIf { it.versionCode > 0 && it.sha256.length == 64 }
+    }.getOrNull()
+
+    /** 上次查到的新版（给设置行红点/文案用，不发网络）。 */
+    fun cachedAvailable(c: Context): Release? {
+        val body = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_CACHED, null) ?: return null
+        val release = parse(c, body) ?: return null
+        return release.takeIf { it.versionCode > MoonAbout.versionCode(c) }
+    }
+
+    /**
+     * 启动自动检查：24 小时最多一次，静默；有新版且没被用户对该版本点过
+     * 「稍后」才弹窗，强制更新无视稍后记录。失败不打扰。
+     */
+    fun autoCheck(activity: Activity) {
+        val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val last = prefs.getLong(KEY_LAST_CHECK, 0)
+        if (System.currentTimeMillis() - last < AUTO_CHECK_INTERVAL_MS &&
+            cachedAvailable(activity)?.force != true
+        ) return
+        executor.execute {
+            val result = check(activity)
+            if (result is CheckResult.Available) {
+                val dismissed = prefs.getLong(KEY_DISMISSED, 0)
+                if (result.release.force || dismissed != result.release.versionCode) {
+                    activity.runOnUiThread {
+                        if (!activity.isDestroyed && !activity.isFinishing) {
+                            showUpdateDialog(activity, result.release)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** 设置页「检查更新」手动入口：全程有反馈。 */
+    fun checkManually(activity: Activity, onStatus: (String) -> Unit) {
+        onStatus("正在检查…")
+        executor.execute {
+            val result = check(activity)
+            activity.runOnUiThread {
+                if (activity.isDestroyed) return@runOnUiThread
+                when (result) {
+                    is CheckResult.Latest ->
+                        onStatus("已是最新版本 ${MoonAbout.versionName(activity)}")
+                    is CheckResult.Failed ->
+                        onStatus("检查失败：${result.reason}，点按重试")
+                    is CheckResult.Available -> {
+                        onStatus("有新版本 ${result.release.versionName}，点按更新")
+                        showUpdateDialog(activity, result.release)
+                    }
+                }
+            }
+        }
+    }
+
+    fun showUpdateDialog(activity: Activity, release: Release) {
+        val sizeText = if (release.sizeBytes > 0) {
+            " · 约 ${"%.1f".format(release.sizeBytes / 1048576.0)} MB"
+        } else ""
+        val message = buildString {
+            append("当前 ${MoonAbout.versionName(activity)} → 新版 ${release.versionName}$sizeText")
+            if (release.notes.isNotBlank()) append("\n\n").append(release.notes)
+            append("\n\n下载后校验完整性，再调系统安装器覆盖安装，原片与设置都保留。")
+        }
+        val builder = AlertDialog.Builder(activity)
+            .setTitle("Moon-Cam ${release.versionName} 可更新")
+            .setMessage(message)
+            .setCancelable(!release.force)
+            .setPositiveButton("立即更新") { _, _ -> downloadAndInstall(activity, release) }
+        if (!release.force) {
+            builder.setNegativeButton("稍后") { _, _ ->
+                activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putLong(KEY_DISMISSED, release.versionCode).apply()
+            }
+        }
+        builder.show()
+    }
+
+    private fun apkFile(c: Context, release: Release): File {
+        val dir = File(c.cacheDir, "updates").apply { mkdirs() }
+        return File(dir, "moon-cam-${release.versionCode}.apk")
+    }
+
+    private fun downloadAndInstall(activity: Activity, release: Release) {
+        if (downloading) {
+            Toast.makeText(activity, "正在下载更新…", Toast.LENGTH_SHORT).show()
+            return
+        }
+        downloading = true
+        val progress = AlertDialog.Builder(activity)
+            .setTitle("正在下载 Moon-Cam ${release.versionName}")
+            .setMessage("准备中…")
+            .setCancelable(false)
+            .setNegativeButton("后台下载") { dialog, _ -> dialog.dismiss() }
+            .create()
+        progress.show()
+        executor.execute {
+            val error = runCatching { download(activity, release) { done, total ->
+                activity.runOnUiThread {
+                    if (progress.isShowing) {
+                        val pct = if (total > 0) (done * 100 / total) else 0
+                        progress.setMessage(
+                            "已下载 ${"%.1f".format(done / 1048576.0)} MB" +
+                                (if (total > 0) " / ${"%.1f".format(total / 1048576.0)} MB（$pct%）" else "")
+                        )
+                    }
+                }
+            } }.exceptionOrNull()
+            downloading = false
+            activity.runOnUiThread {
+                if (progress.isShowing) progress.dismiss()
+                if (activity.isDestroyed) return@runOnUiThread
+                if (error != null) {
+                    AlertDialog.Builder(activity)
+                        .setTitle("更新下载失败")
+                        .setMessage("${error.message ?: "网络中断"}\n\n已下载部分保留，点重试会断点续传。")
+                        .setPositiveButton("重试") { _, _ -> downloadAndInstall(activity, release) }
+                        .setNegativeButton("取消", null)
+                        .show()
+                } else {
+                    install(activity, release)
+                }
+            }
+        }
+    }
+
+    /** Blocking download with resume + integrity checks. Throws on failure. */
+    private fun download(c: Context, release: Release, onProgress: (Long, Long) -> Unit) {
+        val target = apkFile(c, release)
+        val part = File(target.parentFile, target.name + ".part")
+        // 已下好且校验过的包直接复用。
+        if (target.isFile && sha256Of(target) == release.sha256) {
+            onProgress(target.length(), target.length())
+            verifyPackage(c, target)
+            return
+        }
+        var existing = if (part.isFile) part.length() else 0L
+        if (release.sizeBytes > 0 && existing > release.sizeBytes) {
+            part.delete(); existing = 0
+        }
+        val request = Request.Builder().url(release.url)
+            .header("User-Agent", "Moon-Cam/${MoonAbout.versionName(c)}")
+            .apply { if (existing > 0) header("Range", "bytes=$existing-") }
+            .build()
+        client().newCall(request).execute().use { response ->
+            val finalHost = response.request.url.host
+            require(finalHost in ALLOWED_HOSTS) { "下载地址被重定向到未授权域名" }
+            require(response.isSuccessful) { "服务器返回 ${response.code}" }
+            val body = response.body ?: error("下载内容为空")
+            // 服务器不支持断点（回 200 而非 206）时从头下。
+            val append = existing > 0 && response.code == 206
+            if (!append) existing = 0
+            val total = when {
+                release.sizeBytes > 0 -> release.sizeBytes
+                body.contentLength() > 0 -> existing + body.contentLength()
+                else -> -1L
+            }
+            var done = existing
+            body.byteStream().use { input ->
+                FileOutputStream(part, append).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        onProgress(done, total)
+                    }
+                }
+            }
+        }
+        require(sha256Of(part) == release.sha256) {
+            part.delete()
+            "下载包校验不通过，已删除，请重试"
+        }
+        if (target.exists()) target.delete()
+        check(part.renameTo(target)) { "保存更新包失败" }
+        verifyPackage(c, target)
+    }
+
+    private fun sha256Of(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        RandomAccessFile(file, "r").use { raf ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = raf.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** 包名 + 签名必须与当前 App 一致，否则删包报错，绝不拉起安装。 */
+    private fun verifyPackage(c: Context, apk: File) {
+        val pm = c.packageManager
+        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        val archive = pm.getPackageArchiveInfo(apk.absolutePath, flags)
+            ?: run { apk.delete(); error("更新包无法解析，已删除") }
+        if (archive.packageName != c.packageName) {
+            apk.delete(); error("更新包与当前 App 不匹配，已删除")
+        }
+        fun signerDigests(info: android.content.pm.PackageInfo): Set<String> {
+            val signers = info.signingInfo?.apkContentsSigners ?: return emptySet()
+            return signers.map {
+                MessageDigest.getInstance("SHA-256").digest(it.toByteArray())
+                    .joinToString("") { b -> "%02x".format(b) }
+            }.toSet()
+        }
+        val current = pm.getPackageInfo(c.packageName, flags)
+        val a = signerDigests(archive); val b = signerDigests(current)
+        if (a.isEmpty() || a != b) {
+            apk.delete(); error("更新包签名与当前 App 不一致，已删除")
+        }
+    }
+
+    private fun install(activity: Activity, release: Release) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !activity.packageManager.canRequestPackageInstalls()
+        ) {
+            AlertDialog.Builder(activity)
+                .setTitle("需要允许安装更新")
+                .setMessage("系统需要你允许 Moon-Cam 安装应用，才能在 App 内更新。点「去设置」打开「允许安装未知应用」，回来再点检查更新即可，更新包已下载好不用重下。")
+                .setPositiveButton("去设置") { _, _ ->
+                    runCatching {
+                        activity.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:${activity.packageName}"),
+                            )
+                        )
+                    }
+                }
+                .setNegativeButton("取消", null)
+                .show()
+            return
+        }
+        val apk = apkFile(activity, release)
+        val uri = FileProvider.getUriForFile(
+            activity, "${activity.packageName}.agent.share", apk,
+        )
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { activity.startActivity(intent) }
+            .onFailure {
+                Toast.makeText(activity, "没能拉起系统安装器，请重试", Toast.LENGTH_LONG).show()
+            }
+    }
+}

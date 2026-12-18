@@ -257,7 +257,10 @@ object GallerySaver {
             put(MediaStore.Images.Media.MIME_TYPE, mimeType ?: if (displayName.endsWith(".png", true)) "image/png" else "image/jpeg")
             put(
                 MediaStore.Images.Media.RELATIVE_PATH,
-                MoonPhotoDestination.writePath(context, GalleryPaths.classify(displayName))
+                // A stale custom-folder grant must never block saving a photo:
+                // fall back to the Moon album path instead of failing the save.
+                runCatching { MoonPhotoDestination.writePath(context, GalleryPaths.classify(displayName)) }
+                    .getOrElse { GalleryPaths.relative(GalleryPaths.classify(displayName)) }
             )
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }

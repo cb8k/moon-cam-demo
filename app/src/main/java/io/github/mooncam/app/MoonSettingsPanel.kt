@@ -217,6 +217,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         .apply { setOnClickListener { show(Page.PRIVACY) } }
     val github = Row(c.getString(R.string.moon_github), "branch", "external", "@cb8k")
     val about = Row(c.getString(R.string.moon_nav_about), "moon", secondary = "Moon-Cam ${MoonAbout.versionName(c)}")
+    val checkUpdate = Row("检查更新", "share", secondary = "在 App 内下载并覆盖安装，原片与设置保留")
     val feedback = Row("邮件反馈", "help", "external", MoonAbout.FEEDBACK_EMAIL)
     val issues = Row("GitHub Issues", "branch", "external", "公开反馈与问题跟踪")
     val notices = Row("开源许可证", "receipt", "external", "MIT 与第三方署名")
@@ -923,6 +924,11 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                     privacyPage
                 )
                 add(text(MoonAbout.INTRO, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 10)
+                MoonAppUpdate.cachedAvailable(c)?.let { pending ->
+                    checkUpdate.value("● 新版 ${pending.versionName}")
+                    checkUpdate.note("有新版本 ${pending.versionName}，点按在 App 内更新")
+                }
+                group("更新", checkUpdate)
                 heading("更新日志")
                 add(text(MoonAbout.CHANGELOG, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 3)
                 remoteReport.value(if (MoonErrorLog.remoteOptIn(c)) "开启" else "关闭")

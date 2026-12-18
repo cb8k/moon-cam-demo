@@ -673,6 +673,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var activeHighResolutionRequest = false
     private var cameraStreamReady = false
     private val shutterGate = ShutterGate()
+    private var shutterCaptureSeq = 0
     private var lastOriginalInfo: ImageUtils.OriginalInfo? = null
     private var flashMode = ImageCapture.FLASH_MODE_OFF
     private var exposureMin = 0
@@ -1181,6 +1182,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         settingsUi = MoonSettingsPanel(this, binding.settingsOverlay)
+        // App 内更新：启动静默检查（24 小时一次），有新版才弹窗。
+        MoonAppUpdate.autoCheck(this)
         baseViewConstraints = ConstraintSet().apply { clone(binding.root) }
 
         keyStore = SecureApiKeyStore(this)
@@ -2768,6 +2771,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             // 开：立刻发累积；关：清掉未发送的累积，之后不再记录/发送。
             if (next) MoonTelemetry.flush(this) else MoonTelemetry.clearPending(this)
             showMoonNotice(if (next) "已开启匿名上报（错误类型与方案计数，不含照片与提示词）" else "已关闭匿名上报，不再发送", Toast.LENGTH_SHORT)
+        }
+        settingsUi.checkUpdate.setOnClickListener {
+            MoonAppUpdate.checkManually(this) { status ->
+                settingsUi.checkUpdate.note(status)
+                val pending = MoonAppUpdate.cachedAvailable(this)
+                settingsUi.checkUpdate.value(if (pending != null) "● 新版 ${pending.versionName}" else "")
+            }
         }
         settingsUi.day.setOnClickListener { applyAppearance(MoonAppearance.Choice.DAY) }
         settingsUi.night.setOnClickListener { applyAppearance(MoonAppearance.Choice.NIGHT) }
@@ -5679,7 +5689,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun deferCameraExit(action: () -> Unit): Boolean {
         if (!shutterGate.deferExit(action)) return false
-        showMoonNotice("正在保存原片，稍后打开", Toast.LENGTH_SHORT)
+        showMoonNotice("上一张还在保存中，保存完成后自动打开", Toast.LENGTH_SHORT)
         return true
     }
 
@@ -5773,6 +5783,35 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             return
         }
         check(shutterGate.begin())
+        // Watchdog: a capture callback that never returns must not leave the
+        // shutter busy forever behind a "saving" notice. Rescue staged data
+        // as a plain original, or fail explicitly. Never submits develop.
+        val watchdogSeq = ++shutterCaptureSeq
+        binding.root.postDelayed({
+            if (watchdogSeq == shutterCaptureSeq && shutterGate.busy && !isDestroyed) {
+                shutterCaptureSeq++
+                Log.e(CAMERA_LOG_TAG, "Capture watchdog fired, stagedBytes=" + file.length())
+                runCatching { MoonErrorLog.record(this, "capture-watchdog",
+                    "stagedBytes=" + file.length()) }
+                if (file.isFile && file.length() > 0) {
+                    cameraExecutor.execute {
+                        runCatching {
+                            prepareCapturedPhoto(file, capturedLook, capturedQuality, null,
+                                capturedRecipe, skipAiReason = "拍摄响应超时，只保存原片")
+                        }.onFailure {
+                            runOnUiThread {
+                                finishShutter()
+                                if (!isDestroyed) showError("保存失败",
+                                    "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
+                            }
+                        }
+                    }
+                } else {
+                    finishShutter()
+                    showError("拍摄超时", "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
+                }
+            }
+        }, 90_000L)
         directorLivePose?.suspendFrames(true)
         cancelPreviewRecovery()
         binding.shutterButton.isEnabled = false
@@ -5834,6 +5873,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 .coerceIn(exposureMin, exposureMax)
         }
         fun finishQualityCapture(collected: List<File>) {
+            if (watchdogSeq != shutterCaptureSeq) return // watchdog already rescued/failed this shot
             if (collected.size < frameCount) showMoonNotice(
                 "有 ${frameCount - collected.size} 帧没拍成，已用其余帧出图", Toast.LENGTH_SHORT)
             if (qualityKind == "hdr") runCatching {
@@ -5842,6 +5882,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             showCapturedShutterFeedback()
             try {
                 cameraExecutor.execute {
+                  try {
                     collected.forEach {
                         ImageUtils.correctLandscapeCaptureOrientation(it, stillTargetRotation,
                             lensRotation?.first, lensRotation?.second)
@@ -5869,6 +5910,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         presetId = capturedPresetId, instantPrint = instantTicket, dateImprint = dateImprint,
                         outputLongEdge = capturedOutputLongEdge)
                     if (belowTarget) runOnUiThread { if (!ultraSelected) resumeCameraSession(rebind = true) }
+                  } catch (error: Throwable) {
+                    // Processing died before saving: fall back to saving the
+                    // plain original, never leave the shutter busy or pretend.
+                    Log.e(CAMERA_LOG_TAG, "Capture processing failed, saving plain original", error)
+                    runCatching { MoonErrorLog.record(this@MainActivity, "capture-process",
+                        "${error.javaClass.simpleName}: ${error.message}") }
+                    runCatching {
+                        prepareCapturedPhoto(file, capturedLook, capturedQuality, null, capturedRecipe,
+                            skipAiReason = "处理中断，只保存原片")
+                    }.onFailure {
+                        runOnUiThread {
+                            finishShutter()
+                            if (!isDestroyed) showError("保存失败",
+                                "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
+                        }
+                    }
+                  }
                 }
             } catch (_: java.util.concurrent.RejectedExecutionException) {
                 logShutterTiming("recover_on_restart", shutterTappedAt, timingMode)
@@ -6022,19 +6080,32 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (source.renameTo(renamed)) renamed else source
         }
         val originalInfo = ImageUtils.readOriginalInfo(captureSource)
+        // Otto principle: the original must be safely on disk BEFORE any
+        // develop job is submitted. Verify the saved row is readable;
+        // on failure abort develop entirely (no points charged) and say so.
         val originalUri: Uri? = try {
-            if (discardOriginal) null else saveOriginalCopy(captureSource)
-        } catch (_: Exception) {
+            check(originalInfo != null && captureSource.isFile && captureSource.length() > 0) {
+                "Captured photo data is unreadable"
+            }
+            if (discardOriginal) null else {
+                val savedUri = saveOriginalCopy(captureSource)
+                check(verifySavedOriginal(savedUri)) { "Saved original could not be read back" }
+                savedUri
+            }
+        } catch (error: Exception) {
+            Log.e(CAMERA_LOG_TAG, "Saving original to gallery failed", error)
+            runCatching { MoonErrorLog.record(this, "save-original",
+                "${error.javaClass.simpleName}: ${error.message}") }
             val kept = retainOriginal(captureSource)
             runOnUiThread {
                 finishShutter()
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (kept != null) {
                     AlertDialog.Builder(this).setTitle("已拍到，暂未保存到相册")
-                        .setMessage("原片已留在 Moon。腾出空间后可重试保存，无需重拍，也不会上传。")
+                        .setMessage("原片还没保存到相册，已留在 Moon 里。未提交冲洗、不扣点。腾出空间后可重试保存，无需重拍。")
                         .setPositiveButton("重试保存") { _, _ -> retryRecoveredOriginals() }
                         .setNegativeButton("稍后", null).show()
-                } else showError("保存失败", "本次照片未能保留，请确认存储空间后再拍摄。")
+                } else showError("保存失败", "本次照片未能保存，未提交冲洗、不扣点。请确认存储空间后再拍摄。")
             }
             return
         }
@@ -6100,6 +6171,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val name = originalName(file)
         return GallerySaver.findCompleted(this, name) ?: GallerySaver.saveFile(this, file, name)
     }
+
+    /** Read-back check: a saved original only counts if its bytes are readable. */
+    private fun verifySavedOriginal(uri: Uri): Boolean = runCatching {
+        contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize > 0 } == true
+    }.getOrDefault(false)
 
     private fun recoveryDirectory() = File(filesDir, "original_recovery")
     private val recoveryFallback = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -6391,7 +6467,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }.toSet()
         File(filesDir, "pending").listFiles()?.forEach { file ->
             if (file.absolutePath !in tracked) {
-                if (file.name.startsWith("capture_") && ImageUtils.readOriginalInfo(file) != null) {
+                if ((file.name.startsWith("capture_") || file.name.startsWith("direct_")) &&
+                    ImageUtils.readOriginalInfo(file) != null) {
                     if (runCatching { GallerySaver.findCompleted(this, originalName(file)) }.getOrNull() != null) file.delete()
                     else retainOriginal(file)
                 } else file.delete()

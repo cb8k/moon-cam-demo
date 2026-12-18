@@ -91,7 +91,7 @@ open class GenerationWorker(
                         val current = generationStore.find(job.id)
                         if (current?.status == GenerationStatus.PROCESSING) {
                             val message = honest(job, "照片太大，内存不足，冲洗已暂停。原片已保留。")
-                            generationStore.pause(job.id, message)
+                            pauseWithRescue(job, message)
                             GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
                         }
                     }
@@ -100,7 +100,7 @@ open class GenerationWorker(
                         val current = generationStore.find(job.id)
                         if (current?.status == GenerationStatus.PROCESSING) {
                             val message = honest(job, "冲洗中断，已保留原片。请先核对服务商账单。")
-                            generationStore.pause(job.id, message)
+                            pauseWithRescue(job, message)
                             GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
                         }
                     }
@@ -122,6 +122,34 @@ open class GenerationWorker(
         else message.replace("原片已保留", "原图未保留（已按设置不保存原图）")
             .replace("已保留原片", "原图未保留（已按设置不保存原图）")
             .replace("原片不覆盖", "原图未保留（已按设置不保存原图）")
+
+
+    /**
+     * P0 1.5.4: a paused/failed develop must never lose the photo. When the
+     * user chose not to keep the AI-direct original, rescue it into the
+     * gallery on pause instead of leaving it as an invisible temp file.
+     */
+    private fun pauseWithRescue(job: PendingGeneration, message: String,
+        evidence: GenerationPauseEvidence = GenerationPauseEvidence.SEND_UNCERTAIN) {
+        var finalMessage = message
+        if (job.discardOriginal) {
+            val source = File(job.sourcePath)
+            if (source.isFile) {
+                val name = "MOONCAM_ORIGINAL_" +
+                    source.nameWithoutExtension.removePrefix("direct_").removePrefix("capture_") + ".jpg"
+                val saved = runCatching {
+                    GallerySaver.findCompleted(applicationContext, name)
+                        ?: GallerySaver.saveFile(applicationContext, source, name)
+                }.getOrNull()
+                if (saved != null) {
+                    finalMessage = message
+                        .replace("原图未保留（已按设置不保存原图）", "原图已保存到相册")
+                        .let { if (it.contains("原图已保存到相册")) it else "$it 原图已保存到相册。" }
+                }
+            }
+        }
+        generationStore.pause(job.id, finalMessage, evidence)
+    }
 
     private fun processQueuedJob(job: PendingGeneration): Result {
         if (isStopped || Thread.currentThread().isInterrupted || !generationStore.claimQueued(job.id)) return Result.success()
@@ -166,7 +194,7 @@ open class GenerationWorker(
             val message = if (route == MoonQueuedApiRoute.Legacy && configuration.revision(job.provider) == job.configRevision)
                 "${job.provider.displayName} 的密钥或工作区不可用"
             else honest(job, "服务配置已变更或不可用。原片已保留，请从相册重新选择配方和服务。")
-            generationStore.pause(job.id, message, GenerationPauseEvidence.NOT_SENT)
+            pauseWithRescue(job, message, GenerationPauseEvidence.NOT_SENT)
             GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
             return Result.success()
         }
@@ -211,14 +239,14 @@ open class GenerationWorker(
             }
             val evidence = if (error.safeToRetryUnsent) GenerationPauseEvidence.NOT_SENT
                            else GenerationPauseEvidence.SEND_UNCERTAIN
-            generationStore.pause(job.id, message, evidence)
+            pauseWithRescue(job, message, evidence)
             GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
             Result.success()
         } catch (error: Exception) {
             val message = "冲洗中断，扣费状态未知。请先核对服务商账单。"
             MoonErrorLog.record(applicationContext, "develop:${job.provider.name}",
                 "${error.javaClass.simpleName}: ${error.message ?: message}")
-            generationStore.pause(job.id, message)
+            pauseWithRescue(job, message)
             GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
             Result.success()
         }

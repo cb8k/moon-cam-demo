@@ -37,8 +37,8 @@ android {
         if (providers.gradleProperty("moonQaAbi").orNull == "arm64-v8a") {
             ndk.abiFilters.add("arm64-v8a")
         }
-        versionCode = 208
-        versionName = "1.5.3"
+        versionCode = 209
+        versionName = "1.5.4"
     }
 
     sourceSets.named("main") {
@@ -92,8 +92,11 @@ android {
         }
         release {
             isDebuggable = false
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // P0 hotfix 1.5.4: 1.5.3 was the first R8-minified release and
+            // photo saving broke on device. Ship unminified (the codegen
+            // every pre-1.5.3 build used) until R8 is re-verified on hardware.
+            isMinifyEnabled = false
+            isShrinkResources = false
             if (moonSigningReady) signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
