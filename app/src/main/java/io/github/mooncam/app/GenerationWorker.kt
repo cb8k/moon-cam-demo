@@ -48,7 +48,14 @@ open class GenerationWorker(
                 PendingGeneration::localSaveFailures,
                 PendingGeneration::createdAt
             )
-            if (job != null) saveReadyResult(job)
+            if (job != null) {
+                try { saveReadyResult(job) }
+                catch (error: OutOfMemoryError) {
+                    // 本机保存 OOM 不能崩进程循环重试：记一次失败走重试策略，成片文件保留。
+                    Log.w(LOG_TAG, "Out of memory saving completed image", error)
+                    localSaveFailed(job, recoverable = true, "成片已取得，但本机内存不足暂未保存。")
+                }
+            }
             // Do not use Result.retry(): backoff on this unique chain blocks all later outputs.
             if (generationStore.list().any {
                     it.status == GenerationStatus.READY_TO_SAVE && LocalSaveRetryPolicy.canTry(it.localSaveFailures)
@@ -138,8 +145,13 @@ open class GenerationWorker(
                 val name = "MOONCAM_ORIGINAL_" +
                     source.nameWithoutExtension.removePrefix("direct_").removePrefix("capture_") + ".jpg"
                 val saved = runCatching {
-                    GallerySaver.findCompleted(applicationContext, name)
+                    val uri = GallerySaver.findCompleted(applicationContext, name)
                         ?: GallerySaver.saveFile(applicationContext, source, name)
+                    // 读回校验：空/坏行不算已保存，不能在文案里假报。
+                    val size = applicationContext.contentResolver
+                        .openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
+                    check(size > 0) { "Rescued original is empty" }
+                    uri
                 }.getOrNull()
                 if (saved != null) {
                     finalMessage = message
@@ -218,7 +230,10 @@ open class GenerationWorker(
                 canSend = { !isStopped && !Thread.currentThread().isInterrupted }
             )
             val resultFile = File(source.parentFile, "moon_result_${job.id}.jpg")
-            resultFile.outputStream().use { it.write(MoonWatermark.apply(applicationContext, edit.jpegBytes)) }
+            val resultBytes = MoonWatermark.apply(applicationContext, edit.jpegBytes)
+            check(resultBytes.isNotEmpty()) { "Provider returned an empty image" }
+            resultFile.outputStream().use { it.write(resultBytes) }
+            check(resultFile.length() == resultBytes.size.toLong()) { "Result file write truncated" }
             generationStore.markResultReady(job.id, resultFile.absolutePath, edit.actualCostUsd)
             // Failure to save capability evidence must not demote a decoded, ready-to-save result.
             runCatching(snapshot.recordImageOutput).onFailure { Log.w(LOG_TAG, "Unable to record provider capability") }
@@ -243,7 +258,9 @@ open class GenerationWorker(
             GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
             Result.success()
         } catch (error: Exception) {
-            val message = "冲洗中断，扣费状态未知。请先核对服务商账单。"
+            val message = if (error is java.io.IOException)
+                "成片可能已取得但本机写入失败（多为存储空间不足）。请先腾空间，不要直接重新提交以免重复扣费。"
+            else "冲洗中断，扣费状态未知。请先核对服务商账单。"
             MoonErrorLog.record(applicationContext, "develop:${job.provider.name}",
                 "${error.javaClass.simpleName}: ${error.message ?: message}")
             pauseWithRescue(job, message)
@@ -324,7 +341,7 @@ open class GenerationWorker(
                 job.id,
                 GenerationEvents.STATUS_COMPLETED,
                 uri = uri,
-                error = if (overwriteFellBack) "覆盖原图未获授权或格式不支持，已另存成片" else null,
+                error = if (overwriteFellBack) "覆盖原图没成功，已另存成片，原图未改动" else null,
                 inputUri = job.inputUri ?: job.originalGalleryUri
             )
         } catch (error: Exception) {

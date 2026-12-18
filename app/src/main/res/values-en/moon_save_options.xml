@@ -2,9 +2,9 @@
 <resources>
     <string name="moon_save_options_group">Save options</string>
     <string name="moon_save_keep_direct_original">Keep original in AI Direct</string>
-    <string name="moon_save_keep_direct_original_note">On by default. Off: only the generated photo is kept; the original is temporary and cannot be recovered if generation fails</string>
+    <string name="moon_save_keep_direct_original_note">On by default. Off: a successful AI Direct shot keeps only the generated photo; if development fails or pauses, the original is saved back to the gallery automatically</string>
     <string name="moon_save_overwrite_on_edit">Overwrite original when editing</string>
-    <string name="moon_save_overwrite_on_edit_note">Off by default. On: development and local film write back to the original file instead of saving a copy; photos from other apps ask for system permission first</string>
+    <string name="moon_save_overwrite_on_edit_note">Off by default. On: development and local film write back to the original file instead of saving a copy; photos from other apps ask for system permission first, and non-JPEG or unauthorized photos are saved as copies</string>
     <string name="moon_save_on">On</string>
     <string name="moon_save_off">Off</string>
 </resources>

@@ -108,6 +108,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private companion object {
         const val CAMERA_LOG_TAG = "MoonCam"
+        const val PHOTO_MIN_FREE_BYTES = 20L * 1024 * 1024
+        const val VIDEO_MIN_FREE_BYTES = 50L * 1024 * 1024
         const val FOCUS_METERING_SIZE = 0.12f
         const val EXPOSURE_METERING_SIZE = 0.35f
         const val NIGHT_ENTER_LUX = 24f
@@ -883,6 +885,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
      */
     private fun withOverwriteConsent(uris: List<Uri>, proceed: (Set<Uri>) -> Unit) {
         if (!MoonSaveOptions.overwriteOnEdit(this)) { proceed(emptySet()); return }
+        if (overwriteConsentCallback != null) {
+            // 已有授权请求在途：不能覆盖回调让前一个流程静默死掉，本次直接另存。
+            showMoonNotice("已有覆盖授权请求进行中，本次将另存成片", Toast.LENGTH_LONG)
+            proceed(emptySet()); return
+        }
         val overwritable = uris.filter { MoonSaveOptions.isOverwritableType(this, it) }
         val owned = overwritable.filter { MoonSaveOptions.canOverwriteWithoutConsent(this, it) }.toSet()
         val needConsent = overwritable.filter { MoonSaveOptions.needsWriteConsent(this, it) }
@@ -1720,7 +1727,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (videoMode) { toggleVideoRecording(); return }
         if (timerRemaining > 0) { cancelCameraCountdown(); return }
         if (captureTimerSec == 0) { capturePhoto(); return }
-        if (!cameraStreamReady || !isCameraViewVisible() || shutterGate.busy) return
+        if (!cameraStreamReady || !isCameraViewVisible() || shutterGate.busy) {
+            if (isCameraViewVisible()) blockNotice(
+                if (shutterGate.busy) "上一张还在处理，稍等一下" else "相机还没准备好，稍等一下")
+            return
+        }
         timerRemaining = captureTimerSec
         binding.cameraCountdown.text = timerRemaining.toString()
         binding.cameraCountdown.visibility = View.VISIBLE
@@ -3342,7 +3353,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             return
         }
         pendingFilmSaves.incrementAndGet()
-        filmExecutor.execute {
+        val task = Runnable {
             val result = runCatching { LocalFilmRenderer.save(applicationContext, source, film, strength, dateImprint) }
             pendingFilmSaves.decrementAndGet()
             runOnUiThread {
@@ -3351,6 +3362,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     else showMoonNotice("滤镜副本未保存，原片仍在", Toast.LENGTH_LONG)
                 }
             }
+        }
+        runCatching { filmExecutor.execute(task) }.onFailure {
+            pendingFilmSaves.decrementAndGet()
+            showMoonNotice("滤镜副本未保存，原片仍在", Toast.LENGTH_LONG)
         }
     }
 
@@ -4201,7 +4216,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun selectLens(mode: LensMode) {
         if (recordingBlocks()) return
-        if (maxPixelShot != null || !binding.shutterButton.isEnabled) return
+        if (maxPixelShot != null || !binding.shutterButton.isEnabled) {
+            blockNotice("上一张还在处理，稍等一下"); return
+        }
         if (ultraSelected && mode != LensMode.WIDE) {
             showMoonNotice("200 MP 仅使用 1× 主摄，关闭后可切换镜头", Toast.LENGTH_SHORT)
             return
@@ -4246,14 +4263,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         if (deviceTuning.isNearbyLens(minimum)) minZoomRatio else null
                     } else null
             LensMode.CUSTOM -> return
-        } ?: return
+        } ?: run {
+            blockNotice("当前镜头不支持这个焦段")
+            return
+        }
         lensMode = mode
-        activeCamera.cameraControl.setZoomRatio(zoom)
+        val request = activeCamera.cameraControl.setZoomRatio(zoom)
+        request.addListener({
+            if (camera === activeCamera && runCatching { request.get() }.isFailure)
+                blockNotice("变焦没成功，仍是当前焦段")
+        }, ContextCompat.getMainExecutor(this))
     }
 
     private fun toggleCameraFacing() {
         if (recordingBlocks()) return
-        if (maxPixelShot != null || !binding.shutterButton.isEnabled) return
+        if (maxPixelShot != null || !binding.shutterButton.isEnabled) {
+            blockNotice("上一张还在处理，稍等一下"); return
+        }
         if (ultraSelected) {
             showMoonNotice("200 MP 仅使用后置 1×，关闭后可切换前摄", Toast.LENGTH_SHORT)
             return
@@ -5343,9 +5369,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     @android.annotation.SuppressLint("MissingPermission")
     private fun toggleVideoRecording(cuePlayed: Boolean = false) {
-        if (cuePending || drawerOpen) return
+        if (cuePending) {
+            // 开录提示音期间再点快门 = 取消，不能静默吞掉后照常开录。
+            cueTicket++
+            cuePending = false
+            updateRetroControls()
+            showMoonNotice("已取消开始录像", Toast.LENGTH_SHORT)
+            return
+        }
+        if (drawerOpen) setDrawer(false)
         if (recording != null) { stopVideoRecording(); return }
-        if (!isAppResumed || !isCameraViewVisible() || !videoMode || recordingStopping || awaitingAudioPermission) return
+        if (recordingStopping) { blockNotice("录像正在保存，稍等一下"); return }
+        if (!isAppResumed || !isCameraViewVisible() || !videoMode || awaitingAudioPermission) return
+        if (usableStorageBytes() < VIDEO_MIN_FREE_BYTES) {
+            showError("存储空间不足", "剩余空间太少，录像容易中断。腾出空间后再录。")
+            return
+        }
         if (recordStartPendingUntil != 0L) {
             clearPendingRecordingStart()
             showMoonNotice("已取消开始录像", Toast.LENGTH_SHORT)
@@ -5414,12 +5453,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         binding.videoTimer.text = "● %02d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
                     }
                     is androidx.camera.video.VideoRecordEvent.Finalize -> {
+                        recordingStopSeq++
                         recording = null
                         retroRecordingStarted = false
                         recordingStopping = false
                         silentNextVideo = false
                         renderCameraChrome()
-                        val saved = !event.hasError() && event.outputResults.outputUri != Uri.EMPTY
+                        val saved = !event.hasError() && event.outputResults.outputUri != Uri.EMPTY &&
+                            event.recordingStats.recordedDurationNanos > 0L
                         Log.i(CAMERA_LOG_TAG, "MOON_RECORD_FINALIZE saved=$saved error=${event.error} durationNs=${event.recordingStats.recordedDurationNanos}")
                         if (saved) {
                             if (isAppResumed && soundBody != null) cameraSounds?.afterRecording(soundBody, retroSoundsEnabled())
@@ -5427,6 +5468,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         } else if (event.outputResults.outputUri == Uri.EMPTY) {
                             showMoonNotice("录像中断，未生成文件", Toast.LENGTH_LONG)
                         } else inspectInterruptedVideo(event.outputResults.outputUri)
+                        // saved=false 且 uri 非空时上面已走 inspect 分支核实可读性。
                         if (videoFilterRecovery.consumeAfterFinalize() && videoMode && isCameraViewVisible()) {
                             resumeCameraSession(rebind = true)
                         }
@@ -5658,10 +5700,26 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         row.setOnTouchListener(touch)
     }
 
+    private var recordingStopSeq = 0
     private fun stopVideoRecording() {
         val active = recording ?: return
         if (!recordingStopping) {
             recordingStopping = true
+            renderCameraChrome()
+            showMoonNotice("正在保存录像…", Toast.LENGTH_SHORT)
+            // Finalize 永不到达时不能永久卡在「录像中」：超时释放状态并明说去相册确认。
+            val seq = ++recordingStopSeq
+            binding.root.postDelayed({
+                if (seq == recordingStopSeq && recordingStopping && !isDestroyed) {
+                    recording = null
+                    recordingStopping = false
+                    retroRecordingStarted = false
+                    silentNextVideo = false
+                    renderCameraChrome()
+                    showMoonNotice("录像保存超时，请到相册确认这段视频", Toast.LENGTH_LONG)
+                    if (videoMode && isCameraViewVisible()) resumeCameraSession(rebind = true)
+                }
+            }, 20_000L)
             active.stop()
         }
     }
@@ -5701,6 +5759,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         showMoonNotice(message, Toast.LENGTH_SHORT)
     }
 
+    private fun usableStorageBytes(): Long = runCatching {
+        android.os.StatFs(filesDir.absolutePath).availableBytes
+    }.getOrDefault(Long.MAX_VALUE)
+
     private fun recordingBlocks(): Boolean {
         if (recording == null && !recordingStopping) return false
         blockNotice("正在录像，先结束录像再操作")
@@ -5716,6 +5778,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (!isCameraViewVisible() || !binding.shutterButton.isEnabled || camera == null || !cameraStreamReady || shutterGate.busy) {
             if (isCameraViewVisible()) blockNotice(
                 if (shutterGate.busy) "上一张还在处理，稍等一下" else "相机还没准备好，稍等一下")
+            return
+        }
+        if (usableStorageBytes() < PHOTO_MIN_FREE_BYTES) {
+            showError("存储空间不足", "剩余空间太少，这张拍了也存不下。腾出空间后再拍。")
             return
         }
         val shutterTappedAt = SystemClock.elapsedRealtime()
@@ -5794,7 +5860,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 runCatching { MoonErrorLog.record(this, "capture-watchdog",
                     "stagedBytes=" + file.length()) }
                 if (file.isFile && file.length() > 0) {
-                    cameraExecutor.execute {
+                    val rescue = Runnable {
                         runCatching {
                             prepareCapturedPhoto(file, capturedLook, capturedQuality, null,
                                 capturedRecipe, skipAiReason = "拍摄响应超时，只保存原片")
@@ -5806,6 +5872,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             }
                         }
                     }
+                    // 执行器被拒/已关停时换独立线程兜底，不能崩也不能永久 busy。
+                    runCatching { cameraExecutor.execute(rescue) }
+                        .onFailure { Thread(rescue, "moon-capture-rescue").start() }
                 } else {
                     finishShutter()
                     showError("拍摄超时", "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
@@ -5930,6 +5999,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
             } catch (_: java.util.concurrent.RejectedExecutionException) {
                 logShutterTiming("recover_on_restart", shutterTappedAt, timingMode)
+                // 不能只记日志等 90 秒看门狗：独立线程直接按原片保存并释放快门。
+                Thread({
+                    runCatching {
+                        prepareCapturedPhoto(file, capturedLook, capturedQuality, null,
+                            capturedRecipe, skipAiReason = "处理中断，只保存原片")
+                    }.onFailure {
+                        runOnUiThread {
+                            finishShutter()
+                            if (!isDestroyed) showError("保存失败",
+                                "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
+                        }
+                    }
+                }, "moon-capture-rescue").start()
             }
         }
         lateinit var shootFrame: (Int) -> Unit
@@ -6109,6 +6191,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             return
         }
+        // 自定义文件夹授权失效时 GallerySaver 会改存 Moon 相册保住照片，
+        // 但不能让用户以为存进了自己选的文件夹。
+        val savedElsewhere = originalUri?.let { uri ->
+            MoonPhotoDestination.choice(this) == MoonPhotoDestination.Choice.CUSTOM &&
+                MoonPhotoDestination.activeGrantMissing(this)
+        } == true
         val printBitmap = if (instantPrint) runCatching {
             android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(captureSource)) { decoder, info, _ ->
                 val (width, height) = OriginalCaptureProfile.previewDimensions(info.size.width, info.size.height, 512)
@@ -6133,6 +6221,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             lastOriginalInfo = originalInfo
             if (instantPrint && retroChrome && retroBody==RetroCameraBody.INSTANT) retroShell.savedPhoto(printBitmap)
             finishShutter()
+            if (savedElsewhere) showMoonNotice(
+                "自定义文件夹授权已失效，原片已改存 Moon 相册，请在设置里重新授权", Toast.LENGTH_LONG)
             if (provider != null && authorizedRevision != null &&
                 enqueueEnhancement(captureSource, preview, look, quality, provider, recipe, originalGalleryUri = originalUri, discardOriginal = discardOriginal,
                     expectedConfigRevision = authorizedRevision, presetId = presetId, outputLongEdge = outputLongEdge)) {
@@ -6172,9 +6262,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         return GallerySaver.findCompleted(this, name) ?: GallerySaver.saveFile(this, file, name)
     }
 
-    /** Read-back check: a saved original only counts if its bytes are readable. */
+    /** Read-back check: a saved original only counts if it decodes as an image. */
     private fun verifySavedOriginal(uri: Uri): Boolean = runCatching {
-        contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize > 0 } == true
+        val size = contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
+        if (size <= 0) return@runCatching false
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, bounds)
+        }
+        bounds.outWidth > 0 && bounds.outHeight > 0
     }.getOrDefault(false)
 
     private fun recoveryDirectory() = File(filesDir, "original_recovery")
@@ -6192,14 +6288,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var recoverySaving = false
     private var recoveryOffered = false
     private fun retryRecoveredOriginals() {
-        if (recoverySaving || isDestroyed || shutterGate.busy) return
+        if (isDestroyed) return
+        if (recoverySaving || shutterGate.busy) {
+            showMoonNotice("正在处理照片，稍后再重试保存", Toast.LENGTH_SHORT)
+            return
+        }
         recoverySaving = true
-        cameraExecutor.execute {
+        val task = Runnable {
             val files = (recoveryDirectory().listFiles().orEmpty().toList() + recoveryFallback.map(::File))
                 .filter { it.isFile }.distinctBy { it.name }
             var count = 0
             files.forEach { file ->
-                if (runCatching { saveOriginalCopy(file) }.isSuccess) {
+                // 读回校验通过才删恢复副本，空/坏行不算已保存。
+                val saved = runCatching {
+                    val uri = saveOriginalCopy(file)
+                    check(verifySavedOriginal(uri)) { "Saved original could not be read back" }
+                }.isSuccess
+                if (saved) {
                     if (file.delete()) recoveryFallback.remove(file.absolutePath)
                     count++
                 }
@@ -6211,6 +6316,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     showMoonNotice("已保存 $count 张，仍待保存 ${files.size - count} 张", Toast.LENGTH_LONG)
                 }
             }
+        }
+        runCatching { cameraExecutor.execute(task) }.onFailure {
+            Thread(task, "moon-recovery-save").start()
         }
     }
 
@@ -6481,7 +6589,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val requestPhoto = displayedPhotoUri
         val request = ++libraryRequest
         galleryExecutor.execute {
-            val loaded = runCatching { GallerySaver.listEditedPhotos(this) }.getOrNull() ?: return@execute
+            val loaded = runCatching { GallerySaver.listEditedPhotos(this) }.getOrNull()
+            if (loaded == null) {
+                runOnUiThread { if (!isDestroyed) blockNotice("相册读取失败，显示的可能不是最新照片") }
+                return@execute
+            }
             val links = importLinkStore.snapshot()
             val details = importLinkStore.resultDetails()
             runOnUiThread {
@@ -8409,7 +8521,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val outgoing = runCatching { AgentHandoff(this).preparePhotoShare(uri) }
             runOnUiThread {
                 if (isDestroyed || isFinishing) return@runOnUiThread
-                outgoing.onSuccess { startActivity(Intent.createChooser(it, "分享不含定位的副本")) }
+                outgoing.onSuccess {
+                    runCatching { startActivity(Intent.createChooser(it, "分享不含定位的副本")) }
+                        .onFailure { showError("无法分享", "没有可接收照片的应用。") }
+                }
                     .onFailure { showError("无法分享", "无法读取当前版本。") }
             }
         }
@@ -8770,6 +8885,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             }
                             MoonAi4kExport.Result.AlreadyAtLeast4k ->
                                 showMoonNotice(getString(R.string.moon_ai_4k_already), Toast.LENGTH_SHORT)
+                            MoonAi4kExport.Result.FolderGrantMissing ->
+                                showMoonNotice("自定义文件夹授权已失效，请在设置里重新授权或改用 Moon 相册", Toast.LENGTH_LONG)
                             MoonAi4kExport.Result.Failed ->
                                 showMoonNotice(getString(R.string.moon_ai_4k_failed), Toast.LENGTH_SHORT)
                         }

@@ -44,7 +44,8 @@ internal object MoonAiDirectOutput {
 
     // Maximum edge is invariant under EXIF rotation; read the MediaStore header, not pixels.
     fun verifySaved(resolver: ContentResolver, uri: Uri, longEdge: Int?) {
-        if (longEdge == null) return
+        // longEdge 为空（普通冲洗）也要验：已存在的同名行可能是空/坏文件，
+        // 不验就当成片已保存并删临时文件，是假成功丢图。
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         try {
             val input = resolver.openInputStream(uri) ?: throw IOException("Cannot read saved AI result")
@@ -52,8 +53,8 @@ internal object MoonAiDirectOutput {
         } catch (_: OutOfMemoryError) {
             throw IOException("Not enough memory to verify the AI result")
         }
-        check(maxOf(options.outWidth, options.outHeight) == longEdge &&
-            minOf(options.outWidth, options.outHeight) > 0 && options.outMimeType == "image/jpeg") {
+        check(options.outWidth > 0 && options.outHeight > 0 && options.outMimeType == "image/jpeg" &&
+            (longEdge == null || maxOf(options.outWidth, options.outHeight) == longEdge)) {
             "Saved AI result dimensions do not match the requested resolution"
         }
     }

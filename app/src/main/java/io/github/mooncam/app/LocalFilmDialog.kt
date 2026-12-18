@@ -296,6 +296,15 @@ internal fun AppCompatActivity.showLocalFilm(
         publishDraft()
         dialog.setCancelable(false)
         dialog.setCanceledOnTouchOutside(false)
+        // 保存异常缓慢时不能无限锁死对话框：90 秒后允许关闭，任务继续，
+        // 完成后副本会出现在相册（onSaved 在对话框关闭后不再回调）。
+        feedback.postDelayed({
+            if (saving && dialog.isShowing) {
+                dialog.setCancelable(true)
+                dialog.setCanceledOnTouchOutside(true)
+                feedback.text = "保存时间较长，可以先关闭；完成后副本会出现在相册。"
+            }
+        }, 90_000L)
         mark()
         val strength = slider.progress
         feedback.text = if (overwriteUri != null) "正在本机覆盖原图，不上传。" else "正在本机保存副本，不上传。"

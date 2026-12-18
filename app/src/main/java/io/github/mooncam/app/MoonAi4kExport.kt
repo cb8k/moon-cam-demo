@@ -18,6 +18,7 @@ internal object MoonAi4kExport {
     sealed interface Result {
         data class Saved(val uri: Uri, val width: Int, val height: Int) : Result
         data object AlreadyAtLeast4k : Result
+        data object FolderGrantMissing : Result
         data object Failed : Result
     }
 
@@ -31,6 +32,8 @@ internal object MoonAi4kExport {
         var staged: Uri? = null
         var bitmap: Bitmap? = null
         try {
+            // 自定义文件夹授权失效要明说，不能混在通用「导出失败」里。
+            if (MoonPhotoDestination.activeGrantMissing(context)) return Result.FolderGrantMissing
             val destination = MoonPhotoDestination.writePath(context, GalleryPaths.Kind.AI)
             lateinit var target: MoonAi4kGeometry.Dimensions
             val decoded = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, source)) { decoder, info, _ ->

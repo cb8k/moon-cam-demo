@@ -21,8 +21,10 @@ object GallerySaver {
 
     fun saveFile(context: Context, source: File, displayName: String): Uri {
         check(source.isFile && source.length() > 0) { "No photo data was captured" }
+        val expected = source.length()
         return save(context, displayName) { output ->
-            check(source.inputStream().use { it.copyTo(output) } > 0) { "Photo data became unavailable" }
+            // 截断拷贝（磁盘满等）不能算保存成功：字节数必须与源文件一致。
+            check(source.inputStream().use { it.copyTo(output) } == expected) { "Photo data became unavailable" }
         }
     }
 
@@ -36,13 +38,17 @@ object GallerySaver {
             "image/gif" -> "gif"; "image/bmp" -> "bmp"
             else -> error("Unsupported photo")
         }
+        val expected = source.length()
+        check(expected > 0) { "No photo data was captured" }
         return save(context, "MOONCAM_ORIGINAL_${java.util.UUID.randomUUID()}.$extension", mime) {
-            out -> source.inputStream().use { input -> check(input.copyTo(out) > 0) }
+            out -> source.inputStream().use { input -> check(input.copyTo(out) == expected) }
         }
     }
 
-    fun saveBytes(context: Context, bytes: ByteArray, displayName: String): Uri =
-        save(context, displayName) { output -> output.write(bytes) }
+    fun saveBytes(context: Context, bytes: ByteArray, displayName: String): Uri {
+        check(bytes.isNotEmpty()) { "No photo data was captured" }
+        return save(context, displayName) { output -> output.write(bytes) }
+    }
 
     fun saveEditedFile(
         context: Context,
@@ -88,9 +94,33 @@ object GallerySaver {
                 "Edited photo is not a readable JPEG"
             }
             val resolver = context.contentResolver
-            resolver.openOutputStream(target, "wt")?.use { out ->
-                check(temp.inputStream().use { it.copyTo(out) } > 0) { "Photo data became unavailable" }
-            } ?: error("Unable to open the original photo for overwrite")
+            // "wt" 先截断原文件：写一半失败（磁盘满/IO）原图就没了。
+            // 先把原图备份到 cache，写入失败时原样恢复，再抛错让调用方另存。
+            val backup = File.createTempFile("moon-overwrite-backup-", ".jpg", context.cacheDir)
+            try {
+                val backedUp = resolver.openInputStream(target)?.use { input ->
+                    backup.outputStream().use { input.copyTo(it) }
+                } ?: error("Unable to read the original photo for overwrite")
+                check(backedUp > 0 && backedUp == backup.length()) { "Unable to back up the original photo" }
+                try {
+                    resolver.openOutputStream(target, "wt")?.use { out ->
+                        check(temp.inputStream().use { it.copyTo(out) } == temp.length()) {
+                            "Photo data became unavailable"
+                        }
+                    } ?: error("Unable to open the original photo for overwrite")
+                    val written = resolver.openFileDescriptor(target, "r")?.use { it.statSize } ?: -1L
+                    check(written == temp.length()) { "Overwritten photo size mismatch" }
+                } catch (error: Exception) {
+                    runCatching {
+                        resolver.openOutputStream(target, "wt")?.use { out ->
+                            backup.inputStream().use { it.copyTo(out) }
+                        }
+                    }
+                    throw error
+                }
+            } finally {
+                backup.delete()
+            }
             runCatching {
                 resolver.update(
                     target,
@@ -115,11 +145,16 @@ object GallerySaver {
         return known.chunked(100).firstNotNullOfOrNull { paths ->
             val slots = paths.joinToString(",") { "?" }
             context.contentResolver.query(
-                images, arrayOf(MediaStore.Images.Media._ID),
+                images, arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.SIZE),
                 "${MediaStore.Images.Media.DISPLAY_NAME} = ? AND $pathColumn IN ($slots) AND ${MediaStore.Images.Media.IS_PENDING} = 0",
                 (listOf(displayName) + paths.map { it + "/" }).toTypedArray(),
                 "${MediaStore.Images.Media._ID} DESC"
-            )?.use { if (it.moveToFirst()) ContentUris.withAppendedId(images, it.getLong(0)) else null }
+            )?.use {
+                // 0 字节的已发布行（写一半被发布/系统异常）不算保存成功，
+                // 否则调用方会删掉手里的唯一副本。
+                if (it.moveToFirst() && it.getLong(1) > 0)
+                    ContentUris.withAppendedId(images, it.getLong(0)) else null
+            }
         }
     }
 
@@ -241,6 +276,19 @@ object GallerySaver {
             to.setAttribute(ExifInterface.TAG_SOFTWARE, "Moon-Cam")
             to.setAttribute(ExifInterface.TAG_USER_COMMENT, "Moon-Cam photographic development")
             to.saveAttributes()
+        }
+        // 剥离失败不能静默：JPEG 成片若还带着 GPS/XMP，抛错让调用方重试/另存，
+        // 不能把带定位的成片当已清理发布。
+        val isJpeg = runCatching {
+            destination.inputStream().use { it.read() == 0xFF && it.read() == 0xD8 }
+        }.getOrDefault(false)
+        if (isJpeg) {
+            val check = ExifInterface(destination.absolutePath)
+            val leaked = listOf(
+                ExifInterface.TAG_GPS_LATITUDE, ExifInterface.TAG_GPS_LONGITUDE,
+                ExifInterface.TAG_XMP
+            ).any { check.getAttribute(it) != null }
+            check(!leaked) { "Edited photo still carries location metadata" }
         }
     }
 

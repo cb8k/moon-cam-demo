@@ -235,7 +235,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     val aiDirectResolution = Row(c.getString(R.string.moon_ai_direct_resolution_title), "image", "down",
         secondary = c.getString(R.string.moon_ai_direct_resolution_note))
     val presets = Row(c.getString(R.string.moon_settings_ai_recipes), "layers")
-    val watermark = Row("成片签名", "moon", secondary = "开启后提示词自动带签名，融入画面风格，原片不动")
+    val watermark = Row("成片签名", "moon", secondary = "开启后 AI 成片提示词自动带签名，融入画面风格；本地滤镜与原片不动")
         .apply { setOnClickListener {
             MoonWatermark.setEnabled(c, !MoonWatermark.enabled(c))
             refreshWatermarkRows()
@@ -255,7 +255,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         val label = MoonWatermark.text(c)
         watermark.value(if (on) "开启" else "关闭")
         watermark.note(if (on) "提示词签名「${label.ifEmpty { "仅月牙" }}」· ${MoonWatermark.corner(c).label} · 融入风格 · 原片不动"
-            else "开启后提示词自动带签名，融入画面风格，原片不动")
+            else "开启后 AI 成片提示词自动带签名，融入画面风格；本地滤镜与原片不动")
         watermarkText.value(label.ifEmpty { "仅月牙" })
         watermarkCorner.value(MoonWatermark.corner(c).label)
         watermarkLocal.value(if (MoonWatermark.localOverlayEnabled(c)) "开启" else "关闭")
@@ -270,6 +270,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             setText(MoonWatermark.text(c))
             setSelection(text.length)
             hint = "如 Moon-Cam，留空只留月牙"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(MoonWatermark.MAX_TEXT))
             contentDescription = "签名文字"
             setTextColor(fg); setHintTextColor(muted)
             isSaveEnabled = false
@@ -831,13 +832,13 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             add(card, 6)
         }
         section("原片在本机",
-            "拍照和本地胶片滤镜都在手机上完成，不联网。原片和处理版分开保存，处理结果另存新版本，永远不覆盖原图。")
+            "拍照和本地胶片滤镜都在手机上完成，不联网。默认原片和处理版分开保存、处理结果另存新版本；只有你在设置 · 存储里主动开启「修图覆盖原图」后，冲洗与本地滤镜才会写回原文件，关闭「AI 直出保留原图」后直出成功只留成片（冲洗失败时原图会自动存回相册）。")
         section("AI 冲洗",
-            "AI 冲洗是可选功能。用自己的 API 时，每张照片经确认后，副本直连所选服务商（火山方舟、阿里百炼、OpenAI 等）。密钥加密存在本机，发送与计费按服务商规则。")
+            "AI 冲洗是可选功能。用自己的 API 时，手动冲洗逐张确认，AI 直出在首次确认后按快门自动发送；照片副本直连所选服务商（火山方舟、阿里百炼、OpenAI 等），不经过 Moon 服务器。密钥加密存在本机，发送与计费按服务商规则。")
         section("权限",
             "App 只申请相机、麦克风（录像收音）、相册读写、通知和前台服务权限。不申请定位，不读通讯录。照片副本发送前会去掉定位信息。")
         section("匿名上报",
-            "匿名错误与用量上报默认开启，可在设置 · 反馈里关闭。上报的只有：错误类型与脱敏摘要、方案使用计数（自定义方案只记为 custom）、App 版本与时间。不上报照片、提示词内容、账号标识、设备 id 与密钥。关闭后不再记录和发送，未发送的累积会一并清掉。完整错误日志只存在本机，发送错误报告邮件前可先查看。")
+            "匿名错误与用量上报默认开启，可在设置 · 反馈里关闭。上报的只有：错误类型与脱敏摘要、方案使用计数（自定义方案只记为 custom）、App 版本与时间。不上报照片、提示词内容、账号标识、设备 id 与密钥。关闭后不再发送，未发送的累积会一并清掉，关闭期间的错误也不会在重新开启时补报；本机错误日志仍会记录（只存在本机，供你发错误报告邮件前查看）。")
     }
 
     fun show(requested: Page) {
@@ -924,9 +925,14 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                     privacyPage
                 )
                 add(text(MoonAbout.INTRO, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 10)
-                MoonAppUpdate.cachedAvailable(c)?.let { pending ->
-                    checkUpdate.value("● 新版 ${pending.versionName}")
-                    checkUpdate.note("有新版本 ${pending.versionName}，点按在 App 内更新")
+                val pendingUpdate = MoonAppUpdate.cachedAvailable(c)
+                if (pendingUpdate != null) {
+                    checkUpdate.value("● 新版 ${pendingUpdate.versionName}")
+                    checkUpdate.note("有新版本 ${pendingUpdate.versionName}，点按在 App 内更新")
+                } else {
+                    // 已更新/缓存过期时清掉旧红点文案，别让行还挂着「新版」。
+                    checkUpdate.value("")
+                    checkUpdate.note("在 App 内下载并覆盖安装，原片与设置保留")
                 }
                 group("更新", checkUpdate)
                 heading("更新日志")

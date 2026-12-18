@@ -26,14 +26,15 @@ internal object MoonSaveOptions {
         prefs(context).getBoolean(KEY_KEEP_DIRECT_ORIGINAL, true)
 
     fun setKeepDirectOriginal(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean(KEY_KEEP_DIRECT_ORIGINAL, value).apply()
+        // commit：开关刚拨完就被强杀/重启也不能回退到旧值。
+        prefs(context).edit().putBoolean(KEY_KEEP_DIRECT_ORIGINAL, value).commit()
     }
 
     fun overwriteOnEdit(context: Context): Boolean =
         prefs(context).getBoolean(KEY_OVERWRITE_ON_EDIT, false)
 
     fun setOverwriteOnEdit(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean(KEY_OVERWRITE_ON_EDIT, value).apply()
+        prefs(context).edit().putBoolean(KEY_OVERWRITE_ON_EDIT, value).commit()
     }
 
     /** 结果是 JPEG，只覆盖 JPEG 条目，避免把 JPEG 字节写进 PNG/HEIC 文件名里。 */

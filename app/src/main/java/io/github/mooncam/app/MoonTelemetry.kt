@@ -137,6 +137,8 @@ internal object MoonTelemetry {
 
         val body = JSONObject().put("events", events).toString()
             .toRequestBody("application/json".toMediaType())
+        // 发送前最后一刻再查开关：用户刚关掉就别再发这一批。
+        if (!enabled(app)) return
         val request = Request.Builder().url(URL).post(body).build()
         client.newCall(request).execute().use { response ->
             // 400 = 这批事件格式不被接受，重发永远还是 400：直接丢弃推进

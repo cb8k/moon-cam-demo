@@ -18,6 +18,7 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.TimeUnit
 
 /**
@@ -40,10 +41,16 @@ internal object MoonAppUpdate {
     private const val KEY_LAST_CHECK = "last_check_ms"
     private const val KEY_DISMISSED = "dismissed_version_code"
     private const val KEY_CACHED = "cached_manifest"
+    private const val KEY_LAST_ATTEMPT = "last_attempt_ms"
     private const val AUTO_CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
 
-    private val executor = Executors.newSingleThreadExecutor()
+    // 检查与下载分开排队：下载再久，手动检查也不会卡在它后面无反馈。
+    private val checkExecutor = Executors.newSingleThreadExecutor()
+    private val downloadExecutor = Executors.newSingleThreadExecutor()
+    private val checking = AtomicBoolean(false)
     @Volatile private var downloading = false
+    @Volatile private var downloadCall: okhttp3.Call? = null
+    @Volatile private var downloadCanceled = false
 
     data class Release(
         val versionCode: Long,
@@ -76,6 +83,10 @@ internal object MoonAppUpdate {
             .build()
         return runCatching {
             client().newCall(request).execute().use { response ->
+                val finalUrl = response.request.url
+                if (finalUrl.scheme != "https" || finalUrl.host != "moon.oblivia.cc") {
+                    return CheckResult.Failed("版本清单地址被重定向到未授权域名")
+                }
                 if (!response.isSuccessful) return CheckResult.Failed("服务器返回 ${response.code}")
                 val body = response.body?.string().orEmpty()
                 val release = parse(c, body)
@@ -107,7 +118,10 @@ internal object MoonAppUpdate {
             sha256 = ch.optString("sha256").trim().lowercase(),
             sizeBytes = ch.optLong("sizeBytes", 0),
             force = ch.optBoolean("force", false),
-        ).takeIf { it.versionCode > 0 && it.sha256.length == 64 }
+        ).takeIf {
+            it.versionCode > 0 && it.versionName.isNotBlank() &&
+                it.sha256.matches(Regex("[0-9a-f]{64}"))
+        }
     }.getOrNull()
 
     /** 上次查到的新版（给设置行红点/文案用，不发网络）。 */
@@ -125,18 +139,29 @@ internal object MoonAppUpdate {
     fun autoCheck(activity: Activity) {
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val last = prefs.getLong(KEY_LAST_CHECK, 0)
-        if (System.currentTimeMillis() - last < AUTO_CHECK_INTERVAL_MS &&
-            cachedAvailable(activity)?.force != true
+        val forceCached = cachedAvailable(activity)?.force == true
+        if (System.currentTimeMillis() - last < AUTO_CHECK_INTERVAL_MS && !forceCached) return
+        // 上次检查失败（多半离线）时 1 小时内不再重试，避免每次冷启动都发请求；
+        // 强制更新的缓存不受此限。手动检查不受影响。
+        val lastAttempt = prefs.getLong(KEY_LAST_ATTEMPT, 0)
+        if (!forceCached && System.currentTimeMillis() - lastAttempt < 60L * 60 * 1000 &&
+            lastAttempt > last
         ) return
-        executor.execute {
-            val result = check(activity)
-            if (result is CheckResult.Available) {
-                val dismissed = prefs.getLong(KEY_DISMISSED, 0)
-                if (result.release.force || dismissed != result.release.versionCode) {
-                    activity.runOnUiThread {
-                        if (!activity.isDestroyed && !activity.isFinishing) {
-                            showUpdateDialog(activity, result.release)
-                        }
+        prefs.edit().putLong(KEY_LAST_ATTEMPT, System.currentTimeMillis()).apply()
+        if (!checking.compareAndSet(false, true)) return
+        checkExecutor.execute {
+            try { autoCheckBlocking(activity, prefs) } finally { checking.set(false) }
+        }
+    }
+
+    private fun autoCheckBlocking(activity: Activity, prefs: android.content.SharedPreferences) {
+        val result = check(activity)
+        if (result is CheckResult.Available) {
+            val dismissed = prefs.getLong(KEY_DISMISSED, 0)
+            if (result.release.force || dismissed != result.release.versionCode) {
+                activity.runOnUiThread {
+                    if (!activity.isDestroyed && !activity.isFinishing) {
+                        showUpdateDialog(activity, result.release)
                     }
                 }
             }
@@ -145,9 +170,13 @@ internal object MoonAppUpdate {
 
     /** 设置页「检查更新」手动入口：全程有反馈。 */
     fun checkManually(activity: Activity, onStatus: (String) -> Unit) {
+        if (!checking.compareAndSet(false, true)) {
+            onStatus("正在检查…")
+            return
+        }
         onStatus("正在检查…")
-        executor.execute {
-            val result = check(activity)
+        checkExecutor.execute {
+            val result = try { check(activity) } finally { checking.set(false) }
             activity.runOnUiThread {
                 if (activity.isDestroyed) return@runOnUiThread
                 when (result) {
@@ -179,10 +208,13 @@ internal object MoonAppUpdate {
             .setCancelable(!release.force)
             .setPositiveButton("立即更新") { _, _ -> downloadAndInstall(activity, release) }
         if (!release.force) {
-            builder.setNegativeButton("稍后") { _, _ ->
+            val dismissLater = {
                 activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putLong(KEY_DISMISSED, release.versionCode).apply()
             }
+            builder.setNegativeButton("稍后") { _, _ -> dismissLater() }
+            // 返回键/点外面关掉也算「稍后」，否则下次自动检查又弹同一版。
+            builder.setOnCancelListener { dismissLater() }
         }
         builder.show()
     }
@@ -198,14 +230,20 @@ internal object MoonAppUpdate {
             return
         }
         downloading = true
+        downloadCanceled = false
+        downloadCall = null
         val progress = AlertDialog.Builder(activity)
             .setTitle("正在下载 Moon-Cam ${release.versionName}")
             .setMessage("准备中…")
             .setCancelable(false)
             .setNegativeButton("后台下载") { dialog, _ -> dialog.dismiss() }
+            .setPositiveButton("取消下载") { _, _ ->
+                downloadCanceled = true
+                downloadCall?.cancel()
+            }
             .create()
         progress.show()
-        executor.execute {
+        downloadExecutor.execute {
             val error = runCatching { download(activity, release) { done, total ->
                 activity.runOnUiThread {
                     if (progress.isShowing) {
@@ -221,10 +259,19 @@ internal object MoonAppUpdate {
             activity.runOnUiThread {
                 if (progress.isShowing) progress.dismiss()
                 if (activity.isDestroyed) return@runOnUiThread
-                if (error != null) {
+                if (downloadCanceled) {
+                    Toast.makeText(activity, "已取消下载，已下载部分保留，下次更新可续传", Toast.LENGTH_LONG).show()
+                } else if (error != null) {
+                    val part = File(apkFile(activity, release).parentFile,
+                        apkFile(activity, release).name + ".part")
+                    val resumeNote = if (part.isFile && part.length() > 0) {
+                        "已下载部分保留，点重试会断点续传。"
+                    } else {
+                        "没有可续传的部分，点重试会重新下载。"
+                    }
                     AlertDialog.Builder(activity)
                         .setTitle("更新下载失败")
-                        .setMessage("${error.message ?: "网络中断"}\n\n已下载部分保留，点重试会断点续传。")
+                        .setMessage("${error.message ?: "网络中断"}\n\n$resumeNote")
                         .setPositiveButton("重试") { _, _ -> downloadAndInstall(activity, release) }
                         .setNegativeButton("取消", null)
                         .show()
@@ -236,7 +283,8 @@ internal object MoonAppUpdate {
     }
 
     /** Blocking download with resume + integrity checks. Throws on failure. */
-    private fun download(c: Context, release: Release, onProgress: (Long, Long) -> Unit) {
+    private fun download(c: Context, release: Release, restarted: Boolean = false,
+                         onProgress: (Long, Long) -> Unit) {
         val target = apkFile(c, release)
         val part = File(target.parentFile, target.name + ".part")
         // 已下好且校验过的包直接复用。
@@ -253,9 +301,28 @@ internal object MoonAppUpdate {
             .header("User-Agent", "Moon-Cam/${MoonAbout.versionName(c)}")
             .apply { if (existing > 0) header("Range", "bytes=$existing-") }
             .build()
-        client().newCall(request).execute().use { response ->
-            val finalHost = response.request.url.host
-            require(finalHost in ALLOWED_HOSTS) { "下载地址被重定向到未授权域名" }
+        check(!downloadCanceled) { "已取消下载" }
+        val call = client().newCall(request)
+        downloadCall = call
+        call.execute().use { response ->
+            val finalUrl = response.request.url
+            require(finalUrl.scheme == "https" && finalUrl.host in ALLOWED_HOSTS) {
+                "下载地址被重定向到未授权域名"
+            }
+            if (response.code == 416 && existing > 0) {
+                // 断点已下满（上次下完没来得及改名）或服务端不认这个 Range：
+                // 校验对得上就直接用，对不上删掉从头下，绝不原地重试死循环。
+                if (part.isFile && sha256Of(part) == release.sha256) {
+                    if (target.exists()) target.delete()
+                    check(part.renameTo(target)) { "保存更新包失败" }
+                    verifyPackage(c, target)
+                    return
+                }
+                part.delete()
+                check(!restarted) { "服务器返回 416" }
+                download(c, release, restarted = true, onProgress = onProgress)
+                return
+            }
             require(response.isSuccessful) { "服务器返回 ${response.code}" }
             val body = response.body ?: error("下载内容为空")
             // 服务器不支持断点（回 200 而非 206）时从头下。
@@ -271,6 +338,7 @@ internal object MoonAppUpdate {
                 FileOutputStream(part, append).use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
+                        check(!downloadCanceled) { "已取消下载" }
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
@@ -340,6 +408,10 @@ internal object MoonAppUpdate {
                                 Uri.parse("package:${activity.packageName}"),
                             )
                         )
+                    }.onFailure {
+                        Toast.makeText(activity,
+                            "打不开系统设置页，去系统设置里搜「安装未知应用」给 Moon-Cam 开启",
+                            Toast.LENGTH_LONG).show()
                     }
                 }
                 .setNegativeButton("取消", null)
@@ -347,16 +419,17 @@ internal object MoonAppUpdate {
             return
         }
         val apk = apkFile(activity, release)
-        val uri = FileProvider.getUriForFile(
-            activity, "${activity.packageName}.agent.share", apk,
-        )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { activity.startActivity(intent) }
-            .onFailure {
-                Toast.makeText(activity, "没能拉起系统安装器，请重试", Toast.LENGTH_LONG).show()
+        runCatching {
+            val uri = FileProvider.getUriForFile(
+                activity, "${activity.packageName}.agent.share", apk,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            activity.startActivity(intent)
+        }.onFailure {
+            Toast.makeText(activity, "没能拉起系统安装器，请重试", Toast.LENGTH_LONG).show()
+        }
     }
 }

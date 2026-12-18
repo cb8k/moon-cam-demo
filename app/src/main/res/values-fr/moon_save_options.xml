@@ -2,9 +2,9 @@
 <resources>
     <string name="moon_save_options_group">Options d\'enregistrement</string>
     <string name="moon_save_keep_direct_original">Conserver l\'original en capture IA</string>
-    <string name="moon_save_keep_direct_original_note">Activé par défaut. Désactivé : seule la photo générée est conservée, l\'original temporaire est irrécupérable en cas d\'échec</string>
+    <string name="moon_save_keep_direct_original_note">Activé par défaut. Désactivé : en cas de réussite seule la photo générée est conservée ; en cas d\'échec ou de pause, l\'original est automatiquement réenregistré dans la galerie</string>
     <string name="moon_save_overwrite_on_edit">Écraser l\'original à la retouche</string>
-    <string name="moon_save_overwrite_on_edit_note">Désactivé par défaut. Activé : le développement et le film local réécrivent le fichier d\'origine ; les photos d\'autres apps demandent d\'abord l\'autorisation système</string>
+    <string name="moon_save_overwrite_on_edit_note">Désactivé par défaut. Activé : le développement et le film local réécrivent le fichier d\'origine ; les photos d\'autres apps demandent d\'abord l\'autorisation système, les non-JPEG ou refus sont enregistrés en copie</string>
     <string name="moon_save_on">Activé</string>
     <string name="moon_save_off">Désactivé</string>
 </resources>
