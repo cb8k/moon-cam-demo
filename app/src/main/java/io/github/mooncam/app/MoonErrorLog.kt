@@ -67,11 +67,13 @@ internal object MoonErrorLog {
     /** Plain-text report the user can review before sending by email. */
     fun reportText(context: Context): String {
         val list = entries(context)
-        if (list.isEmpty()) return "暂无错误记录。"
-        return list.joinToString("\n") { e ->
+        val errors = if (list.isEmpty()) "暂无错误记录。" else list.joinToString("\n") { e ->
             "[${e.optString("area")}] ${e.optString("message")} " +
                 "(v${e.optString("version")}, ${e.optString("device")}, Android ${e.optString("android")})"
         }
+        val trace = MoonCaptureTrace.text(context)
+        return if (trace.isBlank()) errors
+        else errors + "\n\n--- 拍摄链路打点（最近） ---\n" + trace.takeLast(12_000)
     }
 
     private fun decode(raw: String?): List<JSONObject> {
@@ -81,4 +83,36 @@ internal object MoonErrorLog {
             List(array.length()) { array.getJSONObject(it) }
         }.getOrDefault(emptyList())
     }
+}
+
+/**
+ * Capture pipeline trace journal: stage timestamps for the shutter -> save
+ * path so a stuck "saving" report can be located from the user's exported
+ * report. Kept in a plain file (not MoonErrorLog entries) so anonymous
+ * telemetry never uploads it; it only leaves the device when the user
+ * sends the error report themselves. No photo data, prompts or keys.
+ */
+internal object MoonCaptureTrace {
+    private const val FILE_NAME = "capture-trace.log"
+    private const val MAX_BYTES = 64 * 1024
+    private val lock = Any()
+
+    fun log(context: Context, stage: String, detail: String = "") {
+        runCatching {
+            val line = "${System.currentTimeMillis()} $stage $detail".trim().take(240) + "\n"
+            synchronized(lock) {
+                val file = java.io.File(context.filesDir, FILE_NAME)
+                if (file.length() > MAX_BYTES) {
+                    val tail = file.readText().takeLast(MAX_BYTES / 2)
+                    file.writeText(tail.substringAfter('\n', tail))
+                }
+                file.appendText(line)
+            }
+            Log.i("MoonCaptureTrace", line.trim())
+        }
+    }
+
+    fun text(context: Context): String = runCatching {
+        java.io.File(context.filesDir, FILE_NAME).takeIf { it.isFile }?.readText().orEmpty()
+    }.getOrDefault("")
 }

@@ -108,6 +108,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private companion object {
         const val CAMERA_LOG_TAG = "MoonCam"
+        const val SHUTTER_BUSY_CAP_MS = 15_000L
         const val PHOTO_MIN_FREE_BYTES = 20L * 1024 * 1024
         const val VIDEO_MIN_FREE_BYTES = 50L * 1024 * 1024
         const val FOCUS_METERING_SIZE = 0.12f
@@ -166,6 +167,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var recipeCovers: RecipeCoverStore
     private lateinit var cameraExecutor: ExecutorService
     private lateinit var galleryExecutor: ExecutorService
+    // 多帧合并/虚化等慢活走独立队列，永远不堵保存原片的 cameraExecutor。
+    private val qualityExecutor = Executors.newSingleThreadExecutor()
+    private var shutterBusySinceMs = 0L
     private lateinit var previews: PhotoPreviewLoader
     private val filmExecutor = Executors.newSingleThreadExecutor()
     private var captureFilm: LocalFilmRecipe? = null
@@ -1237,7 +1241,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (pendingGenerations.any { it.status == GenerationStatus.QUEUED || it.status == GenerationStatus.PROCESSING }) {
             runCatching { GenerationWorkScheduler.enqueue(this) }
         }
-        cameraExecutor.execute { cleanupOrphanPendingFiles() }
+        // 启动清理可能扫很多文件，不能堵住第一张照片的保存队列。
+        galleryExecutor.execute { cleanupOrphanPendingFiles() }
         sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
         rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         lightSensor = sensorManager.getDefaultSensor(Sensor.TYPE_LIGHT)
@@ -5730,6 +5735,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
 
     private fun finishShutter() {
+        if (shutterGate.busy) MoonCaptureTrace.log(this, "shutter-finish",
+            "busyMs=" + (SystemClock.elapsedRealtime() - shutterBusySinceMs))
+        shutterBusySinceMs = 0L
         val exit = shutterGate.finish()
         directorLivePose?.suspendFrames(false)
         if (directorPoseKey != null && !isDestroyed && !isFinishing) syncDirectorOverlay()
@@ -5747,6 +5755,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun deferCameraExit(action: () -> Unit): Boolean {
         if (!shutterGate.deferExit(action)) return false
+        MoonCaptureTrace.log(this, "defer-exit",
+            "busyMs=" + (SystemClock.elapsedRealtime() - shutterBusySinceMs))
         showMoonNotice("上一张还在保存中，保存完成后自动打开", Toast.LENGTH_SHORT)
         return true
     }
@@ -5849,38 +5859,37 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             return
         }
         check(shutterGate.begin())
-        // Watchdog: a capture callback that never returns must not leave the
-        // shutter busy forever behind a "saving" notice. Rescue staged data
-        // as a plain original, or fail explicitly. Never submits develop.
+        shutterBusySinceMs = SystemClock.elapsedRealtime()
+        MoonCaptureTrace.log(this, "shutter-begin",
+            "direct=" + directCapture + " profile=" + captureProfile)
+        // Hard cap: busy must never outlive 15s whatever hangs (CameraX
+        // callback, merge, MediaStore). Force-release the shutter, say so,
+        // and rescue-save staged data on a FRESH thread — never queued
+        // behind the very task that may be stuck on cameraExecutor.
         val watchdogSeq = ++shutterCaptureSeq
         binding.root.postDelayed({
             if (watchdogSeq == shutterCaptureSeq && shutterGate.busy && !isDestroyed) {
                 shutterCaptureSeq++
-                Log.e(CAMERA_LOG_TAG, "Capture watchdog fired, stagedBytes=" + file.length())
+                MoonCaptureTrace.log(this, "watchdog-fire",
+                    "stagedBytes=" + file.length())
                 runCatching { MoonErrorLog.record(this, "capture-watchdog",
                     "stagedBytes=" + file.length()) }
+                finishShutter()
+                showError("拍摄超时",
+                    "这张照片保存超时，已释放快门，未提交冲洗、不扣点。原片如已拍到会自动存回相册。")
                 if (file.isFile && file.length() > 0) {
-                    val rescue = Runnable {
+                    Thread({
                         runCatching {
                             prepareCapturedPhoto(file, capturedLook, capturedQuality, null,
                                 capturedRecipe, skipAiReason = "拍摄响应超时，只保存原片")
                         }.onFailure {
-                            runOnUiThread {
-                                finishShutter()
-                                if (!isDestroyed) showError("保存失败",
-                                    "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
-                            }
+                            MoonCaptureTrace.log(this, "watchdog-rescue-failed",
+                                it.javaClass.simpleName)
                         }
-                    }
-                    // 执行器被拒/已关停时换独立线程兜底，不能崩也不能永久 busy。
-                    runCatching { cameraExecutor.execute(rescue) }
-                        .onFailure { Thread(rescue, "moon-capture-rescue").start() }
-                } else {
-                    finishShutter()
-                    showError("拍摄超时", "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
+                    }, "moon-capture-rescue").start()
                 }
             }
-        }, 90_000L)
+        }, SHUTTER_BUSY_CAP_MS)
         directorLivePose?.suspendFrames(true)
         cancelPreviewRecovery()
         binding.shutterButton.isEnabled = false
@@ -5942,76 +5951,124 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 .coerceIn(exposureMin, exposureMax)
         }
         fun finishQualityCapture(collected: List<File>) {
-            if (watchdogSeq != shutterCaptureSeq) return // watchdog already rescued/failed this shot
+            MoonCaptureTrace.log(this, "frames-collected",
+                "kind=" + qualityKind + " frames=" + collected.size + "/" + frameCount +
+                    " seqOk=" + (watchdogSeq == shutterCaptureSeq))
+            if (watchdogSeq != shutterCaptureSeq) {
+                // Watchdog already released the shutter; a late callback must
+                // still save the plain original (same display name dedupes
+                // against the watchdog rescue), never silently drop it.
+                val plain = collected.getOrElse(collected.size / 2) { collected.firstOrNull() }
+                if (plain != null && plain.isFile && plain.length() > 0) {
+                    Thread({
+                        runCatching {
+                            prepareCapturedPhoto(plain, capturedLook, capturedQuality, null,
+                                capturedRecipe, skipAiReason = "拍摄响应超时，只保存原片")
+                        }
+                        collected.filter { it !== plain }.forEach { it.delete() }
+                    }, "moon-capture-late-save").start()
+                }
+                return
+            }
             if (collected.size < frameCount) showMoonNotice(
                 "有 ${frameCount - collected.size} 帧没拍成，已用其余帧出图", Toast.LENGTH_SHORT)
             if (qualityKind == "hdr") runCatching {
                 camera?.cameraControl?.setExposureCompensationIndex(baseExposureIndex)
             }
             showCapturedShutterFeedback()
-            try {
-                cameraExecutor.execute {
-                  try {
-                    collected.forEach {
-                        ImageUtils.correctLandscapeCaptureOrientation(it, stillTargetRotation,
-                            lensRotation?.first, lensRotation?.second)
-                    }
-                    when (qualityKind) {
-                        "hdr" -> if (!MoonQualityCapture.mergeMertens(collected, file)) {
-                            // Fusion failed: keep the 0 EV frame as the original.
+            // Save-first: the plain original lands in the gallery and the
+            // shutter releases BEFORE any multi-frame merge. Merge runs in
+            // the background and overwrites the saved original only on
+            // success; a hung/slow merge can never block saving again.
+            val plain = when (qualityKind) {
+                "hdr" -> collected.getOrElse(collected.size / 2) { collected.first() }
+                else -> collected.first()
+            }
+            val saveTask = Runnable {
+                try {
+                    ImageUtils.correctLandscapeCaptureOrientation(plain, stillTargetRotation,
+                        lensRotation?.first, lensRotation?.second)
+                    // Keep merge inputs: copies survive prepareCapturedPhoto
+                    // deleting the plain staging file.
+                    val mergeInputs = if (qualityKind == "single") emptyList() else
+                        collected.mapNotNull { frame ->
                             runCatching {
-                                val mid = collected.getOrElse(collected.size / 2) { collected.first() }
-                                if (mid !== file) mid.copyTo(file, overwrite = true)
-                            }
+                                val copy = File.createTempFile("quality_frame_", ".jpg",
+                                    File(filesDir, "pending").apply { mkdirs() })
+                                frame.copyTo(copy, overwrite = true)
+                                ImageUtils.correctLandscapeCaptureOrientation(copy,
+                                    stillTargetRotation, lensRotation?.first, lensRotation?.second)
+                                copy
+                            }.getOrNull()
                         }
-                        "denoise" -> if (!MoonQualityCapture.mergeDenoise(collected, file))
-                            runOnUiThread { showMoonNotice("多帧合并没成功，已按单张原片保存", Toast.LENGTH_SHORT) }
-                        "portrait" -> if (!MoonQualityCapture.portraitBlur(file))
-                            runOnUiThread { showMoonNotice("本机虚化没成功，已按单张原片保存", Toast.LENGTH_SHORT) }
-                    }
-                    collected.filter { it !== file }.forEach { it.delete() }
-                    val belowTarget = requested200 && !verify200(file)
+                    collected.filter { it !== plain }.forEach { it.delete() }
+                    val belowTarget = requested200 && !verify200(plain)
                     if (belowTarget) {
                         runOnUiThread { disable200("这张未达到 200 MP：已按实际尺寸保存原片，并退出 200 MP") }
                     }
-                    prepareCapturedPhoto(file, capturedLook, capturedQuality, directProvider, capturedRecipe, capturedFilm,
-                        localFilmStrength = capturedFilmStrength, authorizedRevision = authorizedRevision, skipAiReason = skipAiReason,
-                        presetId = capturedPresetId, instantPrint = instantTicket, dateImprint = dateImprint,
+                    val originalUri = prepareCapturedPhoto(plain, capturedLook, capturedQuality,
+                        directProvider, capturedRecipe, capturedFilm,
+                        localFilmStrength = capturedFilmStrength, authorizedRevision = authorizedRevision,
+                        skipAiReason = skipAiReason, presetId = capturedPresetId,
+                        instantPrint = instantTicket, dateImprint = dateImprint,
                         outputLongEdge = capturedOutputLongEdge)
                     if (belowTarget) runOnUiThread { if (!ultraSelected) resumeCameraSession(rebind = true) }
-                  } catch (error: Throwable) {
-                    // Processing died before saving: fall back to saving the
-                    // plain original, never leave the shutter busy or pretend.
-                    Log.e(CAMERA_LOG_TAG, "Capture processing failed, saving plain original", error)
+                    if (mergeInputs.isNotEmpty() && originalUri != null) {
+                        qualityExecutor.execute {
+                            val mergeStarted = SystemClock.elapsedRealtime()
+                            MoonCaptureTrace.log(this, "merge-start", "kind=" + qualityKind)
+                            val merged = File.createTempFile("quality_merged_", ".jpg",
+                                File(filesDir, "pending").apply { mkdirs() })
+                            val ok = runCatching {
+                                when (qualityKind) {
+                                    "hdr" -> MoonQualityCapture.mergeMertens(mergeInputs, merged)
+                                    "denoise" -> MoonQualityCapture.mergeDenoise(mergeInputs, merged)
+                                    "portrait" -> {
+                                        mergeInputs.first().copyTo(merged, overwrite = true)
+                                        MoonQualityCapture.portraitBlur(merged)
+                                    }
+                                    else -> false
+                                }
+                            }.getOrDefault(false)
+                            MoonCaptureTrace.log(this, "merge-done",
+                                "kind=" + qualityKind + " ok=" + ok +
+                                    " ms=" + (SystemClock.elapsedRealtime() - mergeStarted))
+                            if (ok && merged.isFile && merged.length() > 0) {
+                                val replaced = runCatching {
+                                    GallerySaver.overwriteEditedFile(this, originalUri, merged,
+                                        mergeInputs.first())
+                                }.isSuccess
+                                MoonCaptureTrace.log(this, "merge-overwrite", "ok=" + replaced)
+                                runOnUiThread {
+                                    if (!isDestroyed) {
+                                        loadPhotoLibrary(preferredUri = originalUri)
+                                        if (!replaced) showMoonNotice(
+                                            "画质合并没写回，已保留单张原片", Toast.LENGTH_SHORT)
+                                    }
+                                }
+                            } else runOnUiThread {
+                                if (!isDestroyed) showMoonNotice(
+                                    "多帧合并没成功，已按单张原片保存", Toast.LENGTH_SHORT)
+                            }
+                            mergeInputs.forEach { it.delete() }
+                            merged.delete()
+                        }
+                    } else mergeInputs.forEach { it.delete() }
+                } catch (error: Throwable) {
+                    Log.e(CAMERA_LOG_TAG, "Capture save failed", error)
+                    MoonCaptureTrace.log(this, "save-task-failed",
+                        error.javaClass.simpleName + ": " + error.message)
                     runCatching { MoonErrorLog.record(this@MainActivity, "capture-process",
                         "${error.javaClass.simpleName}: ${error.message}") }
-                    runCatching {
-                        prepareCapturedPhoto(file, capturedLook, capturedQuality, null, capturedRecipe,
-                            skipAiReason = "处理中断，只保存原片")
-                    }.onFailure {
-                        runOnUiThread {
-                            finishShutter()
-                            if (!isDestroyed) showError("保存失败",
-                                "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
-                        }
+                    runOnUiThread {
+                        finishShutter()
+                        if (!isDestroyed) showError("保存失败",
+                            "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
                     }
-                  }
                 }
-            } catch (_: java.util.concurrent.RejectedExecutionException) {
-                logShutterTiming("recover_on_restart", shutterTappedAt, timingMode)
-                // 不能只记日志等 90 秒看门狗：独立线程直接按原片保存并释放快门。
-                Thread({
-                    runCatching {
-                        prepareCapturedPhoto(file, capturedLook, capturedQuality, null,
-                            capturedRecipe, skipAiReason = "处理中断，只保存原片")
-                    }.onFailure {
-                        runOnUiThread {
-                            finishShutter()
-                            if (!isDestroyed) showError("保存失败",
-                                "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
-                        }
-                    }
-                }, "moon-capture-rescue").start()
+            }
+            runCatching { cameraExecutor.execute(saveTask) }.onFailure {
+                Thread(saveTask, "moon-capture-save").start()
             }
         }
         lateinit var shootFrame: (Int) -> Unit
@@ -6030,12 +6087,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                                 reportExposure()
                             }
                             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                                MoonCaptureTrace.log(this@MainActivity, "callback-saved",
+                                    "frame=" + frame + " ms=" +
+                                        (SystemClock.elapsedRealtime() - shutterTappedAt))
                                 logShutterTiming("staged_jpeg", shutterTappedAt, timingMode)
                                 reportExposure()
                                 if (frame + 1 < frameFiles.size) shootFrame(frame + 1)
                                 else finishQualityCapture(frameFiles.toList())
                             }
                             override fun onError(exception: ImageCaptureException) {
+                                MoonCaptureTrace.log(this@MainActivity, "callback-error",
+                                    "frame=" + frame + " code=" + exception.imageCaptureError)
+                                if (watchdogSeq != shutterCaptureSeq) return // watchdog handled it
                                 logShutterTiming("failed", shutterTappedAt, timingMode)
                                 if (frame > 0) {
                                     // Keep the frames already collected.
@@ -6134,11 +6197,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     reportExposure()
                     showCapturedShutterFeedback()
                     cameraExecutor.execute {
+                      try {
                         ImageUtils.correctLandscapeCaptureOrientation(file, stillTargetRotation, requestedDegrees, uprightDegrees)
                         val belowTarget = !verify200(file)
                         if (belowTarget) runOnUiThread { disable200("这张未达到 200 MP：已按实际尺寸保存原片") }
                         prepareCapturedPhoto(file, look, quality, null, recipe, handoffPreset = handoffPreset)
                         runOnUiThread { resumeCameraSession() }
+                      } catch (error: Throwable) {
+                        MoonCaptureTrace.log(this@MainActivity, "maxpixel-save-failed",
+                            error.javaClass.simpleName)
+                        runOnUiThread {
+                            finishShutter()
+                            if (!isDestroyed) showError("保存失败",
+                                "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
+                            resumeCameraSession()
+                        }
+                      }
                     }
                 }
             }
@@ -6153,7 +6227,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         localFilmStrength: Int = 70, handoffPreset: GradePreset? = null,
         authorizedRevision: String? = null, skipAiReason: String? = null, presetId: String? = null,
         instantPrint: Boolean = false, dateImprint: String? = null, outputLongEdge: Int? = null
-    ) {
+    ): Uri? {
+        val prepareStarted = SystemClock.elapsedRealtime()
+        MoonCaptureTrace.log(this, "prepare-start",
+            "bytes=" + source.length() + " provider=" + (provider != null))
         // AI 直出不保留原图：只在确实要送冲洗时才不进相册；
         // 文件改 direct_ 前缀，孤儿清理直接删除，不会被原片恢复捞回。
         val discardOriginal = provider != null && !MoonSaveOptions.keepDirectOriginal(this)
@@ -6189,8 +6266,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         .setNegativeButton("稍后", null).show()
                 } else showError("保存失败", "本次照片未能保存，未提交冲洗、不扣点。请确认存储空间后再拍摄。")
             }
-            return
+            MoonCaptureTrace.log(this, "prepare-save-failed",
+                "ms=" + (SystemClock.elapsedRealtime() - prepareStarted))
+            return null
         }
+        MoonCaptureTrace.log(this, "prepare-saved",
+            "ms=" + (SystemClock.elapsedRealtime() - prepareStarted) +
+                " discard=" + discardOriginal)
         // 自定义文件夹授权失效时 GallerySaver 会改存 Moon 相册保住照片，
         // 但不能让用户以为存进了自己选的文件夹。
         val savedElsewhere = originalUri?.let { uri ->
@@ -6253,6 +6335,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (reason != null) showMoonNotice("原片已保存，未发送冲洗：$reason", Toast.LENGTH_LONG)
             }
         }
+        return originalUri
     }
 
     private fun originalName(file: File) = "MOONCAM_ORIGINAL_" + file.nameWithoutExtension.removePrefix("capture_") + ".jpg"
@@ -9667,6 +9750,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         directorExecutor.shutdown()
         profileProbeExecutor.shutdownNow()
         filmExecutor.shutdown()
+        qualityExecutor.shutdownNow()
         galleryExecutor.shutdownNow()
         clearTimelineTiles()
         previews.close()
