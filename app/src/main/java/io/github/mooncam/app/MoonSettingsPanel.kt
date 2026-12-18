@@ -239,6 +239,9 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         watermarkText.value(label.ifEmpty { "仅月牙" })
         watermarkCorner.value(MoonWatermark.corner(c).label)
         watermarkLocal.value(if (MoonWatermark.localOverlayEnabled(c)) "开启" else "关闭")
+        // 主开关关时本机叠加不生效：子项置灰不可点，避免半死开关。
+        watermarkLocal.isEnabled = on
+        watermarkLocal.alpha = if (on) 1f else .45f
     }
 
     private fun editWatermarkText() {

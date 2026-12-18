@@ -4,13 +4,13 @@
     <string name="moon_intro2_continue">"Continuer"</string>
     <string name="moon_intro2_start">"Commencer à photographier"</string>
     <string name="moon_intro3_direct_title">"Choisissez un rendu avant de photographier"</string>
-    <string name="moon_intro3_direct_body">"Glissez vers AI Direct, faites monter le panneau pour choisir une recette, puis déclenchez. L'original est conservé à part, jamais écrasé."</string>
+    <string name="moon_intro3_direct_body">"Glissez vers AI Direct, touchez la flèche vers le haut en bas ou faites monter le panneau pour choisir une recette, puis déclenchez. L'original est conservé à part, jamais écrasé."</string>
     <string name="moon_intro3_market_title">"Deux cents recettes, choisissez-en une"</string>
     <string name="moon_intro3_market_body">"La bibliothèque est classée par scène, cherchable et prête pour les favoris. Ajoutez vos prompts et continuez à modifier le résultat."</string>
     <string name="moon_intro3_develop_title">"Votre API, votre labo"</string>
     <string name="moon_intro3_develop_body">"Choisissez une photo et une recette, confirmez chaque envoi. La clé reste chiffrée sur le téléphone, l'original ne bouge pas et les résultats sont enregistrés à part."</string>
     <string name="moon_intro3_director_title">"Enfin, déplacez-la juste un peu"</string>
-    <string name="moon_intro3_director_body">"Placez la personne dans le cadre et mettez l'horizon à niveau. Le directeur donne deux lignes, le reste vous appartient."</string>
+    <string name="moon_intro3_director_body">"Placez la personne dans le cadre et mettez l'horizon à niveau. 64 modèles portent des lignes de visage à suivre, le reste vous appartient."</string>
     <string name="moon_intro3_try_direct">"Essayer AI Direct"</string>
     <string name="moon_intro3_pick_recipe">"Choisir une recette"</string>
     <string name="moon_intro3_try_director">"Essayer le directeur"</string>

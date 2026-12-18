@@ -91,6 +91,7 @@
     <string name="moon_help2_favorites_a">"收藏和换封面互不影响，都不会触发生成。
 1. 打开有方案记录的 AI 成片，在方案名旁点星收藏。
 2. 点方案名，可用当前这张图做封面。
+收藏为空时，去分类里长按方案即可收藏，滤镜面板里长按滤镜同理。
 历史成片没有对应方案时显示「方案未知」，这类成片不能收藏。"</string>
     <string name="moon_help2_api_config_q">"自备 API 怎样配置"</string>
     <string name="moon_help2_api_config_a">"在设置里配置，密钥加密保存在本机。

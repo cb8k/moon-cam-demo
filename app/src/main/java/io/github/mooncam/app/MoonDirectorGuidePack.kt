@@ -29,6 +29,8 @@ internal object MoonDirectorGuidePack {
     private const val MAX_STROKES = 64
     private const val MAX_POINTS = 16
     private val ID_RE = Regex("[A-Za-z0-9_-]{1,64}")
+    // 低于此版本的缓存/云端包整包丢弃，回退内置线（1.5.1 内置为 v4 贴合线，旧 v3 缓存不能覆盖）。
+    private const val MIN_VERSION = 4
 
     internal class Pack(val version: Int, val guides: Map<String, List<DirectorStroke>>)
 
@@ -138,7 +140,7 @@ internal object MoonDirectorGuidePack {
     internal fun parse(text: String): Pack {
         val root = JSONObject(text)
         val version = root.optInt("version", 0)
-        require(version > 0) { "version must be positive" }
+        require(version >= MIN_VERSION) { "version $version below minimum $MIN_VERSION" }
         val guidesJson = root.optJSONObject("guides") ?: error("missing guides")
         require(guidesJson.length() in 1..MAX_TEMPLATES) { "guides count out of range" }
         val guides = mutableMapOf<String, List<DirectorStroke>>()

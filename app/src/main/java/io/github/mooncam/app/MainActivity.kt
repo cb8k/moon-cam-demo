@@ -1153,6 +1153,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         // 构图导演线云端更新：同为公开只读，启动静默拉取，失败用缓存/内置。
         MoonDirectorGuidePack.fetch(this) { result ->
             if (result is MoonDirectorGuidePack.FetchResult.Updated) {
+                if (!isDestroyed) syncDirectorOverlay()
                 showMoonNotice("构图导演线已更新", Toast.LENGTH_SHORT)
             }
         }
@@ -1650,9 +1651,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
     private fun runCameraShutter() {
         if (directorOneShot.armed) {
+            // 武装时快门只取消一键辅助，不顺带拍照（与取景提示「点此取消」一致）。
             stopDirectorOneShot()
             syncDirectorOverlay()
+            showMoonNotice(getString(R.string.moon_director_assist_canceled), Toast.LENGTH_SHORT)
+            return
         }
+        // 选构图/滤镜面板打开时快门仍可见可点：先收面板再走视频/拍照，
+        // 不能被 toggleVideoRecording 的 drawerOpen 守卫静默吞掉（录像中也要能停录）。
+        if (drawerOpen) setDrawer(false)
         if (videoMode) { toggleVideoRecording(); return }
         if (timerRemaining > 0) { cancelCameraCountdown(); return }
         if (captureTimerSec == 0) { capturePhoto(); return }
@@ -4542,6 +4549,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (!drawerOpen) cancelDirectorDrawerDrag()
             return
         }
+        if (open) cancelCameraCountdown() // 打开抽屉与构图面板/设置/模式切换一致，先取消倒计时。
         val followedFinger = open && directorDrawerDragPreview && directorInPhoto() && !directCapture
         if (directorDrawerDragPreview && !followedFinger) cancelDirectorDrawerDrag()
         directorDrawerDragPreview = false
@@ -4669,7 +4677,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 MoonDirectorTemplate.recommended(null).map { it.id }.toSet() else emptySet()
             val options = listOf(MoonDirectorPanel.Template("moon_director_clear","自由拍摄","清除模板","全部",
                 recommended = true)) + MoonDirectorTemplate.builtIns.map {
-                MoonDirectorPanel.Template(it.id, it.title, it.hint, it.category, recommended = it.id in recommended,
+                MoonDirectorPanel.Template(it.id, it.title, it.previewHint(usingFrontCamera), it.category, recommended = it.id in recommended,
                     guide = if (it.category.contains("人像")) MoonDirectorPanel.Guide.OUTLINE else MoonDirectorPanel.Guide.COMPOSITION)
             }
             val referenceOptions = localDirectorReferences.map {
@@ -5624,7 +5632,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             stopDirectorOneShot()
             syncDirectorOverlay()
         }
-        if (drawerOpen || !isCameraViewVisible() || !binding.shutterButton.isEnabled || camera == null || !cameraStreamReady || shutterGate.busy) return
+        if (drawerOpen) setDrawer(false)
+        if (!isCameraViewVisible() || !binding.shutterButton.isEnabled || camera == null || !cameraStreamReady || shutterGate.busy) return
         val shutterTappedAt = SystemClock.elapsedRealtime()
         val flow = currentCaptureFlow()
         val preparedProvider = if (directCapture && !localOnly) editingProvider() else null

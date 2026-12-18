@@ -4,13 +4,13 @@
     <string name="moon_intro2_continue">"続ける"</string>
     <string name="moon_intro2_start">"撮影を始める"</string>
     <string name="moon_intro3_direct_title">"撮る前に、仕上がりを選ぶ"</string>
-    <string name="moon_intro3_direct_body">"AIダイレクトへ横に滑らせ、上にスワイプしてレシピを選び、シャッターを押すだけ。原片は別に保存され、上書きされません。"</string>
+    <string name="moon_intro3_direct_body">"AIダイレクトへ横に滑らせ、下部の上向き矢印をタップするかパネルを上にスワイプしてレシピを選び、シャッターを押すだけ。原片は別に保存され、上書きされません。"</string>
     <string name="moon_intro3_market_title">"二百以上のレシピから一つ選ぶ"</string>
     <string name="moon_intro3_market_body">"ライブラリはシーン別で、検索もお気に入りもできます。自分のプロンプトも入れて、結果をさらに編集できます。"</string>
     <string name="moon_intro3_develop_title">"自分のAPIで、暗室へ"</string>
     <string name="moon_intro3_develop_body">"写真とレシピを選び、送信ごとに確認。キーは端末内に暗号化保存され、原片はそのまま、結果は別に保存されます。"</string>
     <string name="moon_intro3_director_title">"最後に、少し動かして合わせる"</string>
-    <string name="moon_intro3_director_body">"人物を枠に入れ、地平線を水平に。ディレクターが出すのは2本の線だけ、あとはあなた次第です。"</string>
+    <string name="moon_intro3_director_body">"人物を枠に入れ、地平線を水平に。64テンプレートに顔のラインがあり、合わせるだけ。あとはあなた次第です。"</string>
     <string name="moon_intro3_try_direct">"AIダイレクトを試す"</string>
     <string name="moon_intro3_pick_recipe">"レシピを選ぶ"</string>
     <string name="moon_intro3_try_director">"ディレクターを試す"</string>

@@ -157,7 +157,11 @@ internal object MoonTelemetry {
             .take(80)
         val cleanArea = area.replace(Regex("[^A-Za-z0-9_\\-:]"), "").take(40)
             .ifBlank { "error" }
-        return if (summary.isBlank()) cleanArea else "$cleanArea: $summary".take(120)
+        val raw = if (summary.isBlank()) cleanArea else "$cleanArea: $summary"
+        // 服务端 name 只许字母数字 _-. 与汉字、最长 80：冒号/空格/尖括号等
+        // 一律折成下划线并截断，否则整批事件被拒。
+        return raw.replace(Regex("[^A-Za-z0-9_\\-.\u4e00-\u9fff]+"), "_")
+            .trim('_').take(80).trim('_').ifBlank { "error" }
     }
 
     private fun readCounts(context: Context): MutableMap<String, Int> {

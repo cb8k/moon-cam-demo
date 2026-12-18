@@ -4,13 +4,13 @@
     <string name="moon_intro2_continue">"继续"</string>
     <string name="moon_intro2_start">"开始拍摄"</string>
     <string name="moon_intro3_direct_title">"拍之前，先挑个样子"</string>
-    <string name="moon_intro3_direct_body">"横滑到 AI 直出，上滑挑一条方案，按下快门直接出片。原片另存，不被覆盖。"</string>
+    <string name="moon_intro3_direct_body">"横滑切到 AI 直出，点底部向上箭头或上滑打开面板，挑一条方案，按下快门直接出片。原片另存，不被覆盖。"</string>
     <string name="moon_intro3_market_title">"二百多条，挑一条顺眼的"</string>
     <string name="moon_intro3_market_body">"方案库按场景分好，可搜索、收藏。自己的提示词也能放进来，成片可以继续改。"</string>
     <string name="moon_intro3_develop_title">"用自己的 API，交给暗房"</string>
     <string name="moon_intro3_develop_body">"选好照片，挑一条方案，逐张确认后发送。密钥加密保存在本机，原片仍在本机，成片另存。"</string>
     <string name="moon_intro3_director_title">"最后，挪一挪就对了"</string>
-    <string name="moon_intro3_director_body">"把人放进框里，把地平线对平。导演只给两条线，剩下的你说了算。"</string>
+    <string name="moon_intro3_director_body">"把人放进框里，把地平线对平。64 个模板带面部线，照着线挪一挪，剩下的你说了算。"</string>
     <string name="moon_intro3_try_direct">"试试 AI 直出"</string>
     <string name="moon_intro3_pick_recipe">"去挑一条"</string>
     <string name="moon_intro3_try_director">"试试导演"</string>

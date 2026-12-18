@@ -91,6 +91,7 @@ Enregistrement et export n'envoient rien ; le fichier reste chez vous."</string>
     <string name="moon_help2_favorites_a">"Favori et couverture sont indépendants, et aucun ne lance de travail.
 1. Ouvrez un résultat IA avec recette et touchez l'étoile près du nom.
 2. Touchez le nom de la recette pour utiliser cette image comme couverture.
+Si les favoris sont vides, appuyez longuement sur une recette dans sa catégorie pour l'ajouter ; idem pour les filtres dans le panneau des filtres.
 Les anciens résultats sans recette affichent Recette inconnue et ne peuvent pas être mis en favori."</string>
     <string name="moon_help2_api_config_q">"Configurer votre propre API"</string>
     <string name="moon_help2_api_config_a">"Configurez-la dans les Réglages ; votre clé est chiffrée sur le téléphone.

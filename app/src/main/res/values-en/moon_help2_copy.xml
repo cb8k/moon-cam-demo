@@ -91,6 +91,7 @@ Saving and exporting upload nothing; the file stays in your hands."</string>
     <string name="moon_help2_favorites_a">"Favoriting and cover changes are independent, and neither starts a job.
 1. Open an AI result with a recipe record and tap the star by the recipe name.
 2. Tap the recipe name to use this image as its cover.
+If favorites are empty, long-press a recipe in its category to favorite it; same for filters in the filter panel.
 Older results without a recipe record show Unknown recipe and cannot be favorited."</string>
     <string name="moon_help2_api_config_q">"Setting up your own API"</string>
     <string name="moon_help2_api_config_a">"Configure it in Settings; your key is stored encrypted on the phone.
