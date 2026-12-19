@@ -14,4 +14,21 @@ gradle.buildFinished {
             .replace("%", "%25").replace("\n", "%0A").replace("\r", "")
         println("::error title=Gradle build failed::$msg")
     }
+    // Summarize the lint report as an annotation (report itself is not uploaded).
+    try {
+        val report = file("app/build/reports/lint-results-debug.xml")
+        if (report.exists()) {
+            val text = report.readText()
+            val errors = Regex("severity=\"(Error|Fatal)\"").findAll(text).count()
+            val warnings = Regex("severity=\"Warning\"").findAll(text).count()
+            val ids = Regex("id=\"([^\"]+)\"[^>]*severity=\"(Error|Fatal)\"")
+                .findAll(text).map { it.groupValues[1] }.distinct().take(20)
+                .joinToString(",")
+            println("::notice title=Lint summary::errors=$errors warnings=$warnings errorIds=$ids")
+        } else {
+            println("::notice title=Lint summary::no lint report found")
+        }
+    } catch (e: Exception) {
+        println("::notice title=Lint summary::failed to read lint report: ${e.message}")
+    }
 }
