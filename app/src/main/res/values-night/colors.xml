@@ -6,6 +6,7 @@
     <color name="chrome_line">#38FFFFFF</color>
     <color name="chrome_faint">#26FFFFFF</color>
     <color name="chrome_recess">#080808</color>
+    <color name="chrome_field">#FF292A2F</color>
     <color name="chrome_dialog">#FF1C1D21</color>
     <color name="chrome_scrim_start">#CC000000</color>
     <color name="chrome_scrim_end">#00000000</color>
