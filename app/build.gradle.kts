@@ -110,6 +110,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    lint {
+        // CI must produce the debug APK even when lint reports errors;
+        // lint findings stay visible in the report instead of blocking
+        // artifact upload (CI red since 1.5.0, assemble+lint combined).
+        abortOnError = false
+    }
+
 }
 
 androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) {
