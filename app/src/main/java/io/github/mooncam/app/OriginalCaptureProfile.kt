@@ -9,7 +9,11 @@ internal enum class OriginalCaptureProfile(val label: String, val shortName: Str
     ACTION("抓拍", "原片·抓拍");
 
     val requestsHighResolution: Boolean get() = this == DETAIL
-    val usesDeviceExtensions: Boolean get() = this == AUTO || this == LOW_LIGHT || this == PORTRAIT
+    // AUTO must stay on the plain CameraX pipeline: OEM AUTO/HDR extensions
+    // (Flyme/Meizu 20 in particular) can accept takePicture and never call
+    // back, latching the shutter busy forever. Extensions are opt-in via
+    // the explicit PORTRAIT / LOW_LIGHT profiles only.
+    val usesDeviceExtensions: Boolean get() = this == LOW_LIGHT || this == PORTRAIT
     val prioritizeSpeed: Boolean get() = this == ACTION
     val jpegQuality: Int get() = if (prioritizeSpeed) 97 else 100
     fun prefersMinLatency(require200: Boolean, highResolution: Boolean, withExtension: Boolean): Boolean =

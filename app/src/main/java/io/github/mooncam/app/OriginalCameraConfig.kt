@@ -12,7 +12,9 @@ internal class OriginalCameraConfig(
     private val profile: OriginalCaptureProfile,
     private val useHighResolution: Boolean,
     private val device: DeviceTuning,
-    private val require200: Boolean = false
+    private val require200: Boolean = false,
+    private val stillWidthCap: Int? = null,
+    private val forceMinLatency: Boolean = false
 ) {
     private fun resolution(preferHigher: Boolean, preferredWidth: Int?) = ResolutionSelector.Builder()
         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
@@ -42,10 +44,11 @@ internal class OriginalCameraConfig(
 
     fun capture(targetRotation: Int, flash: Int, withExtension: Boolean, ultraHdr: Boolean = false): ImageCapture = ImageCapture.Builder()
         .apply { if (ultraHdr) setOutputFormat(ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR) }
-        .setCaptureMode(if (profile.prefersMinLatency(require200, useHighResolution, withExtension)) ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+        .setCaptureMode(if (forceMinLatency ||
+            profile.prefersMinLatency(require200, useHighResolution, withExtension)) ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
             else ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
         .setJpegQuality(if (require200) 100 else profile.jpegQuality)
-        .setResolutionSelector(if (require200) ultraStill() else resolution(useHighResolution, device.normalStillWidth))
+        .setResolutionSelector(if (require200) ultraStill() else resolution(useHighResolution && stillWidthCap == null, stillWidthCap ?: device.normalStillWidth))
         .setTargetRotation(targetRotation)
         .setFlashMode(flash)
         .build()

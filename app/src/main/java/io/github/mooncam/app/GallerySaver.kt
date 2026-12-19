@@ -19,6 +19,70 @@ object GallerySaver {
         val dateAddedSeconds: Long
     )
 
+    /**
+     * Save with hard timeouts and fallbacks. Some OEM MediaProviders
+     * (Flyme) can hang insert/openOutputStream/update indefinitely with no
+     * exception; an unbounded call latches the shutter busy and the photo
+     * silently never lands. Each attempt runs on a daemon thread with a
+     * timeout, then falls back: chosen album -> Pictures/Moon-Cam (ASCII,
+     * no subfolder) -> app-specific external Pictures. Returns the Uri and
+     * a user-visible note when a fallback location was used.
+     */
+    fun saveFileResilient(context: Context, source: File, displayName: String): Pair<Uri, String?> {
+        val attempts: List<Pair<String?, String?>> = listOf(
+            null to null,
+            "Pictures/Moon-Cam" to "相册写入无响应，原片已改存 Pictures/Moon-Cam",
+            "" to "相册写入无响应，原片已改存 Moon 应用目录，请在相册页导出"
+        )
+        var lastError: Exception? = null
+        for ((forcedPath, note) in attempts) {
+            try {
+                val uri = withTimeout(8_000L, "MediaStore save") {
+                    if (forcedPath == "") saveToAppDir(context, source, displayName)
+                    else save(context, displayName, forcedRelativePath = forcedPath) { output ->
+                        val expected = source.length()
+                        check(source.inputStream().use { it.copyTo(output) } == expected) {
+                            "Photo data became unavailable"
+                        }
+                    }
+                }
+                return uri to note
+            } catch (error: Exception) {
+                lastError = error
+            }
+        }
+        throw lastError ?: IllegalStateException("Unable to save the photo")
+    }
+
+    fun saveToAppDirPublic(context: Context, source: File, displayName: String): Uri =
+        saveToAppDir(context, source, displayName)
+
+    private fun saveToAppDir(context: Context, source: File, displayName: String): Uri {
+        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir, "Moon-Cam")
+        check(dir.isDirectory || dir.mkdirs()) { "Unable to create the fallback photo folder" }
+        val target = File(dir, displayName)
+        source.inputStream().use { input ->
+            target.outputStream().use { output ->
+                check(input.copyTo(output) == source.length()) { "Photo data became unavailable" }
+            }
+        }
+        return Uri.fromFile(target)
+    }
+
+    private fun <T> withTimeout(timeoutMs: Long, what: String, block: () -> T): T {
+        val future = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "moon-gallery-save").apply { isDaemon = true }
+        }.submit(java.util.concurrent.Callable { block() })
+        try {
+            return future.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        } catch (error: java.util.concurrent.TimeoutException) {
+            future.cancel(true)
+            throw IllegalStateException("$what timed out after ${timeoutMs}ms", error)
+        } catch (error: java.util.concurrent.ExecutionException) {
+            throw (error.cause as? Exception) ?: error
+        }
+    }
+
     fun saveFile(context: Context, source: File, displayName: String): Uri {
         check(source.isFile && source.length() > 0) { "No photo data was captured" }
         val expected = source.length()
@@ -297,6 +361,7 @@ object GallerySaver {
         displayName: String,
         mimeType: String? = null,
         verifyBeforePublish: ((Uri) -> Unit)? = null,
+        forcedRelativePath: String? = null,
         writer: (java.io.OutputStream) -> Unit
     ): Uri {
         val resolver = context.contentResolver
@@ -307,8 +372,9 @@ object GallerySaver {
                 MediaStore.Images.Media.RELATIVE_PATH,
                 // A stale custom-folder grant must never block saving a photo:
                 // fall back to the Moon album path instead of failing the save.
-                runCatching { MoonPhotoDestination.writePath(context, GalleryPaths.classify(displayName)) }
-                    .getOrElse { GalleryPaths.relative(GalleryPaths.classify(displayName)) }
+                forcedRelativePath ?: runCatching {
+                    MoonPhotoDestination.writePath(context, GalleryPaths.classify(displayName))
+                }.getOrElse { GalleryPaths.relative(GalleryPaths.classify(displayName)) }
             )
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }

@@ -108,7 +108,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private companion object {
         const val CAMERA_LOG_TAG = "MoonCam"
-        const val SHUTTER_BUSY_CAP_MS = 15_000L
+        const val SHUTTER_BUSY_CAP_MS = 12_000L
         const val PHOTO_MIN_FREE_BYTES = 20L * 1024 * 1024
         const val VIDEO_MIN_FREE_BYTES = 50L * 1024 * 1024
         const val FOCUS_METERING_SIZE = 0.12f
@@ -679,7 +679,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var activeHighResolutionRequest = false
     private var cameraStreamReady = false
     private val shutterGate = ShutterGate()
-    private var shutterCaptureSeq = 0
+    @Volatile private var shutterCaptureSeq = 0
+    @Volatile private var captureStage = "idle"
+    // Test hook (adb intent extra moon_simulate_hang): next shot gets no
+    // takePicture callback, proving the compat degrade ladder retakes.
+    @Volatile private var simulateHangOnce = false
+    @Volatile private var activeCompatLevel = MoonCaptureCompat.LEVEL_FULL
+    private val shutterWatchdog = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "moon-shutter-watchdog").apply { isDaemon = true }
+    }
     private var lastOriginalInfo: ImageUtils.OriginalInfo? = null
     private var flashMode = ImageCapture.FLASH_MODE_OFF
     private var exposureMin = 0
@@ -1178,6 +1186,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        simulateHangOnce = intent?.getBooleanExtra("moon_simulate_hang", false) == true
+        intent?.getIntExtra("moon_compat_level", -1)?.takeIf { it >= 0 }?.let {
+            MoonCaptureCompat.forceLevel(this, it)
+        }
         // 崩溃记录：闪退前把异常类型+栈顶帧写进本机错误日志（不含提示词/照片），
         // 下次启动随匿名上报发出，关于页也能导出。记录后交回系统默认处理。
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
@@ -3785,10 +3797,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         previewUseCase?.setSurfaceProvider(null)
         cameraStreamReady = false
         activeUltraCameraX = ultraSelected && ultraSupport?.maxPixelMode == false
-        activeHighResolutionRequest = !ultraSelected && captureProfile.requestsHighResolution && !standardResolutionOnly
-        activeDeviceSizes = !suspendDeviceSizes && deviceTuning != DeviceTuning.GENERIC
+        // Compat profile: a device that hung before starts at the level
+        // that worked, instead of hanging again on every first shot.
+        val compatLevel = MoonCaptureCompat.level(this, captureProfile, usingFrontCamera)
+        activeCompatLevel = compatLevel
+        activeHighResolutionRequest = !ultraSelected && captureProfile.requestsHighResolution &&
+            !standardResolutionOnly && compatLevel < MoonCaptureCompat.LEVEL_SAFE
+        activeDeviceSizes = !suspendDeviceSizes && deviceTuning != DeviceTuning.GENERIC &&
+            compatLevel < MoonCaptureCompat.LEVEL_SAFE
         val config = OriginalCameraConfig(captureProfile, activeHighResolutionRequest,
-            if (activeDeviceSizes) deviceTuning else DeviceTuning.GENERIC, activeUltraCameraX)
+            if (activeDeviceSizes) deviceTuning else DeviceTuning.GENERIC, activeUltraCameraX,
+            stillWidthCap = if (activeUltraCameraX) null
+                else MoonCaptureCompat.stillWidthCap(compatLevel),
+            forceMinLatency = MoonCaptureCompat.forceMinLatency(compatLevel))
         val preview = config.preview(binding.previewView.display?.rotation ?: Surface.ROTATION_0).also {
             it.surfaceProvider = binding.previewView.surfaceProvider
         }
@@ -3800,7 +3821,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val baseSelector = if (usingFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA
             else accessory?.selector ?: CameraSelector.DEFAULT_BACK_CAMERA
         val (preferredSelector, preferredMode) = resolveOemCameraSelector(baseSelector)
+        // Ultra HDR is off by default on ALL devices (Meizu/Flyme stalls
+        // still capture with it; other HALs are unproven). Only a device
+        // with a proven Ultra HDR capture may enable it.
         val ultraHdrSupported = !activeUltraCameraX &&
+            compatLevel == MoonCaptureCompat.LEVEL_FULL &&
+            MoonCaptureCompat.ultraHdrProven(this, captureProfile, usingFrontCamera) &&
             Build.VERSION.SDK_INT >= 34 && runCatching {
                 val info = baseSelector.filter(provider.availableCameraInfos).firstOrNull()
                 info != null && ImageCapture.getImageCaptureCapabilities(info)
@@ -3808,7 +3834,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }.getOrDefault(false)
         var newCapture = config.capture(cameraTargetRotation, flashMode, withExtension = preferredMode != ExtensionMode.NONE, ultraHdr = ultraHdrSupported && preferredMode == ExtensionMode.NONE)
 
-        val requestedStillViewport = currentStillViewport()
+        // SAFE/MINIMAL: plain two-stream bind, no ViewPort group and no
+        // director analysis stream — stream-combination hangs are a
+        // classic OEM failure and the minimal pipeline must avoid them.
+        val requestedStillViewport = if (compatLevel >= MoonCaptureCompat.LEVEL_SAFE) null
+            else currentStillViewport()
         fun bindStill(selector: CameraSelector, allowDirector: Boolean): Camera {
             val frame = requestedStillViewport
             fun bind(analysis: androidx.camera.core.ImageAnalysis?): Camera {
@@ -3822,7 +3852,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (analysis != null) group.addUseCase(analysis)
                 return provider.bindToLifecycle(this, selector, group.build())
             }
-            if (!allowDirector || !directorInPhoto() || ultraSelected || activeHighResolutionRequest) return bind(null)
+            if (!allowDirector || compatLevel >= MoonCaptureCompat.LEVEL_SAFE ||
+                !directorInPhoto() || ultraSelected || activeHighResolutionRequest) return bind(null)
             val ticket = directorEpoch
             val analyzer = androidx.camera.core.ImageAnalysis.Builder()
                 .setBackpressureStrategy(androidx.camera.core.ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -3899,6 +3930,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 boundCamera.cameraInfo.zoomState.observe(this) { state ->
                     minZoomRatio = state.minZoomRatio
                     maxZoomRatio = state.maxZoomRatio
+                    // Late capability discovery: if the bound standard rear
+                    // camera reports a wider min zoom than the init probe
+                    // saw, a logical ultra-wide exists after all.
+                    if (!usingFrontCamera && activeAccessory == null &&
+                        RearZoom.isUltra(state.minZoomRatio) &&
+                        state.minZoomRatio < standardRearMinZoomRatio - 0.01f) {
+                        standardRearMinZoomRatio = state.minZoomRatio
+                        rearUltraWideAvailable = true
+                        MoonCaptureTrace.log(this, "lens-capabilities-late",
+                            "rearMinZoom=" + state.minZoomRatio)
+                        syncZoomShortcuts()
+                    }
                     if (usingFrontCamera) {
                         updateFrontCameraSelection()
                     } else {
@@ -4013,14 +4056,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (ultraSelected || forceStandardCamera || suppressExtensionsForRecovery || !captureProfile.usesDeviceExtensions) {
             return baseSelector to ExtensionMode.NONE
         }
+        // A device whose extension hung once never gets it again for this
+        // profile; the compat profile remembers across restarts.
+        if (MoonCaptureCompat.level(this, captureProfile, usingFrontCamera) >=
+            MoonCaptureCompat.LEVEL_PLAIN) {
+            return baseSelector to ExtensionMode.NONE
+        }
         val manager = extensionsManager ?: return baseSelector to ExtensionMode.NONE
         val preferredModes = buildList {
+            // Only the explicit feature extension, never AUTO/HDR: those
+            // are the modes that accept takePicture and never call back
+            // on Flyme-class HALs. If NIGHT/BOKEH is unavailable the
+            // profile runs plain (multi-frame stack covers low light).
             if (captureProfile == OriginalCaptureProfile.PORTRAIT) {
                 add(ExtensionMode.BOKEH)
-            } else {
-                if (captureProfile.wantsNight(nightExtensionRequested)) add(ExtensionMode.NIGHT)
-                add(ExtensionMode.AUTO)
-                add(ExtensionMode.HDR)
+            } else if (captureProfile.wantsNight(nightExtensionRequested)) {
+                add(ExtensionMode.NIGHT)
             }
         }
         preferredModes.forEach { mode ->
@@ -4045,7 +4096,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (ultraSelected && ultraSupport == null) disable200()
         refreshUltraSettingsRow()
 
-        standardRearMinZoomRatio = zoomState?.minZoomRatio ?: 1f
+        // zoomState can still be null at provider-init time on some OEMs
+        // (Flyme included), which used to hide a logical ultra-wide for
+        // the whole session. CONTROL_ZOOM_RATIO_RANGE is the authoritative
+        // public-API lower bound; take whichever reports wider.
+        val rangeMin = if (Build.VERSION.SDK_INT >= 30) rearCameraInfo?.let { info ->
+            runCatching {
+                Camera2CameraInfo.from(info).getCameraCharacteristic(
+                    android.hardware.camera2.CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE
+                )?.lower
+            }.getOrNull()
+        } else null
+        standardRearMinZoomRatio = minOf(zoomState?.minZoomRatio ?: 1f, rangeMin ?: 1f)
         standardRearMaxZoomRatio = zoomState?.maxZoomRatio ?: 1f
         fun focalToSensorWidth(info: androidx.camera.core.CameraInfo): Float? = runCatching {
             val camera2 = Camera2CameraInfo.from(info)
@@ -4058,7 +4120,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val baseline = rearCameraInfo?.let(::focalToSensorWidth)
         val candidates = provider.availableCameraInfos.mapNotNull { info ->
             runCatching {
-                if (info === rearCameraInfo || info.lensFacing != CameraSelector.LENS_FACING_BACK) null
+                // Some OEMs report lensFacing=null for physical auxiliary
+                // cameras; fall back to the Camera2 characteristic.
+                val facing = info.lensFacing ?: runCatching {
+                    Camera2CameraInfo.from(info).getCameraCharacteristic(
+                        android.hardware.camera2.CameraCharacteristics.LENS_FACING)
+                }.getOrNull()
+                if (info === rearCameraInfo || facing != CameraSelector.LENS_FACING_BACK) null
                 else {
                     val native = info.intrinsicZoomRatio
                     val optical = baseline?.let { primary -> focalToSensorWidth(info)?.div(primary) }
@@ -4073,6 +4141,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             .minByOrNull { abs(deviceTuning.zoomShortcut - it.intrinsic) }
         rearUltraWideAvailable = rearAuxUltra != null || RearZoom.isUltra(standardRearMinZoomRatio)
         rearDetailZoomAvailable = deviceTuning.hasShortcut(rearAuxDetail != null, standardRearMaxZoomRatio)
+        MoonCaptureTrace.log(this, "lens-capabilities",
+            "rearMinZoom=" + standardRearMinZoomRatio + " rearMaxZoom=" + standardRearMaxZoomRatio +
+                " auxUltra=" + rearAuxUltra?.intrinsic + " auxDetail=" + rearAuxDetail?.intrinsic +
+                " cameras=" + provider.availableCameraInfos.size +
+                " ultraAvailable=" + rearUltraWideAvailable)
         syncZoomShortcuts()
         if (!rearUltraWideAvailable && pendingRearLens == LensMode.ULTRA_WIDE ||
             !rearDetailZoomAvailable && pendingRearLens == LensMode.DETAIL_ZOOM) pendingRearLens = LensMode.WIDE
@@ -4080,11 +4153,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun syncZoomShortcuts() {
         ultraShortcut = rearAuxUltra?.intrinsic ?: standardRearMinZoomRatio
-        binding.lensUltraWideButton.text = String.format(Locale.US, "%.1f×", ultraShortcut)
-        binding.lensUltraWideButton.contentDescription = "超广角 ${binding.lensUltraWideButton.text}"
-        val canShowUltra = rearUltraWideAvailable && !(videoMode && videoAuxUltraFailed && rearAuxUltra != null)
-        binding.lensUltraWideButton.visibility = if (canShowUltra) View.VISIBLE else View.GONE
-        binding.lensUltraDivider.visibility = binding.lensUltraWideButton.visibility
+        // Unavailable ultra-wide stays visible but greyed: a missing/dead
+        // button reads as a bug, a greyed one with a tap explanation
+        // reads as a system limit (some OEMs never expose the lens to
+        // third-party apps).
+        val ultraUsable = rearUltraWideAvailable &&
+            !(videoMode && videoAuxUltraFailed && rearAuxUltra != null)
+        binding.lensUltraWideButton.text = if (rearUltraWideAvailable)
+            String.format(Locale.US, "%.1f×", ultraShortcut) else "0.5×"
+        binding.lensUltraWideButton.contentDescription =
+            if (ultraUsable) "超广角 ${binding.lensUltraWideButton.text}"
+            else "超广角，系统未向第三方开放"
+        binding.lensUltraWideButton.visibility = View.VISIBLE
+        binding.lensUltraWideButton.isEnabled = true
+        binding.lensUltraWideButton.alpha = if (ultraUsable) 1f else 0.35f
+        binding.lensUltraDivider.visibility = View.VISIBLE
         binding.lensCropButton.visibility = if (rearDetailZoomAvailable) View.VISIBLE else View.GONE
         binding.lensThreeDivider.visibility = binding.lensCropButton.visibility
         binding.lensWideButton.contentDescription = "广角 1 倍"
@@ -4228,7 +4311,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             showMoonNotice("200 MP 仅使用 1× 主摄，关闭后可切换镜头", Toast.LENGTH_SHORT)
             return
         }
-        if (mode == LensMode.ULTRA_WIDE && (!rearUltraWideAvailable || videoMode && videoAuxUltraFailed && rearAuxUltra != null)) return
+        if (mode == LensMode.ULTRA_WIDE && (!rearUltraWideAvailable || videoMode && videoAuxUltraFailed && rearAuxUltra != null)) {
+            blockNotice("这台手机系统未向第三方开放超广角镜头，Moon 只能用主摄拍摄")
+            return
+        }
         if (mode == LensMode.DETAIL_ZOOM && !rearDetailZoomAvailable) return
         playHaptic(HapticCue.SELECT)
         pendingRearLens = mode
@@ -4328,8 +4414,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.frontCameraButton.imageTintList = ColorStateList.valueOf(getColor(R.color.chrome_fg))
         binding.frontCameraButton.alpha = 0.72f
         binding.frontCameraButton.contentDescription = "切换前置相机"
-        binding.lensUltraWideButton.isEnabled = rearUltraWideAvailable
-        binding.lensUltraWideButton.alpha = if (rearUltraWideAvailable) 1f else 0f
+        binding.lensUltraWideButton.isEnabled = true
+        binding.lensUltraWideButton.alpha = if (rearUltraWideAvailable) 1f else 0.35f
         binding.lensCropButton.isEnabled = rearDetailZoomAvailable
         binding.lensCropButton.alpha = if (rearDetailZoomAvailable) 1f else 0f
     }
@@ -4347,6 +4433,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (locked) builder.disableAutoCancel() else builder.setAutoCancelDuration(3, TimeUnit.SECONDS)
         val focusAttempt = ++focusEpoch
         val focusFuture = activeCamera.cameraControl.startFocusAndMetering(builder.build())
+        // Focus/metering is fire-and-forget for the shutter, but a silent
+        // HAL must not leave the focus ring/lock state hanging forever.
+        binding.root.postDelayed({
+            if (focusAttempt == focusEpoch && !focusFuture.isDone) {
+                MoonCaptureTrace.log(this, "focus-timeout", "locked=" + locked)
+                if (locked) { focusLocked = false; showFocusRing(x, y, false) }
+            }
+        }, 3_000L)
         focusLocked = locked
         binding.focusLockBadge.visibility = View.GONE
         showFocusRing(x, y, locked)
@@ -5779,7 +5873,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         return true
     }
 
-    private fun capturePhoto(localOnly: Boolean = false) {
+    private fun capturePhoto(localOnly: Boolean = false, compatAttempt: Int = 0) {
         if (directorOneShot.armed) {
             stopDirectorOneShot()
             syncDirectorOverlay()
@@ -5860,23 +5954,39 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         check(shutterGate.begin())
         shutterBusySinceMs = SystemClock.elapsedRealtime()
+        captureStage = "submitted"
         MoonCaptureTrace.log(this, "shutter-begin",
-            "direct=" + directCapture + " profile=" + captureProfile)
-        // Hard cap: busy must never outlive 15s whatever hangs (CameraX
-        // callback, merge, MediaStore). Force-release the shutter, say so,
-        // and rescue-save staged data on a FRESH thread — never queued
-        // behind the very task that may be stuck on cameraExecutor.
+            "direct=" + directCapture + " profile=" + captureProfile +
+                " ext=" + extensionModeName(activeExtensionMode) +
+                " attempt=" + compatAttempt + " " +
+                MoonCaptureCompat.describe(this, captureProfile, usingFrontCamera))
+        // Hard cap on an INDEPENDENT thread: busy must never outlive the cap
+        // whatever hangs — CameraX callback, MediaStore IO, or the main
+        // Looper itself (a Handler.postDelayed watchdog never fires when the
+        // main thread is blocked, which is exactly the Flyme failure mode).
+        // Clear busy here in the background, then surface the error on UI.
         val watchdogSeq = ++shutterCaptureSeq
-        binding.root.postDelayed({
-            if (watchdogSeq == shutterCaptureSeq && shutterGate.busy && !isDestroyed) {
+        var watchdogExtended = false
+        lateinit var watchdogTask: Runnable
+        watchdogTask = Runnable {
+            // Saving legitimately takes longer (MediaStore fallback chain
+            // is up to ~24s on a hung OEM provider); only the no-callback
+            // stages get the hard 12s cap, saving gets one extension.
+            if (watchdogSeq == shutterCaptureSeq && shutterGate.busy &&
+                !watchdogExtended && captureStage in setOf("saving", "callback-saved")) {
+                watchdogExtended = true
+                MoonCaptureTrace.log(this, "watchdog-extend", "stage=" + captureStage)
+                shutterWatchdog.schedule(watchdogTask, 20_000L, TimeUnit.MILLISECONDS)
+                return@Runnable
+            }
+            if (watchdogSeq == shutterCaptureSeq && shutterGate.busy) {
                 shutterCaptureSeq++
+                val stage = captureStage
                 MoonCaptureTrace.log(this, "watchdog-fire",
-                    "stagedBytes=" + file.length())
+                    "stage=" + stage + " stagedBytes=" + file.length())
                 runCatching { MoonErrorLog.record(this, "capture-watchdog",
-                    "stagedBytes=" + file.length()) }
-                finishShutter()
-                showError("拍摄超时",
-                    "这张照片保存超时，已释放快门，未提交冲洗、不扣点。原片如已拍到会自动存回相册。")
+                    "stage=" + stage + " stagedBytes=" + file.length()) }
+                val exit = shutterGate.finish()
                 if (file.isFile && file.length() > 0) {
                     Thread({
                         runCatching {
@@ -5884,12 +5994,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                                 capturedRecipe, skipAiReason = "拍摄响应超时，只保存原片")
                         }.onFailure {
                             MoonCaptureTrace.log(this, "watchdog-rescue-failed",
-                                it.javaClass.simpleName)
+                                it.javaClass.simpleName + ": " + it.message)
                         }
                     }, "moon-capture-rescue").start()
                 }
+                runOnUiThread {
+                    if (isDestroyed || isFinishing) return@runOnUiThread
+                    binding.shutterButton.isEnabled = true
+                    updateRetroControls()
+                    showError("拍摄超时",
+                        "这张照片卡在「" + stage + "」阶段超过 " + (SHUTTER_BUSY_CAP_MS / 1000) +
+                            " 秒，已释放快门，未提交冲洗、不扣点。原片如已拍到会自动存回相册。" +
+                            "请把设置里的错误报告发回定位。")
+                    exit?.invoke()
+                }
             }
-        }, SHUTTER_BUSY_CAP_MS)
+        }
+        shutterWatchdog.schedule(watchdogTask, SHUTTER_BUSY_CAP_MS, TimeUnit.MILLISECONDS)
         directorLivePose?.suspendFrames(true)
         cancelPreviewRecovery()
         binding.shutterButton.isEnabled = false
@@ -5906,11 +6027,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             return
         }
         val timingMode = "camerax_${capture.captureMode}"
-        var exposureNotified = false // callbacks below are dispatched on the main executor
+        var exposureNotified = false // callbacks arrive on cameraExecutor
         fun reportExposure() {
             if (!exposureNotified) {
                 exposureNotified = true
-                showExposureFeedback()
+                runOnUiThread { showExposureFeedback() }
             }
         }
         // Quality pack: HDR profile brackets +/-2 EV for Mertens fusion;
@@ -5975,7 +6096,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (qualityKind == "hdr") runCatching {
                 camera?.cameraControl?.setExposureCompensationIndex(baseExposureIndex)
             }
-            showCapturedShutterFeedback()
+            runOnUiThread { showCapturedShutterFeedback() }
             // Save-first: the plain original lands in the gallery and the
             // shutter releases BEFORE any multi-frame merge. Merge runs in
             // the background and overwrites the saved original only on
@@ -5985,6 +6106,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 else -> collected.first()
             }
             val saveTask = Runnable {
+                captureStage = "saving"
                 try {
                     ImageUtils.correctLandscapeCaptureOrientation(plain, stillTargetRotation,
                         lensRotation?.first, lensRotation?.second)
@@ -6063,13 +6185,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     runOnUiThread {
                         finishShutter()
                         if (!isDestroyed) showError("保存失败",
-                            "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
+                            "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。\n\n原因：" +
+                                error.javaClass.simpleName + ": " + error.message)
                     }
                 }
             }
-            runCatching { cameraExecutor.execute(saveTask) }.onFailure {
-                Thread(saveTask, "moon-capture-save").start()
-            }
+            Thread(saveTask, "moon-capture-save").start()
         }
         lateinit var shootFrame: (Int) -> Unit
         shootFrame = { frame ->
@@ -6078,15 +6199,75 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             val shoot = {
                 try {
-                    capture.takePicture(
+                    if (activeCompatLevel >= MoonCaptureCompat.LEVEL_MINIMAL && !requested200) {
+                        // Minimal pipeline: in-memory callback. No output
+                        // file for the HAL/MediaStore to stall on; bytes
+                        // land in app storage first, album copy is async.
+                        capture.takePicture(cameraExecutor,
+                            object : ImageCapture.OnImageCapturedCallback() {
+                                override fun onCaptureStarted() {
+                                    captureStage = "exposing"
+                                    reportExposure()
+                                }
+                                override fun onCaptureSuccess(image: androidx.camera.core.ImageProxy) {
+                                    captureStage = "callback-saved"
+                                    MoonCaptureTrace.log(this@MainActivity, "callback-memory",
+                                        "frame=" + frame + " rotation=" + image.imageInfo.rotationDegrees)
+                                    try {
+                                        val buffer = image.planes[0].buffer
+                                        val bytes = ByteArray(buffer.remaining())
+                                        buffer.get(bytes)
+                                        frameFiles[frame].writeBytes(bytes)
+                                        runCatching {
+                                            val exif = androidx.exifinterface.media.ExifInterface(
+                                                frameFiles[frame].absolutePath)
+                                            exif.setAttribute(
+                                                androidx.exifinterface.media.ExifInterface.TAG_ORIENTATION,
+                                                when (image.imageInfo.rotationDegrees) {
+                                                    90 -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_90
+                                                    180 -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_180
+                                                    270 -> androidx.exifinterface.media.ExifInterface.ORIENTATION_ROTATE_270
+                                                    else -> androidx.exifinterface.media.ExifInterface.ORIENTATION_NORMAL
+                                                }.toString())
+                                            exif.saveAttributes()
+                                        }
+                                    } finally {
+                                        image.close()
+                                    }
+                                    reportExposure()
+                                    if (frame + 1 < frameFiles.size) shootFrame(frame + 1)
+                                    else finishQualityCapture(frameFiles.toList())
+                                }
+                                override fun onError(exception: ImageCaptureException) {
+                                    captureStage = "callback-error"
+                                    MoonCaptureTrace.log(this@MainActivity, "callback-error",
+                                        "frame=" + frame + " code=" + exception.imageCaptureError +
+                                            " memory=true")
+                                    if (watchdogSeq != shutterCaptureSeq) return
+                                    if (frame > 0) finishQualityCapture(frameFiles.take(frame))
+                                    else {
+                                        frameFiles.filter { it !== file }.forEach { it.delete() }
+                                        handleCaptureFailure(file, requested200, exception)
+                                    }
+                                }
+                            })
+                    } else capture.takePicture(
                         ImageCapture.OutputFileOptions.Builder(frameFiles[frame]).build(),
-                        ContextCompat.getMainExecutor(this),
+                        // Callback off the main thread: a blocked main Looper
+                        // must not swallow the capture result.
+                        cameraExecutor,
                         object : ImageCapture.OnImageSavedCallback {
                             override fun onCaptureStarted() {
+                                captureStage = "exposing"
                                 logShutterTiming("exposure_start", shutterTappedAt, timingMode)
                                 reportExposure()
                             }
                             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                                captureStage = "callback-saved"
+                                if (frame == 0 && activeExtensionMode != ExtensionMode.NONE) {
+                                    MoonCaptureCompat.markExtensionProven(
+                                        this@MainActivity, captureProfile, usingFrontCamera)
+                                }
                                 MoonCaptureTrace.log(this@MainActivity, "callback-saved",
                                     "frame=" + frame + " ms=" +
                                         (SystemClock.elapsedRealtime() - shutterTappedAt))
@@ -6096,6 +6277,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                                 else finishQualityCapture(frameFiles.toList())
                             }
                             override fun onError(exception: ImageCaptureException) {
+                                captureStage = "callback-error"
                                 MoonCaptureTrace.log(this@MainActivity, "callback-error",
                                     "frame=" + frame + " code=" + exception.imageCaptureError)
                                 if (watchdogSeq != shutterCaptureSeq) return // watchdog handled it
@@ -6123,7 +6305,61 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         try {
             logShutterTiming("submitted", shutterTappedAt, timingMode + "_" + qualityKind)
-            shootFrame(0)
+            if (simulateHangOnce && compatAttempt == 0) {
+                simulateHangOnce = false
+                MoonCaptureTrace.log(this, "compat-simulate-hang", "no takePicture submitted")
+            } else shootFrame(0)
+            // Compat degrade ladder: no callback within the window means
+            // this device's pipeline (OEM extension / Ultra HDR / tuned
+            // sizes) accepted the shot and went silent. Degrade one level,
+            // remember it for this device+profile, rebind plain and retake
+            // once automatically — the user just sees a brief notice.
+            if (compatAttempt < MoonCaptureCompat.LEVEL_MINIMAL && !requested200) shutterWatchdog.schedule({
+                if (watchdogSeq == shutterCaptureSeq && MoonCaptureCompat.shouldDegrade(
+                        shutterGate.busy, captureStage,
+                        compatAttempt >= MoonCaptureCompat.LEVEL_MINIMAL, requested200)) {
+                    shutterCaptureSeq++
+                    val hungStage = captureStage
+                    val newLevel = MoonCaptureCompat.recordHang(
+                        this, captureProfile, usingFrontCamera)
+                    suppressExtensionsForRecovery = true
+                    suspendDeviceSizes = true
+                    standardResolutionOnly = true
+                    MoonCaptureTrace.log(this, "compat-degrade",
+                        "stage=" + hungStage + " newLevel=" + newLevel +
+                            " ext=" + extensionModeName(activeExtensionMode))
+                    runCatching { MoonErrorLog.record(this, "capture-compat-degrade",
+                        "stage=" + hungStage + " level=" + newLevel + " " +
+                            MoonCaptureCompat.describe(this, captureProfile, usingFrontCamera)) }
+                    val exit = shutterGate.finish()
+                    runOnUiThread {
+                        if (isDestroyed || isFinishing) return@runOnUiThread
+                        binding.shutterButton.isEnabled = true
+                        updateRetroControls()
+                        showMoonNotice("这台手机的拍摄管线没响应，已切换兼容模式自动重拍",
+                            Toast.LENGTH_SHORT)
+                        exit?.invoke()
+                        if (!isAppResumed || !isCameraViewVisible()) return@runOnUiThread
+                        bindCamera()
+                        val deadline = SystemClock.elapsedRealtime() + 5_000L
+                        lateinit var retry: Runnable
+                        retry = Runnable {
+                            if (isDestroyed || isFinishing || !isAppResumed ||
+                                !isCameraViewVisible()) return@Runnable
+                            if (cameraStreamReady && camera != null && !shutterGate.busy) {
+                                capturePhoto(localOnly, compatAttempt = compatAttempt + 1)
+                            } else if (SystemClock.elapsedRealtime() < deadline) {
+                                binding.root.postDelayed(retry, 200L)
+                            } else {
+                                showError("拍摄超时",
+                                    "兼容模式重拍未能启动（阶段 compat-retry），未提交冲洗、不扣点。" +
+                                        "请把设置里的错误报告发回定位。")
+                            }
+                        }
+                        binding.root.postDelayed(retry, 300L)
+                    }
+                }
+            }, MoonCaptureCompat.CALLBACK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             showShutterPress()
             if (directorPoseKey != null) syncDirectorOverlay()
             updateRetroControls()
@@ -6140,6 +6376,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         runOnUiThread {
             val storageError = code == ImageCapture.ERROR_FILE_IO
             if (!storageError && !requested200) {
+                MoonCaptureCompat.recordAtLeast(this, captureProfile, usingFrontCamera,
+                    MoonCaptureCompat.LEVEL_PLAIN)
                 suppressExtensionsForRecovery = true
                 suspendDeviceSizes = true
                 standardResolutionOnly = true
@@ -6261,10 +6499,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (kept != null) {
                     AlertDialog.Builder(this).setTitle("已拍到，暂未保存到相册")
-                        .setMessage("原片还没保存到相册，已留在 Moon 里。未提交冲洗、不扣点。腾出空间后可重试保存，无需重拍。")
+                        .setMessage("原片还没保存到相册，已留在 Moon 里。未提交冲洗、不扣点。腾出空间后可重试保存，无需重拍。\n\n原因：" +
+                            error.javaClass.simpleName + ": " + error.message)
                         .setPositiveButton("重试保存") { _, _ -> retryRecoveredOriginals() }
                         .setNegativeButton("稍后", null).show()
-                } else showError("保存失败", "本次照片未能保存，未提交冲洗、不扣点。请确认存储空间后再拍摄。")
+                } else showError("保存失败", "本次照片未能保存，未提交冲洗、不扣点。请确认存储空间后再拍摄。\n\n原因：" +
+                    error.javaClass.simpleName + ": " + error.message)
             }
             MoonCaptureTrace.log(this, "prepare-save-failed",
                 "ms=" + (SystemClock.elapsedRealtime() - prepareStarted))
@@ -6342,11 +6582,37 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun saveOriginalCopy(file: File): Uri {
         val name = originalName(file)
-        return GallerySaver.findCompleted(this, name) ?: GallerySaver.saveFile(this, file, name)
+        if (activeCompatLevel >= MoonCaptureCompat.LEVEL_MINIMAL) {
+            // Minimal pipeline: app directory first (never blocks on the
+            // OEM MediaProvider), album copy asynchronously afterwards.
+            val appUri = GallerySaver.saveToAppDirPublic(this, file, name)
+            Thread({
+                runCatching {
+                    GallerySaver.saveFileResilient(this, file, name)
+                    MoonCaptureTrace.log(this, "album-copy-async", "ok=true")
+                }.onFailure {
+                    MoonCaptureTrace.log(this, "album-copy-async",
+                        "ok=false " + it.javaClass.simpleName)
+                }
+            }, "moon-album-copy").start()
+            return appUri
+        }
+        GallerySaver.findCompleted(this, name)?.let { return it }
+        val (uri, fallbackNote) = GallerySaver.saveFileResilient(this, file, name)
+        if (fallbackNote != null) runOnUiThread {
+            if (!isDestroyed && !isFinishing) showMoonNotice(fallbackNote!!, Toast.LENGTH_LONG)
+        }
+        return uri
     }
 
     /** Read-back check: a saved original only counts if it decodes as an image. */
     private fun verifySavedOriginal(uri: Uri): Boolean = runCatching {
+        if (uri.scheme == "file") {
+            val saved = File(uri.path ?: return@runCatching false)
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeFile(saved.absolutePath, bounds)
+            return@runCatching saved.length() > 0 && bounds.outWidth > 0 && bounds.outHeight > 0
+        }
         val size = contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: 0L
         if (size <= 0) return@runCatching false
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }

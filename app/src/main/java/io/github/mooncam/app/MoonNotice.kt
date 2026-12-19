@@ -20,6 +20,10 @@ internal fun Activity.showMoonNotice(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
+    if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+        runOnUiThread { showMoonNotice(message, duration, actionLabel, onAction) }
+        return
+    }
     if (isDestroyed || isFinishing || message.isBlank()) return
     val root = findViewById<FrameLayout>(android.R.id.content) ?: return
     if (!root.isAttachedToWindow) return
