@@ -775,6 +775,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             if (previewRecoveryAttempts == MAX_PREVIEW_RECOVERY_ATTEMPTS) {
                 suppressExtensionsForRecovery = true
+                // Preview never streaming is the same OEM pipeline failure
+                // as a capture hang (black viewfinder + zoom failures on
+                // Flyme): degrade the compat level persistently so the
+                // rebind uses the simpler stream combination, and the
+                // next launch starts there directly.
+                val newLevel = MoonCaptureCompat.recordHang(
+                    this@MainActivity, captureProfile, usingFrontCamera)
+                MoonCaptureTrace.log(this@MainActivity, "preview-compat-degrade",
+                    "newLevel=" + newLevel)
                 Log.w(CAMERA_LOG_TAG, "Preview recovery falling back to standard CameraX pipeline")
             } else {
                 Log.w(CAMERA_LOG_TAG, "Preview did not resume; rebuilding camera session")
@@ -4361,8 +4370,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         lensMode = mode
         val request = activeCamera.cameraControl.setZoomRatio(zoom)
         request.addListener({
-            if (camera === activeCamera && runCatching { request.get() }.isFailure)
+            if (camera === activeCamera && runCatching { request.get() }.isFailure) {
+                MoonCaptureTrace.log(this, "lens-zoom-failed",
+                    "mode=" + mode + " zoom=" + zoom + " streamReady=" + cameraStreamReady)
                 blockNotice("变焦没成功，仍是当前焦段")
+            }
         }, ContextCompat.getMainExecutor(this))
     }
 
