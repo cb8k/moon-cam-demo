@@ -111,10 +111,9 @@ android {
     }
 
     lint {
-        // CI must produce the debug APK even when lint reports errors;
-        // lint findings stay visible in the report instead of blocking
-        // artifact upload (CI red since 1.5.0, assemble+lint combined).
-        abortOnError = false
+        // Blocking again: verified 2026-12-19 lint has 0 errors
+        // (353 warnings). Counts are annotated in CI via root build script.
+        abortOnError = true
     }
 
 }
