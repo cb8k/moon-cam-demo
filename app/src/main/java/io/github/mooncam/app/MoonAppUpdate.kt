@@ -14,11 +14,16 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.security.MessageDigest
+import java.util.concurrent.Callable
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.TimeUnit
 
 /**
@@ -49,8 +54,13 @@ internal object MoonAppUpdate {
     private val downloadExecutor = Executors.newSingleThreadExecutor()
     private val checking = AtomicBoolean(false)
     @Volatile private var downloading = false
-    @Volatile private var downloadCall: okhttp3.Call? = null
+    // 单线程一条、多线程四条连接都登记在这里，取消时全部断开。
+    private val downloadCalls = CopyOnWriteArrayList<okhttp3.Call>()
     @Volatile private var downloadCanceled = false
+
+    // 分段并行下载：跨境直连单连接常被限速，四条 Range 连接并行能快数倍。
+    private const val PARALLEL_SEGMENTS = 4
+    private const val PARALLEL_MIN_BYTES = 4L * 1024 * 1024
 
     data class Release(
         val versionCode: Long,
@@ -231,7 +241,7 @@ internal object MoonAppUpdate {
         }
         downloading = true
         downloadCanceled = false
-        downloadCall = null
+        downloadCalls.clear()
         val progress = AlertDialog.Builder(activity)
             .setTitle("正在下载 Moon-Cam ${release.versionName}")
             .setMessage("准备中…")
@@ -239,18 +249,32 @@ internal object MoonAppUpdate {
             .setNegativeButton("后台下载") { dialog, _ -> dialog.dismiss() }
             .setPositiveButton("取消下载") { _, _ ->
                 downloadCanceled = true
-                downloadCall?.cancel()
+                downloadCalls.forEach { it.cancel() }
             }
             .create()
         progress.show()
         downloadExecutor.execute {
+            var speedStartAt = 0L
+            var speedStartDone = -1L
             val error = runCatching { download(activity, release) { done, total ->
+                val now = System.currentTimeMillis()
+                if (speedStartDone < 0) { speedStartDone = done; speedStartAt = now }
+                val elapsedSec = (now - speedStartAt) / 1000.0
+                val speedBps = if (elapsedSec >= 1.0 && done > speedStartDone) {
+                    (done - speedStartDone) / elapsedSec
+                } else 0.0
                 activity.runOnUiThread {
                     if (progress.isShowing) {
                         val pct = if (total > 0) (done * 100 / total) else 0
+                        val speedText = if (speedBps > 0) {
+                            val etaSec = if (total > done) ((total - done) / speedBps).toLong() else 0
+                            " · ${"%.1f".format(speedBps / 1048576.0)} MB/s" +
+                                (if (etaSec > 0) " · 约剩 $etaSec 秒" else "")
+                        } else ""
                         progress.setMessage(
                             "已下载 ${"%.1f".format(done / 1048576.0)} MB" +
-                                (if (total > 0) " / ${"%.1f".format(total / 1048576.0)} MB（$pct%）" else "")
+                                (if (total > 0) " / ${"%.1f".format(total / 1048576.0)} MB（$pct%）" else "") +
+                                speedText
                         )
                     }
                 }
@@ -262,9 +286,12 @@ internal object MoonAppUpdate {
                 if (downloadCanceled) {
                     Toast.makeText(activity, "已取消下载，已下载部分保留，下次更新可续传", Toast.LENGTH_LONG).show()
                 } else if (error != null) {
-                    val part = File(apkFile(activity, release).parentFile,
-                        apkFile(activity, release).name + ".part")
-                    val resumeNote = if (part.isFile && part.length() > 0) {
+                    val apk = apkFile(activity, release)
+                    val part = File(apk.parentFile, apk.name + ".part")
+                    val hasSegments = (0 until PARALLEL_SEGMENTS).any {
+                        File(apk.parentFile, "${apk.name}.seg$it").let { f -> f.isFile && f.length() > 0 }
+                    }
+                    val resumeNote = if ((part.isFile && part.length() > 0) || hasSegments) {
                         "已下载部分保留，点重试会断点续传。"
                     } else {
                         "没有可续传的部分，点重试会重新下载。"
@@ -293,6 +320,24 @@ internal object MoonAppUpdate {
             verifyPackage(c, target)
             return
         }
+        // 上次下完没来得及改名：整包已在 .part 且校验对得上，直接用。
+        if (release.sizeBytes > 0 && part.isFile && part.length() == release.sizeBytes &&
+            sha256Of(part) == release.sha256
+        ) {
+            if (target.exists()) target.delete()
+            check(part.renameTo(target)) { "保存更新包失败" }
+            verifyPackage(c, target)
+            return
+        }
+        // 包大小已知且够大：四段并行下载；服务器不支持 Range 时回落单线程。
+        if (release.sizeBytes >= PARALLEL_MIN_BYTES) {
+            try {
+                downloadParallel(c, release, target, part, onProgress)
+                return
+            } catch (e: RangeUnsupportedException) {
+                // 分段文件已在 downloadParallel 内清理，继续走下面的单线程路径。
+            }
+        }
         var existing = if (part.isFile) part.length() else 0L
         if (release.sizeBytes > 0 && existing > release.sizeBytes) {
             part.delete(); existing = 0
@@ -303,7 +348,7 @@ internal object MoonAppUpdate {
             .build()
         check(!downloadCanceled) { "已取消下载" }
         val call = client().newCall(request)
-        downloadCall = call
+        downloadCalls += call
         call.execute().use { response ->
             val finalUrl = response.request.url
             require(finalUrl.scheme == "https" && finalUrl.host in ALLOWED_HOSTS) {
@@ -355,6 +400,170 @@ internal object MoonAppUpdate {
         if (target.exists()) target.delete()
         check(part.renameTo(target)) { "保存更新包失败" }
         verifyPackage(c, target)
+    }
+
+
+    private class RangeUnsupportedException : Exception()
+
+    /**
+     * 四段并行下载：每段一个 .segN 文件（长度即该段断点，天然可续传），
+     * 全部下完按序合并成 .part 再走同一套 sha256 + 包名 + 签名校验。
+     * 旧版单线程留下的 .part 前缀会先切分进各段，不浪费已下载部分。
+     */
+    private fun downloadParallel(c: Context, release: Release, target: File, part: File,
+                                 onProgress: (Long, Long) -> Unit) {
+        val total = release.sizeBytes
+        val segSize = (total + PARALLEL_SEGMENTS - 1) / PARALLEL_SEGMENTS
+        val ranges = (0 until PARALLEL_SEGMENTS).map { i ->
+            val start = i * segSize
+            start to minOf(total, start + segSize) - 1
+        }.filter { it.first <= it.second }
+        val segFiles = ranges.indices.map { File(target.parentFile, "${target.name}.seg$it") }
+
+        // 旧 .part 前缀切分播种到各段（仅当还没有分段文件时）。
+        if (part.isFile && part.length() in 1 until total &&
+            segFiles.none { it.isFile && it.length() > 0 }
+        ) {
+            val prefixLen = part.length()
+            RandomAccessFile(part, "r").use { raf ->
+                val buf = ByteArray(64 * 1024)
+                ranges.forEachIndexed { i, (start, end) ->
+                    val sliceEnd = minOf(end + 1, prefixLen)
+                    if (sliceEnd > start) {
+                        raf.seek(start)
+                        FileOutputStream(segFiles[i]).use { out ->
+                            var left = sliceEnd - start
+                            while (left > 0) {
+                                val n = raf.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                                if (n < 0) break
+                                out.write(buf, 0, n); left -= n
+                            }
+                        }
+                    }
+                }
+            }
+            part.delete()
+        }
+        // 段文件超长（清单换了包等）直接删段重下该段。
+        segFiles.forEachIndexed { i, f ->
+            val segLen = ranges[i].second - ranges[i].first + 1
+            if (f.isFile && f.length() > segLen) f.delete()
+        }
+
+        val doneTotal = AtomicLong(segFiles.sumOf { if (it.isFile) it.length() else 0L })
+        val lastReportAt = AtomicLong(0)
+        fun report(force: Boolean = false) {
+            val now = System.currentTimeMillis()
+            val last = lastReportAt.get()
+            if (force || now - last >= 200) {
+                if (lastReportAt.compareAndSet(last, now) || force) {
+                    onProgress(doneTotal.get(), total)
+                }
+            }
+        }
+        report(force = true)
+
+        val sharedClient = client()
+        val pool = Executors.newFixedThreadPool(ranges.size)
+        try {
+            val futures = ranges.mapIndexed { i, (start, end) ->
+                pool.submit(Callable {
+                    downloadSegment(c, release, sharedClient, segFiles[i], start, end) { n ->
+                        doneTotal.addAndGet(n); report()
+                    }
+                })
+            }
+            var firstError: Throwable? = null
+            futures.forEach { f ->
+                try { f.get() } catch (e: Exception) {
+                    if (firstError == null) firstError = e.cause ?: e
+                }
+            }
+            firstError?.let { throw it }
+        } catch (e: RangeUnsupportedException) {
+            segFiles.forEach { it.delete() }
+            throw e
+        } finally {
+            pool.shutdownNow()
+        }
+        check(!downloadCanceled) { "已取消下载" }
+        report(force = true)
+
+        // 按序合并，合并后与单线程同一套校验。
+        FileOutputStream(part).use { out ->
+            val buf = ByteArray(64 * 1024)
+            segFiles.forEach { seg ->
+                FileInputStream(seg).use { input ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
+        }
+        require(part.length() == total && sha256Of(part) == release.sha256) {
+            part.delete(); segFiles.forEach { it.delete() }
+            "下载包校验不通过，已删除，请重试"
+        }
+        segFiles.forEach { it.delete() }
+        if (target.exists()) target.delete()
+        check(part.renameTo(target)) { "保存更新包失败" }
+        verifyPackage(c, target)
+    }
+
+    /** 下一段 [start, end]，段文件已有长度即断点；网络抖动自动续传重试两次。 */
+    private fun downloadSegment(c: Context, release: Release, http: OkHttpClient,
+                                segFile: File, start: Long, end: Long,
+                                onBytes: (Long) -> Unit) {
+        val segLen = end - start + 1
+        var attempt = 0
+        while (true) {
+            check(!downloadCanceled) { "已取消下载" }
+            val have = if (segFile.isFile) segFile.length() else 0L
+            if (have >= segLen) return
+            try {
+                val request = Request.Builder().url(release.url)
+                    .header("User-Agent", "Moon-Cam/${MoonAbout.versionName(c)}")
+                    .header("Range", "bytes=${start + have}-$end")
+                    .build()
+                val call = http.newCall(request)
+                downloadCalls += call
+                call.execute().use { response ->
+                    val finalUrl = response.request.url
+                    require(finalUrl.scheme == "https" && finalUrl.host in ALLOWED_HOSTS) {
+                        "下载地址被重定向到未授权域名"
+                    }
+                    // 服务器不认 Range（回 200 全量）：并行无从下手，回落单线程。
+                    if (response.code == 200) throw RangeUnsupportedException()
+                    require(response.code == 206) { "服务器返回 ${response.code}" }
+                    val body = response.body ?: error("下载内容为空")
+                    var written = have
+                    body.byteStream().use { input ->
+                        FileOutputStream(segFile, true).use { out ->
+                            val buf = ByteArray(64 * 1024)
+                            while (written < segLen) {
+                                check(!downloadCanceled) { "已取消下载" }
+                                val n = input.read(buf, 0,
+                                    minOf(buf.size.toLong(), segLen - written).toInt())
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                written += n
+                                onBytes(n.toLong())
+                            }
+                        }
+                    }
+                    if (written < segLen) throw IOException("连接提前结束")
+                }
+                return
+            } catch (e: RangeUnsupportedException) {
+                throw e
+            } catch (e: Exception) {
+                if (downloadCanceled) throw e
+                if (++attempt > 2) throw e
+                Thread.sleep(800L * attempt)
+            }
+        }
     }
 
     private fun sha256Of(file: File): String {

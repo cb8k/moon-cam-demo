@@ -37,8 +37,8 @@ android {
         if (providers.gradleProperty("moonQaAbi").orNull == "arm64-v8a") {
             ndk.abiFilters.add("arm64-v8a")
         }
-        versionCode = 214
-        versionName = "1.5.9"
+        versionCode = 215
+        versionName = "1.5.10"
     }
 
     sourceSets.named("main") {
