@@ -41,9 +41,9 @@ internal class MoonReversePromptDialog(
 ) {
     private val dark = Color.rgb(20, 21, 24)
     private val surface = Color.rgb(34, 35, 39)
-    private val light = Color.rgb(246, 241, 235)
-    private val muted = Color.rgb(170, 166, 171)
-    private val accent = Color.rgb(123, 55, 65)
+    private val light = Color.rgb(245, 245, 245)
+    private val muted = Color.rgb(165, 165, 165)
+    private val accent = Color.rgb(245, 245, 245)
     private val executor = Executors.newSingleThreadExecutor()
     private val dialog = ComponentDialog(activity)
     private lateinit var scroll: ScrollView
@@ -355,6 +355,7 @@ internal class MoonReversePromptDialog(
 
     private fun paintButton(view: View, color: Int) {
         view.background = RippleDrawable(ColorStateList.valueOf(0x2affffff), block(color, 11), null)
+        (view as? TextView)?.setTextColor(if (color == accent) dark else light)
     }
 
     private fun edit(hintText: String, limit: Int, multiline: Boolean) = EditText(activity).apply {
@@ -362,7 +363,7 @@ internal class MoonReversePromptDialog(
         hint = hintText
         setHintTextColor(muted)
         setTextColor(light)
-        textSize = 14f
+        textSize = 13f
         filters = arrayOf(InputFilter.LengthFilter(limit))
         setPadding(dp(12), dp(10), dp(12), dp(10))
         if (multiline) {

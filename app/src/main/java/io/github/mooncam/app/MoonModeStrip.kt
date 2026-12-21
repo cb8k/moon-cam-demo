@@ -36,13 +36,13 @@ class MoonModeStrip @JvmOverloads constructor(context: Context, attrs: Attribute
     // Keep the existing swipe commit distance independent of visual slot spacing.
     private fun gestureStep()=(width*.285f).coerceIn(dp(43f),dp(108f))
     private val selectionMarker = RectF()
-    private val ink=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=0xfff0c079.toInt() }
+    private val ink=Paint(Paint.ANTI_ALIAS_FLAG).apply { color=0xffffffff.toInt() }
     private var palette: MoonRetroPalette? = null
 
     internal fun setPalette(value: MoonRetroPalette?) {
         if (palette == value) return
         palette = value
-        ink.color = value?.accent ?: 0xfff0c079.toInt()
+        ink.color = value?.accent ?: 0xffffffff.toInt()
         invalidate()
         if (isLaidOut) render()
     }
@@ -123,7 +123,7 @@ class MoonModeStrip @JvmOverloads constructor(context: Context, attrs: Attribute
             child.alpha=.78f+.22f*near
             child.setTextColor(palette?.let {
                 androidx.core.graphics.ColorUtils.blendARGB(it.ink,it.accent,near)
-            } ?: Color.rgb(255,(255-31*near).toInt(),(255-92*near).toInt()))
+            } ?: Color.rgb(255,255,255))
         }
         invalidate()
     }

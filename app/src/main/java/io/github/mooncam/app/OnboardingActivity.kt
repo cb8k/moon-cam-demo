@@ -277,7 +277,7 @@ class OnboardingActivity : AppCompatActivity() {
                 }
                 repeat(pageCount) { index ->
                     binding.pageProgress.getChildAt(index).setBackgroundColor(
-                        if (index == position) Color.rgb(222, 176, 179) else Color.rgb(78, 44, 53)
+                        if (index == position) Color.rgb(255, 255, 255) else Color.rgb(70, 70, 70)
                     )
                 }
                 binding.pageSkip.setText(if (replay) R.string.moon_intro_close else R.string.moon_intro_skip)

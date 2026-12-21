@@ -64,7 +64,7 @@ internal fun AppCompatActivity.showMoonPresetManagement(
     val ink = optical.ink
     val muted = optical.quiet
     val dark = !optical.day
-    val accent = if (dark) 0xffd6dce6.toInt() else 0xff444b58.toInt()
+    val accent = if (dark) 0xffe6e6e6.toInt() else 0xff444444.toInt()
     val pageColor = optical.base
     val raised = optical.surface
     val line = optical.edge
@@ -123,7 +123,7 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         setText(state.query)
         setSingleLine(true)
         inputType = InputType.TYPE_CLASS_TEXT
-        textSize = 14f; setTextColor(ink); setHintTextColor(muted)
+        textSize = 13f; setTextColor(ink); setHintTextColor(muted)
         minimumHeight = dp(48)
         imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
         setPadding(dp(14), 0, dp(14), 0)

@@ -41,23 +41,26 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     private val fg = optical.ink
     private val muted = optical.quiet
     private val edge = optical.edge
+    private val accent = if (optical.day) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
+    private val accentInk = if (optical.day) 0xFFFFFFFF.toInt() else 0xFF0A0A0A.toInt()
+    private fun rounded(fill: Int, radius: Int) = GradientDrawable().apply { setColor(fill); cornerRadius = n(radius).toFloat() }
     private fun n(v: Int) = (v * c.resources.displayMetrics.density).roundToInt()
     private fun line(icon: String, ink: Int = fg) = MoonLineIcon(icon, ink)
     private fun column() = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-    private fun text(value: String, size: Float = 15f, secondary: Boolean = false) = TextView(c).apply {
+    private fun text(value: String, size: Float = 14f, secondary: Boolean = false) = TextView(c).apply {
         text = value; textSize = size; typeface = optical.type; setTextColor(if (secondary) muted else fg)
     }
     private fun panel() = optical.surface()
     
     private inner class Segments(labels: List<String>, private val onSelect: (Int) -> Unit) : FrameLayout(c) {
         private val thumb = View(c).apply {
-            background = optical.surface(optical.selection, 28, optical.edge)
+            background = optical.surface(accent, 14, optical.edge)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         private var index = 0
         private val row = LinearLayout(c)
         private val buttons = labels.mapIndexed { i, label ->
-            text(label, 15f).apply {
+            text(label, 14f).apply {
                 gravity = Gravity.CENTER
                 minHeight = n(48)
                 setPadding(n(4), n(7), n(4), n(7))
@@ -68,7 +71,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             }
         }
         init {
-            background = optical.surface(optical.track, 28, optical.edge)
+            background = optical.surface(optical.track, 14, optical.edge)
             addView(thumb, LayoutParams(0, n(48), Gravity.TOP or Gravity.START))
             addView(row, LayoutParams(-1, -2))
             buttons.forEach { row.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
@@ -83,7 +86,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             index = next
             buttons.forEachIndexed { i, option ->
                 option.isSelected = i == index
-                option.setTextColor(if (i == index) optical.selectedInk else fg)
+                option.setTextColor(if (i == index) accentInk else fg)
                 androidx.core.view.ViewCompat.setStateDescription(option, if (i == index) "已选" else "未选")
             }
             render(changed && animated)
@@ -182,7 +185,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         setImageDrawable(line("back")); setPadding(n(13), n(13), n(13), n(13))
         contentDescription = "返回"; isFocusable = true
     }
-    private val title = text("设置", 25f).apply { typeface = optical.heading }
+    private val title = text("设置", 22f).apply { typeface = optical.heading }
     private val header = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
     private val scroll = ScrollView(c).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER }
     private val body = column().apply { setPadding(n(21), n(5), n(21), n(24)) }
@@ -223,6 +226,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     val notices = Row("开源许可证", "receipt", "external", "MIT 与第三方署名")
     val errorReport = Row("发送错误报告", "help", "external", "本地错误日志，发送前可查看")
     val remoteReport = Row("匿名错误与用量上报", "share", secondary = "默认开启，可关闭。只报错误类型与方案使用计数，不含照片、提示词、账号与设备标识")
+    val diagReport = Row("远程诊断日志", "share", secondary = "默认关闭。开启后拍摄异常时自动上传拍摄打点与错误日志帮定位，14 天后自动关闭；不含照片、提示词与账号")
 
     val look = Row("默认影调", "tones")
     val quality = Row("原片画质", "lens")
@@ -417,7 +421,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         isSaveEnabled = false
-        setTextColor(fg); setHintTextColor(muted); textSize = 14f
+        setTextColor(fg); setHintTextColor(muted); textSize = 13f
         background = null
         contentDescription = "API 密钥"
         setPadding(n(12), n(3), n(3), n(3))
@@ -489,7 +493,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     private fun settingSection(label: String, control: View, narrow: Boolean) {
         // The cached control stays inside its old wrapper after the page is cleared.
         (control.parent as? ViewGroup)?.removeView(control)
-        add(text(label, 18f).apply {
+        add(text(label, 16.5f).apply {
             typeface = optical.heading
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
         }, 23)
@@ -532,9 +536,13 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     }
 
     private fun heading(s: String) {
-        val label = text(s, 13f, true)
+        val label = text(s, 12f, true).apply { typeface = optical.heading; letterSpacing = .14f }
         androidx.core.view.ViewCompat.setAccessibilityHeading(label, true)
-        add(label, 16)
+        val rowLayout = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
+        rowLayout.addView(View(c).apply { background = rounded(accent, 1) },
+            LinearLayout.LayoutParams(n(2), n(12)).also { it.marginEnd = n(8) })
+        rowLayout.addView(label)
+        add(rowLayout, 24)
     }
 
     private fun group(caption: String?, vararg rows: Row, gap: Int = 8) {
@@ -658,7 +666,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     private fun renderHelp() {
         val input = android.widget.EditText(c).apply {
             setSingleLine(true)
-            textSize = 15f
+            textSize = 14f
             setTextColor(fg)
             setHintTextColor(muted)
             hint = c.getString(R.string.moon_help2_hint)
@@ -804,11 +812,11 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 letterSpacing = .08f
             }, LinearLayout.LayoutParams(-2, -2).also { it.marginStart = n(8) })
             instruction.addView(eyebrow)
-            instruction.addView(text(title, 24f).apply {
+            instruction.addView(text(title, 21f).apply {
                 setTextColor(fg)
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(7) })
-            instruction.addView(text(detail, 15f).apply {
+            instruction.addView(text(detail, 14f).apply {
                 setTextColor(muted)
                 setLineSpacing(n(4).toFloat(), 1f)
             }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(5) })
@@ -819,7 +827,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     }
 
     private fun renderPrivacy() {
-        add(text("照片的去向与保留期限。", 16f).apply {
+        add(text("照片的去向与保留期限。", 14f).apply {
             setLineSpacing(n(4).toFloat(), 1f)
         }, 10)
         fun section(title: String, body: String) {
@@ -910,12 +918,12 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             Page.HELP_ANSWER -> renderHelpAnswer()
             Page.AGREEMENT -> {
                 add(text(MoonUsageTerms.edition, 12f, true), 2)
-                add(text(MoonUsageTerms.summary, 16f).apply {
+                add(text(MoonUsageTerms.summary, 14f).apply {
                     setLineSpacing(n(4).toFloat(), 1f)
                 }, 9)
                 MoonUsageTerms.sections().forEach { section ->
                     heading(section.heading)
-                    add(text(section.body, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 3)
+                    add(text(section.body, 12f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 3)
                 }
             }
             Page.ABOUT -> {
@@ -924,7 +932,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                     Row("当前模式", "spark", null, "自己的 API / 本地滤镜"),
                     privacyPage
                 )
-                add(text(MoonAbout.INTRO, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 10)
+                add(text(MoonAbout.INTRO, 12f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 10)
                 val pendingUpdate = MoonAppUpdate.cachedAvailable(c)
                 if (pendingUpdate != null) {
                     checkUpdate.value("● 新版 ${pendingUpdate.versionName}")
@@ -936,9 +944,10 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 }
                 group("更新", checkUpdate)
                 heading("更新日志")
-                add(text(MoonAbout.CHANGELOG, 14f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 3)
+                add(text(MoonAbout.CHANGELOG, 12f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 3)
                 remoteReport.value(if (MoonErrorLog.remoteOptIn(c)) "开启" else "关闭")
-                group("反馈", feedback, issues, errorReport, remoteReport)
+                diagReport.value(if (MoonDiagUpload.enabled(c)) "开启" else "关闭")
+                group("反馈", feedback, issues, errorReport, remoteReport, diagReport)
                 group("其他", notices, agreement)
             }
             Page.PHOTO_DESTINATION -> {
@@ -967,7 +976,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 refreshSaveOptions()
                 group(c.getString(R.string.moon_save_options_group), keepDirectOriginal, overwriteOnEdit)
                 group("原片恢复", recoverOriginals)
-                add(text("拍照和本地滤镜不会上传。只有确认在线冲洗后，所选服务才会收到照片副本。", 14f), 8)
+                add(text("拍照和本地滤镜不会上传。只有确认在线冲洗后，所选服务才会收到照片副本。", 12f), 8)
                 add(text(if (MoonSaveOptions.overwriteOnEdit(c))
                     "修图覆盖原图已开启：对已有照片冲洗或用本地滤镜会写回原文件。升级前的照片保留在原位置。"
                     else "处理结果另存，不覆盖原片。升级前的照片保留在原位置。", 13f, true), 12)

@@ -1242,6 +1242,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         // 匿名错误+方案用量上报（默认开，设置 · 反馈可关）：启动时批量发累积，失败静默。
         MoonTelemetry.flush(this)
+        MoonDiagUpload.upload(this, "launch")
         gradeDialogs = GradePresetDialogs(this, gradePresets).also {
             it.pickReverseReference = {
                 reversePhotoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -1779,7 +1780,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         fun row(title: String, items: List<String>, selected: Int, locked: String? = null, choose: (Int) -> Boolean) {
             section.addView(TextView(this).apply {
-                text = title; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(mutedInk)
+                text = title; textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(mutedInk)
                 setPadding(0, dp(11f).roundToInt(), 0, dp(4f).roundToInt())
             })
             val rail = LinearLayout(this).apply { setPadding(dp(3f).roundToInt(),dp(3f).roundToInt(),dp(3f).roundToInt(),dp(3f).roundToInt()) }
@@ -1793,7 +1794,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             val buttons = items.mapIndexed { index, label ->
                 TextView(this).apply {
-                    text = label; setTextColor(ink); textSize = 13f; gravity = Gravity.CENTER
+                    text = label; setTextColor(ink); textSize = 12f; gravity = Gravity.CENTER
                     minWidth = dp(52f).roundToInt()
                     minHeight = dp(48f).roundToInt()
                     isFocusable = locked == null; isClickable = locked == null
@@ -1868,7 +1869,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         })
         if (!videoMode && !directCapture) section.addView(TextView(this).apply {
             text = "摄影智能"
-            textSize = 15f
+            textSize = 14f
             minHeight = dp(48f).roundToInt()
             gravity = Gravity.CENTER_VERTICAL
             setTextColor(ink)
@@ -1897,18 +1898,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             setPadding(dp(22f).roundToInt(), dp(9f).roundToInt(), dp(16f).roundToInt(), 0)
             addView(TextView(context).apply {
                 text = "构图"
-                textSize = 23f
+                textSize = 20f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(ink)
                 maxLines = 2
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(TextView(context).apply {
                 text = "完成"
-                textSize = 15f
+                textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 setTextColor(if ((resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                    Configuration.UI_MODE_NIGHT_YES) 0xffdbb69c.toInt() else 0xff7c4938.toInt())
+                    Configuration.UI_MODE_NIGHT_YES) 0xffffffff.toInt() else 0xff111111.toInt())
                 minWidth = dp(57f).roundToInt()
                 minHeight = dp(48f).roundToInt()
                 isFocusable = true
@@ -2590,7 +2591,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         listOf(binding.colorLookButton, binding.blackAndWhiteLookButton, binding.portraitLookButton).forEach {
             it.setBackgroundColor(Color.TRANSPARENT)
             it.setShadowLayer(dp(3f),0f,dp(1f),0xb5000000.toInt())
-            it.textSize = 15f
+            it.textSize = 14f
         }
         binding.previewView.setOnTouchListener { view, event ->
             scaleDetector.onTouchEvent(event)
@@ -2808,6 +2809,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             // 开：立刻发累积；关：清掉未发送的累积，之后不再记录/发送。
             if (next) MoonTelemetry.flush(this) else MoonTelemetry.clearPending(this)
             showMoonNotice(if (next) "已开启匿名上报（错误类型与方案计数，不含照片与提示词）" else "已关闭匿名上报，不再发送", Toast.LENGTH_SHORT)
+        }
+        settingsUi.diagReport.setOnClickListener {
+            val next = !MoonDiagUpload.enabled(this)
+            MoonDiagUpload.setEnabled(this, next)
+            settingsUi.diagReport.value(if (next) "开启" else "关闭")
+            if (next) {
+                MoonDiagUpload.upload(this, "opt-in", force = true)
+                showMoonNotice("已开启远程诊断（14 天后自动关闭，只传拍摄打点与错误日志）", Toast.LENGTH_LONG)
+            } else showMoonNotice("已关闭远程诊断，不再上传诊断日志", Toast.LENGTH_SHORT)
         }
         settingsUi.checkUpdate.setOnClickListener {
             MoonAppUpdate.checkManually(this) { status ->
@@ -4596,7 +4606,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             val thumb = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
                             addView(thumb,FrameLayout.LayoutParams(-1,-1))
                             val stamp = TextView(context).apply {
-                                gravity = Gravity.CENTER; textSize = 12f; setTextColor(Color.WHITE)
+                                gravity = Gravity.CENTER; textSize = 11.5f; setTextColor(Color.WHITE)
                                 setPadding(dp(7f).toInt(),0,dp(7f).toInt(),0)
                                 setBackgroundResource(R.drawable.photo_type_badge)
                             }
@@ -4636,7 +4646,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val toolbar = LinearLayout(this)
         fun action(name:String, icon:String, click: () -> Unit) {
             toolbar.addView(TextView(this).apply {
-                text = name; textSize = 12f; gravity = Gravity.CENTER; isFocusable = true
+                text = name; textSize = 11.5f; gravity = Gravity.CENTER; isFocusable = true
                 val art = MoonLineIcon(icon,getColor(R.color.chrome_fg))
                 val n = dp(21f).toInt(); art.setBounds(0,0,n,n)
                 setCompoundDrawables(null,art,null,null)
@@ -4923,7 +4933,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val retro = retroPaletteOrNull()
         val ink = retro?.ink ?: getColor(R.color.chrome_fg)
         val surface = retro?.panel ?: getColor(R.color.chrome_bg)
-        val accentInk = retro?.accent ?: if (MoonAppearance.isDay(this)) 0xff805627.toInt() else 0xffe9bf85.toInt()
+        val accentInk = retro?.accent ?: if (MoonAppearance.isDay(this)) 0xff111111.toInt() else 0xffffffff.toInt()
         val inset = retro?.plateStart ?: if (MoonAppearance.isDay(this)) 0xffeeeef1.toInt() else 0xff2a2b2e.toInt()
         fun px(n: Int) = dp(n.toFloat()).toInt()
         fun shade(color: Int, radius: Int = 14) = android.graphics.drawable.GradientDrawable().apply {
@@ -5644,7 +5654,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val retro = if (settingsOpen) null else retroPaletteOrNull()
         val ink = retro?.ink ?: getColor(R.color.chrome_fg)
         val muted = retro?.muted ?: getColor(R.color.muted_white)
-        val accent = retro?.accent ?: if (MoonAppearance.isDay(this)) 0xff765022.toInt() else 0xffe9bf85.toInt()
+        val accent = retro?.accent ?: if (MoonAppearance.isDay(this)) 0xff111111.toInt() else 0xffffffff.toInt()
         val line = retro?.outline ?: getColor(R.color.chrome_line)
         fun px(value: Int) = dp(value.toFloat()).roundToInt()
         val body = LinearLayout(this).apply {
@@ -5657,7 +5667,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (body.childCount != 0) body.addView(View(this).apply { setBackgroundColor(line) },
                     LinearLayout.LayoutParams(-1, px(1)).apply { topMargin = px(3) })
                 body.addView(TextView(this).apply {
-                    text = title; textSize = 13f; setTextColor(muted)
+                    text = title; textSize = 12f; setTextColor(muted)
                     setPadding(0, px(10), 0, 0)
                 })
                 val group = LinearLayout(this)
@@ -5670,7 +5680,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         setOnClickListener { if (!selectedHere) { choose(j); render() } }
                     }
                     option.addView(TextView(this).apply {
-                        text = label; textSize = 14f; gravity = Gravity.CENTER
+                        text = label; textSize = 13f; gravity = Gravity.CENTER
                         setTextColor(if (selectedHere) accent else ink)
                         if (selectedHere) setTypeface(null, Typeface.BOLD)
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -5843,6 +5853,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun finishShutter() {
         if (shutterGate.busy) MoonCaptureTrace.log(this, "shutter-finish",
             "busyMs=" + (SystemClock.elapsedRealtime() - shutterBusySinceMs))
+        MoonDiagUpload.upload(this, "shutter-finish")
         shutterBusySinceMs = 0L
         val exit = shutterGate.finish()
         directorLivePose?.suspendFrames(false)
@@ -5998,6 +6009,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     "stage=" + stage + " stagedBytes=" + file.length())
                 runCatching { MoonErrorLog.record(this, "capture-watchdog",
                     "stage=" + stage + " stagedBytes=" + file.length()) }
+                MoonDiagUpload.upload(this, "watchdog-" + stage)
                 val exit = shutterGate.finish()
                 if (file.isFile && file.length() > 0) {
                     Thread({
@@ -6598,9 +6610,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             // Minimal pipeline: app directory first (never blocks on the
             // OEM MediaProvider), album copy asynchronously afterwards.
             val appUri = GallerySaver.saveToAppDirPublic(this, file, name)
+            // Async album copy must read the app-dir copy, not the temp
+            // capture file: the caller deletes the temp file as soon as
+            // prepare returns, which raced this thread and lost every
+            // album copy on MINIMAL devices (FileNotFoundException).
+            val appFile = File(appUri.path ?: file.absolutePath)
             Thread({
                 runCatching {
-                    GallerySaver.saveFileResilient(this, file, name)
+                    GallerySaver.saveFileResilient(this, appFile, name)
                     MoonCaptureTrace.log(this, "album-copy-async", "ok=true")
                 }.onFailure {
                     MoonCaptureTrace.log(this, "album-copy-async",
@@ -7514,7 +7531,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 text = tab.label
                 isSelected = selected
                 gravity = Gravity.CENTER
-                textSize = 14f
+                textSize = 13f
                 maxLines = 1
                 setTextColor(getColor(if (selected) R.color.chrome_selected_fg else R.color.chrome_fg))
                 setPadding(dp(11f).toInt(), 0, dp(11f).toInt(), 0)
@@ -8052,7 +8069,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(4f).toInt(), 0, dp(4f).toInt(), 0)
             }
-            val label = TextView(this).apply { text = title; gravity = Gravity.CENTER; textSize = 12f }
+            val label = TextView(this).apply { text = title; gravity = Gravity.CENTER; textSize = 11.5f }
             val photo = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; contentDescription = title }
             panel.addView(label, LinearLayout.LayoutParams(-1, -2))
             panel.addView(photo, LinearLayout.LayoutParams(-1, photoHeight))
@@ -8277,14 +8294,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         sourceRow.addView(image, LinearLayout.LayoutParams(dp(50f).toInt(), dp(50f).toInt()).apply { marginEnd = dp(12f).toInt() })
         val sourceLabel = TextView(this).apply {
-            text = "用$targetLabel"; textSize = 14f; setTextColor(ink)
+            text = "用$targetLabel"; textSize = 13f; setTextColor(ink)
         }
         sourceRow.addView(sourceLabel, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(sourceRow)
         val editor = EditText(this).apply {
             setTextColor(ink)
             setHintTextColor(muted)
-            textSize = 15f
+            textSize = 14f
             hint = "例如：去掉右边的路人，其他内容不变"
             contentDescription = "输入想改的内容"
             gravity = Gravity.TOP or Gravity.START
@@ -8297,7 +8314,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         content.addView(TextView(this).apply {
             text = "确认后将照片副本和文字发给 ${provider.displayName} · ${activeImageModel(provider)}，可能扣费。成片另存为同组新版本，不覆盖旧图。"
             setTextColor(muted)
-            textSize = 12f
+            textSize = 11.5f
         }, LinearLayout.LayoutParams(-1, -2))
         val dialog = AlertDialog.Builder(this).setTitle(VIEWER_TEXT_EDIT_TITLE)
             .setView(android.widget.ScrollView(this).apply { addView(content) })
@@ -8398,7 +8415,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             hint = recipeCopy("搜索方案名称或提示词")
             contentDescription = recipeCopy("搜索当前分类的方案")
             setSingleLine(true)
-            textSize = 14f
+            textSize = 13f
             minHeight = dp(48f).toInt()
         }
         ui.addView(recipeSearch, LinearLayout.LayoutParams(-1, -2))
@@ -9864,18 +9881,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             body.removeAllViews()
             if (completionRendered) body.addView(TextView(this).apply {
                 text = "新版本已保存，可在相册查看。"
-                textSize = 14f
+                textSize = 13f
                 setPadding(0, dp(8f).toInt(), 0, dp(8f).toInt())
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             })
-            if (jobs.isEmpty() && !completionRendered) body.addView(TextView(this).apply { text = "没有进行中的在线冲洗。外部成片请从对应照片导入。"; textSize = 14f })
+            if (jobs.isEmpty() && !completionRendered) body.addView(TextView(this).apply { text = "没有进行中的在线冲洗。外部成片请从对应照片导入。"; textSize = 13f })
             jobs.forEach { job ->
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     minimumHeight = dp(65f).toInt()
                     setPadding(0, dp(7f).toInt(), 0, dp(7f).toInt())
                 }
-                item.addView(TextView(this).apply { text = "${job.status.label()} · ${jobTitle(job)}"; textSize = 15f })
+                item.addView(TextView(this).apply { text = "${job.status.label()} · ${jobTitle(job)}"; textSize = 14f })
                 item.addView(TextView(this).apply {
                     text = when (job.status) {
                         GenerationStatus.PROCESSING -> "正在处理 · ${job.provider.displayName}"
@@ -9883,7 +9900,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         GenerationStatus.QUEUED -> "等待联网或可用冲洗名额"
                         GenerationStatus.PAUSED -> job.lastError?.takeIf { it.isNotBlank() }?.take(200) ?: "旧任务未记录具体原因"
                     }
-                    textSize = 12f; setTextColor(getColor(R.color.muted_white))
+                    textSize = 11.5f; setTextColor(getColor(R.color.muted_white))
                 })
                 if (job.status == GenerationStatus.PAUSED) item.addView(TextView(this).apply {
                     text = "查看详情与重试 · #${job.id.takeLast(6)}"

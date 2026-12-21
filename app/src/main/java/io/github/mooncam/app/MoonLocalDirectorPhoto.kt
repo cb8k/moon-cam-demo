@@ -56,15 +56,15 @@ internal class MoonLocalDirectorPhoto(
     }
     private val density = resources.displayMetrics.density
     private val status = TextView(context).apply {
-        textSize = 11f
-        setTextColor(0xffc6d2e5.toInt())
+        textSize = 10.5f
+        setTextColor(0xffd6d6d6.toInt())
         gravity = Gravity.CENTER
         text = context.getString(R.string.moon_local_ref_loading)
     }
 
     init {
         setWillNotDraw(false)
-        setBackgroundColor(0xff212934.toInt())
+        setBackgroundColor(0xff212121.toInt())
         addView(status, LayoutParams(-1, -1))
     }
 

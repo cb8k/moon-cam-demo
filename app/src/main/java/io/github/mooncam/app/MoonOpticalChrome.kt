@@ -12,18 +12,18 @@ import kotlin.math.roundToInt
 /** Decorative material only. No live blur and no effect on photos or the camera preview. */
 internal class MoonOpticalChrome(private val context: Context) {
     val day = MoonAppearance.isDay(context)
-    val ink = if (day) 0xff17191e.toInt() else 0xffe3e5e8.toInt()
-    val quiet = if (day) 0xff464951.toInt() else 0xffb2b7bf.toInt()
-    val base = if (day) 0xffe5e6eb.toInt() else 0xff0d1014.toInt()
-    val edge = if (day) 0x44252b37 else 0x54afbac7
-    val surface = if (day) 0x9af2f3f5.toInt() else 0xb51b1e23.toInt()
-    val track = if (day) 0x55f4f5f7 else 0x441b2128
-    val selection = if (day) 0xff333740.toInt() else 0xff2d333c.toInt()
-    val selectedInk = 0xfffafafd.toInt()
+    val ink = if (day) 0xff171717.toInt() else 0xffe6e6e6.toInt()
+    val quiet = if (day) 0xff4a4a4a.toInt() else 0xffb5b5b5.toInt()
+    val base = if (day) 0xffe6e6e6.toInt() else 0xff0d0d0d.toInt()
+    val edge = if (day) 0x33111111 else 0x40ffffff
+    val surface = if (day) 0x9af5f5f5.toInt() else 0xb51c1c1c.toInt()
+    val track = if (day) 0x55f5f5f5 else 0x44222222
+    val selection = if (day) 0xff333333.toInt() else 0xff2e2e2e.toInt()
+    val selectedInk = 0xfffafafa.toInt()
     val type: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     val heading: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     fun dp(v: Int) = (context.resources.displayMetrics.density * v).roundToInt()
-    fun surface(fill: Int = surface, radius: Int = 16, stroke: Int? = edge) =
+    fun surface(fill: Int = surface, radius: Int = 18, stroke: Int? = edge) =
         GradientDrawable().apply {
             setColor(fill)
             cornerRadius = dp(radius).toFloat()

@@ -13,7 +13,7 @@ class OnboardingArtworkView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : AppCompatImageView(context, attrs) {
     private val density = resources.displayMetrics.density
-    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(214, 63, 48) }
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(245, 245, 245) }
     private var lastArtwork = 0
 
     init {

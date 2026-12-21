@@ -131,7 +131,7 @@ class MoonIntroFrameView @JvmOverloads constructor(
         if (t == 0f || height <= t * 2) return
         val saved = canvas.save()
         canvas.clipPath(frame)
-        canvas.drawColor(0xff34151e.toInt())
+        canvas.drawColor(0xff0a0a0a.toInt())
         // Pull every inside edge down to the page's neutral dark tone without a visible keyline.
         val w = width.toFloat()
         val h = height.toFloat()
@@ -152,7 +152,7 @@ class MoonIntroFrameView @JvmOverloads constructor(
     private fun shade(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float, x: Float, y: Float, xx: Float, yy: Float) {
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
-        paint.shader = LinearGradient(x, y, xx, yy, 0xff34151e.toInt(), 0xff110d11.toInt(), Shader.TileMode.CLAMP)
+        paint.shader = LinearGradient(x, y, xx, yy, 0xff1a1a1a.toInt(), 0xff050505.toInt(), Shader.TileMode.CLAMP)
         canvas.drawRect(left, top, right, bottom, paint)
         paint.shader = null
     }

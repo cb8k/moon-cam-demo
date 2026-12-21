@@ -535,7 +535,7 @@ internal class MoonDirectorWaterfall(
 internal class MoonDirectorGuideCard(context: Context, template: MoonDirectorTemplate?) : FrameLayout(context) {
     constructor(context: Context, id: String) : this(context, MoonDirectorTemplate.find(id))
     init {
-        setBackgroundColor(0xff29313c.toInt())
+        setBackgroundColor(0xff262626.toInt())
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         addView(MoonDirectorOverlay(context).apply {
             update(template,null,false,false)
@@ -544,7 +544,7 @@ internal class MoonDirectorGuideCard(context: Context, template: MoonDirectorTem
         addView(TextView(context).apply {
             text = "取景线"
             textSize = 9f
-            setTextColor(0xffc6d2e5.toInt())
+            setTextColor(0xffd6d6d6.toInt())
             setPadding(5,1,5,2)
             gravity=Gravity.CENTER
             setBackgroundColor(0xb0232934.toInt())

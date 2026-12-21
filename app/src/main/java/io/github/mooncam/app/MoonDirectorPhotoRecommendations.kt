@@ -151,17 +151,17 @@ internal object MoonDirectorPhotoRecommendations {
             setColor(fill)
             cornerRadius = px(corner).toFloat()
         }
-        val ink = if (isNight) 0xffeef2f7.toInt() else 0xff142035.toInt()
-        val quiet = if (isNight) 0xffb5bfce.toInt() else 0xff425268.toInt()
-        val surface = if (isNight) 0xff202834.toInt() else 0xfff1f4fa.toInt()
+        val ink = if (isNight) 0xfff5f5f5.toInt() else 0xff141414.toInt()
+        val quiet = if (isNight) 0xffb5b5b5.toInt() else 0xff4a4a4a.toInt()
+        val surface = if (isNight) 0xff202020.toInt() else 0xfff2f2f2.toInt()
         val dialog = Dialog(context)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val shell = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(px(16),px(8),px(16),px(20))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                if (isNight) intArrayOf(0xff283746.toInt(),0xff131b25.toInt())
-                else intArrayOf(0xfff9fbff.toInt(),0xffd8dfea.toInt())).apply {
+                if (isNight) intArrayOf(0xff2a2a2a.toInt(),0xff121212.toInt())
+                else intArrayOf(0xfffafafa.toInt(),0xffd9d9d9.toInt())).apply {
                     cornerRadius = px(22).toFloat()
                 }
         }

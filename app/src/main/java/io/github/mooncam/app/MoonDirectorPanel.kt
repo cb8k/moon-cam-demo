@@ -383,11 +383,11 @@ internal class MoonDirectorPanel(
 /** Uses the very same static optical artwork as Settings; never samples the camera texture. */
 internal class DirectorPalette(val context: Context, val night: Boolean) {
     val ink = if (night) 0xfff0f1f5.toInt() else 0xff14171d.toInt()
-    val quiet = if (night) 0xffb7beca.toInt() else 0xff424a59.toInt()
-    val selection = if (night) 0xff343b47.toInt() else 0xff343a46.toInt()
+    val quiet = if (night) 0xffb5b5b5.toInt() else 0xff4a4a4a.toInt()
+    val selection = if (night) 0xff333333.toInt() else 0xff333333.toInt()
     val tile = if (night) 0x7736404e else 0x66f8faff
     val line = if (night) 0x4bafbac7 else 0x4b3e495f
-    val lineStrong = if (night) 0xffa9bacd.toInt() else 0xff526079.toInt()
+    val lineStrong = if (night) 0xffa8a8a8.toInt() else 0xff555555.toInt()
     fun dp(v: Int) = (context.resources.displayMetrics.density * v).roundToInt()
     fun shape(fill: Int, radius: Int, edge: Int? = null) = GradientDrawable().apply {
         setColor(fill)
@@ -413,7 +413,7 @@ internal class DirectorPalette(val context: Context, val night: Boolean) {
     }
     fun material(content: View): FrameLayout {
         return FrameLayout(context).apply {
-            background = shape(if (night) 0xff0d1014.toInt() else 0xffe5e6eb.toInt(), 24, line)
+            background = shape(if (night) 0xff0d0d0d.toInt() else 0xffe6e6e6.toInt(), 24, line)
             clipToOutline = true
             // The decorative image must NOT provide an intrinsic wrap_content height.
             // FrameLayout lays out the actual controls first, then stretches this layer
@@ -464,7 +464,7 @@ internal object MoonDirectorSettingsDialog {
         fun toggle(label: String, initial: Boolean, change: (Boolean) -> Unit): Switch {
             return Switch(context).apply {
                 text = label
-                textSize = 15f
+                textSize = 14f
                 setTextColor(p.ink)
                 isChecked = initial
                 minHeight = p.dp(53)

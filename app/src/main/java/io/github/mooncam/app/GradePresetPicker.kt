@@ -49,7 +49,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     val ink = retro?.ink ?: optical.ink
     val quietInk = retro?.muted ?: optical.quiet
     val fill = retro?.panel ?: optical.base
-    val raised = retro?.plateStart ?: if (optical.day) 0xffeeeff2.toInt() else 0xff252930.toInt()
+    val raised = retro?.plateStart ?: if (optical.day) 0xffeeeeee.toInt() else 0xff252525.toInt()
     // 与方案库一致的进入兜底：store 异常时用内置列表打开，不闪退。
     var all = runCatching { store.all() }.getOrElse {
         MoonErrorLog.record(this, "preset-picker", "store.all: ${it.message}")
@@ -79,7 +79,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     }
     val close = if (captureSheet) TextView(this).apply {
         text = "×"
-        textSize = 24f
+        textSize = 21f
         gravity = Gravity.CENTER
         minWidth = dp(48)
         contentDescription = recipeCopy("关闭 AI 方案")
@@ -87,7 +87,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     } else null
     val expandCue = if (captureSheet) TextView(this).apply {
         gravity = Gravity.CENTER
-        textSize = 12f
+        textSize = 11.5f
         minWidth = dp(100)
         isFocusable = true
         compoundDrawablePadding = dp(2)
@@ -98,7 +98,7 @@ internal fun AppCompatActivity.showPresetLibrary(
             gravity = Gravity.CENTER_VERTICAL
             addView(TextView(context).apply {
                 text = title
-                textSize = 20f
+                textSize = 18f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ink)
             }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -112,14 +112,14 @@ internal fun AppCompatActivity.showPresetLibrary(
     if (captureSheet) {
         val active = all.firstOrNull { it.id == activeId }
         val cardTitle = TextView(this).apply {
-            textSize = 14f
+            textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(ink)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         val cardPreview = TextView(this).apply {
-            textSize = 12f
+            textSize = 11.5f
             setTextColor(quietInk)
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
@@ -139,7 +139,7 @@ internal fun AppCompatActivity.showPresetLibrary(
             addView(cardWords, LinearLayout.LayoutParams(0, -2, 1f))
             addView(TextView(context).apply {
                 text = "›"
-                textSize = 18f
+                textSize = 16.5f
                 setTextColor(quietInk)
                 setPadding(dp(8), 0, 0, 0)
             })
@@ -186,7 +186,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         if (statusLine != null) {
             body.addView(TextView(this).apply {
                 text = statusLine
-                textSize = 12f
+                textSize = 11.5f
                 gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -215,7 +215,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         typeface = optical.type
         if (retro == null) background = optical.surface(optical.surface, 22)
         if (captureSheet) {
-            textSize = 14f
+            textSize = 13f
             minHeight = dp(44)
             setPadding(dp(12), 0, dp(12), 0)
             background = android.graphics.drawable.GradientDrawable().apply {
@@ -231,7 +231,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         addView(chips)
     }
     val count = TextView(this).apply {
-        textSize = 11f
+        textSize = 10.5f
         alpha = .75f
         setPadding(0, dp(4), 0, dp(4))
     }
@@ -243,7 +243,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     val swipe = GradeCategorySwipe(this).apply { addView(list, FrameLayout.LayoutParams(-1, -1)) }
     fun chip(title: String, action: (TextView) -> Unit) = TextView(this).apply {
         text = title
-        textSize = 14f
+        textSize = 13f
         gravity = Gravity.CENTER
         minHeight = dp(48)
         minWidth = dp(54)
@@ -278,7 +278,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     }
     body.addView(subTabs)
     val collapsedScope = if (captureSheet) TextView(this).apply {
-        textSize = 12f
+        textSize = 11.5f
         minHeight = dp(44)
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(8), 0, dp(8), 0)
@@ -294,7 +294,7 @@ internal fun AppCompatActivity.showPresetLibrary(
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
-        textSize = 12f
+        textSize = 11.5f
         setTextColor(ink)
     }
     val selectionLine = LinearLayout(this).apply {
@@ -305,11 +305,11 @@ internal fun AppCompatActivity.showPresetLibrary(
         val chosen = draft ?: return@chip
         AlertDialog.Builder(this).setTitle(recipeTitle(chosen, archive))
             .setMessage(MoonRecipePresentation.promptDetail(this, chosen)).setPositiveButton(recipeCopy("返回"), null).showMoonConfirmation(this)
-    }.apply { visibility = View.GONE; textSize = 12f }
+    }.apply { visibility = View.GONE; textSize = 11.5f }
     selectionLine.addView(detailsButton)
     val useButton = if (captureSheet) chip(recipeCopy("使用方案")) {}.apply {
         setTypeface(null, Typeface.BOLD)
-        textSize = 14f
+        textSize = 13f
         isEnabled = false
         background = android.graphics.drawable.GradientDrawable().apply {
             cornerRadius = dp(8).toFloat()
@@ -326,7 +326,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     }
     val empty = TextView(this).apply {
         gravity = Gravity.CENTER
-        textSize = 13f
+        textSize = 12f
         setTextColor(quietInk)
         setPadding(dp(12), dp(4), dp(12), dp(4))
         visibility = View.GONE
@@ -496,7 +496,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     groups.forEachIndexed { index, text ->
         chips.addView(TextView(this).apply {
             this.text = recipeCopy(text)
-            textSize = 14f
+            textSize = 13f
             minWidth = dp(44)
             minHeight = dp(44)
             gravity = Gravity.CENTER
@@ -544,7 +544,7 @@ internal fun AppCompatActivity.showPresetLibrary(
                     showMoonNotice(recipeCopy("网络失败，继续用本地提示词库"))
             }
         }
-    }.apply { textSize = 12f; minWidth = dp(44) }
+    }.apply { textSize = 11.5f; minWidth = dp(44) }
     when {
         searchRow != null -> searchRow.addView(refreshPackChip)
         extraRow != null -> extraRow.addView(refreshPackChip)
@@ -701,23 +701,23 @@ private class GradePresetRow(context: Context, private val compact: Boolean, pri
         scaleType = ImageView.ScaleType.CENTER_CROP
     }
     private val title = TextView(context).apply {
-        textSize = 15f
+        textSize = 14f
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
         setTextColor(retro?.ink ?: context.getColor(R.color.chrome_fg))
     }
     private val details = TextView(context).apply {
-        textSize = 11f
+        textSize = 10.5f
         setTextColor(retro?.muted ?: context.getColor(R.color.muted_white))
     }
     private val note = TextView(context).apply {
-        textSize = 12f
+        textSize = 11.5f
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
         setTextColor(retro?.muted ?: context.getColor(R.color.muted_white))
     }
     private val marker = TextView(context).apply {
-        textSize = 12f
+        textSize = 11.5f
         setTextColor(retro?.ink ?: context.getColor(R.color.chrome_fg))
     }
     private val tile: FrameLayout

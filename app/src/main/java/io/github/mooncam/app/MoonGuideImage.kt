@@ -12,7 +12,7 @@ internal class MoonGuideImage(
 ) : AppCompatImageView(context) {
     private val density = resources.displayMetrics.density
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xffd9ae70.toInt()
+        color = 0xffffffff.toInt()
         style = Paint.Style.STROKE
         strokeWidth = 2.75f * density
     }
