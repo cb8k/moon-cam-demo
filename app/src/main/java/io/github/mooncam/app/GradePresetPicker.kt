@@ -224,6 +224,15 @@ internal fun AppCompatActivity.showPresetLibrary(
             }.takeIf { retro != null } ?: optical.surface(optical.surface, 22)
         }
     }
+    // 二级分类：一级大类横向 tab（人像/场景/海报平面/双格/风格实验），
+    // 二级为现有细分类 chips。category 仍是细分类在 groups 里的下标，
+    // 状态持久化与滑动切换逻辑不变。
+    val topChips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    val topTabs = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        contentDescription = recipeCopy("方案大类")
+        addView(topChips)
+    }
     val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
     val tabs = HorizontalScrollView(this).apply {
         isHorizontalScrollBarEnabled = false
@@ -269,6 +278,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         body.addView(this)
     } else null
     if (searchRow == null) body.addView(search)
+    body.addView(topTabs)
     body.addView(tabs)
     val subChips = LinearLayout(this)
     val subTabs = HorizontalScrollView(this).apply {
@@ -332,6 +342,79 @@ internal fun AppCompatActivity.showPresetLibrary(
         visibility = View.GONE
     }
     if (captureSheet) swipe.addView(empty, FrameLayout.LayoutParams(-1, -1))
+
+    // 双格单格切换：选中双格条目时出现（双格/单格·下/单格·上），黑白分段。
+    MoonDiptych.load(this)
+    val diptychRow = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        visibility = View.GONE
+        setPadding(dp(4), dp(6), dp(4), dp(6))
+    }
+    val diptychNote = TextView(this).apply {
+        textSize = 11.5f
+        setTextColor(quietInk)
+        visibility = View.GONE
+        setPadding(dp(4), 0, dp(4), dp(6))
+    }
+    var updateDiptychRow: () -> Unit = {}
+    run {
+        val labels = listOf(
+            MoonDiptych.Mode.BOTH to recipeCopy("双格"),
+            MoonDiptych.Mode.LOWER to recipeCopy("单格 · 下"),
+            MoonDiptych.Mode.UPPER to recipeCopy("单格 · 上")
+        )
+        val buttons = labels.map { (value, text) ->
+            TextView(this).apply {
+                this.text = text
+                textSize = 12.5f
+                gravity = Gravity.CENTER
+                minHeight = dp(40)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    MoonDiptych.save(this@showPresetLibrary, value)
+                    updateDiptychRow()
+                }
+            }
+        }
+        buttons.forEachIndexed { i, b ->
+            diptychRow.addView(b, LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+                if (i > 0) marginStart = dp(6)
+            })
+        }
+        updateDiptychRow = {
+            val shown = draft ?: all.firstOrNull { it.id == activeId }
+            val section = shown?.let { archive.find(it.id)?.section }
+            val isEntry = shown != null && MoonDiptych.isDiptychEntry(section, shown.recipe.direction)
+            val supported = shown != null && MoonDiptych.supports(shown.recipe.direction)
+            // 只要在看「双格」分类或选中双格条目就露出来，别藏——
+            // 还没点选条目时也要能先切模式。不支持切分的条目置灰+说明，不隐藏。
+            val inDiptychCategory = groups.getOrNull(category) == "双格" ||
+                MoonRecipeSubjects.topOf(groups.getOrNull(category).orEmpty()) == "双格"
+            val visible = inDiptychCategory || isEntry
+            val enabled = !(isEntry && !supported)
+            diptychRow.visibility = if (visible) View.VISIBLE else View.GONE
+            diptychRow.alpha = if (enabled) 1f else .38f
+            diptychNote.visibility = if (visible && !enabled) View.VISIBLE else View.GONE
+            if (visible && !enabled) diptychNote.text = recipeCopy("这条不是标准双格结构，不支持单格切换，按原文冲洗。")
+            buttons.forEachIndexed { i, b ->
+                b.isEnabled = enabled
+                b.isClickable = enabled
+                val selected = labels[i].first == MoonDiptych.mode
+                b.setTextColor(if (selected) fill else ink)
+                b.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat()
+                    if (selected) setColor(ink) else {
+                        setColor(0x00000000)
+                        setStroke(dp(1), quietInk)
+                    }
+                }
+            }
+        }
+    }
+    body.addView(diptychRow)
+    body.addView(diptychNote)
     body.addView(swipe, LinearLayout.LayoutParams(-1, 0, 1f))
     if (captureSheet) body.addView(selectionLine)
     body.isFocusableInTouchMode = true
@@ -386,6 +469,7 @@ internal fun AppCompatActivity.showPresetLibrary(
             noUpload.text = recipeCopy("只选方案，不上传、不扣费")
             confirmAction?.isEnabled = false
             useButton?.alpha = .40f
+            updateDiptychRow()
         }
         if (captureSheet) {
             empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
@@ -470,21 +554,25 @@ internal fun AppCompatActivity.showPresetLibrary(
             list.setSelection(0)
         }
     }
+    var renderTopChips: () -> Unit = {}
+    var renderChildChips: () -> Unit = {}
     fun selectCategory(index: Int, animated: Boolean = true) {
         val next = index.coerceIn(groups.indices)
-        if (next == category && chips.getChildAt(next)?.isSelected == true) return
+        if (next == category && topChips.childCount > 0) return
         val direction = (next - category).coerceIn(-1, 1)
         if (next != category) state.subsection = ""
         category = next
         state.category = next
-        for (i in groups.indices) {
-            val chip = chips.getChildAt(i) as? TextView ?: continue
-            styleTab(chip, i == next)
-        }
+        renderTopChips()
+        renderChildChips()
         renderSub(resetScroll = true)
-        val currentChip = chips.getChildAt(next)
-        tabs.post { tabs.smoothScrollTo(currentChip.left - tabs.width / 2 + currentChip.width / 2, 0) }
+        val currentChip = (0 until chips.childCount).map { chips.getChildAt(it) }
+            .firstOrNull { it.tag == next }
+        if (currentChip != null) tabs.post {
+            tabs.smoothScrollTo(currentChip.left - tabs.width / 2 + currentChip.width / 2, 0)
+        }
         refresh()
+        updateDiptychRow()
         list.setSelection(0)
         list.animate().cancel()
         if (animated && direction != 0 && android.animation.ValueAnimator.areAnimatorsEnabled()) {
@@ -493,17 +581,55 @@ internal fun AppCompatActivity.showPresetLibrary(
             list.animate().translationX(0f).alpha(1f).setDuration(170).start()
         } else { list.translationX = 0f; list.alpha = 1f }
     }
-    groups.forEachIndexed { index, text ->
-        chips.addView(TextView(this).apply {
-            this.text = recipeCopy(text)
-            textSize = 13f
-            minWidth = dp(44)
-            minHeight = dp(44)
-            gravity = Gravity.CENTER
-            setPadding(dp(9), 0, dp(9), 0)
-            setTextColor(ink)
-            setOnClickListener { selectCategory(index) }
-        })
+    renderTopChips = {
+        topChips.removeAllViews()
+        val currentTop = MoonRecipeSubjects.topOf(groups[category])
+        MoonRecipeSubjects.topTabs().forEach { top ->
+            val children = MoonRecipeSubjects.childrenOf(top)
+            // 大类下当前包无细分类时不显示，避免死 tab。
+            if (top !in listOf(mine, "全部", "收藏") && children.isEmpty()) return@forEach
+            topChips.addView(TextView(this).apply {
+                text = recipeCopy(top)
+                textSize = 14f
+                minWidth = dp(44)
+                minHeight = dp(44)
+                gravity = Gravity.CENTER
+                setPadding(dp(11), 0, dp(11), 0)
+                setTextColor(ink)
+                setOnClickListener {
+                    val target = when {
+                        top == MoonRecipeSubjects.topOf(groups[category]) -> category
+                        children.isNotEmpty() -> groups.indexOf(children.first())
+                        else -> groups.indexOf(top)
+                    }
+                    if (target >= 0) selectCategory(target)
+                }
+                styleTab(this, top == currentTop)
+            })
+        }
+    }
+    renderChildChips = {
+        chips.removeAllViews()
+        val children = MoonRecipeSubjects.childrenOf(MoonRecipeSubjects.topOf(groups[category]))
+        // 特殊一级（我的/全部/收藏）无二级，整行隐藏；大类只有一个细分类
+        // （双格）时也隐藏，避免重复 tab。
+        tabs.visibility = if (children.size > 1) View.VISIBLE else View.GONE
+        children.forEach { text ->
+            val index = groups.indexOf(text)
+            if (index < 0) return@forEach
+            chips.addView(TextView(this).apply {
+                this.text = recipeCopy(text)
+                tag = index
+                textSize = 13f
+                minWidth = dp(44)
+                minHeight = dp(44)
+                gravity = Gravity.CENTER
+                setPadding(dp(9), 0, dp(9), 0)
+                setTextColor(ink)
+                setOnClickListener { selectCategory(index) }
+                styleTab(this, index == category)
+            })
+        }
     }
     swipe.onDrag = { dx ->
         if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
@@ -534,6 +660,8 @@ internal fun AppCompatActivity.showPresetLibrary(
                         runCatching { archive.browseTags(all, it, favorites) }.getOrDefault(emptyList())
                     }
                     if (state.subsection !in subcategories(groups[category])) state.subsection = ""
+                    renderTopChips()
+                    renderChildChips()
                     renderSub(resetScroll = true)
                     refresh()
                     showMoonNotice(recipeCopy("提示词库已更新到 v${result.version}"))
@@ -581,7 +709,11 @@ internal fun AppCompatActivity.showPresetLibrary(
             }
         }
         val tabsVisibility = if (layout.showCategories) View.VISIBLE else View.GONE
-        if (tabs.visibility != tabsVisibility) tabs.visibility = tabsVisibility
+        if (topTabs.visibility != tabsVisibility) topTabs.visibility = tabsVisibility
+        val childVisibility = if (layout.showCategories &&
+            MoonRecipeSubjects.childrenOf(MoonRecipeSubjects.topOf(groups[category])).size > 1)
+            View.VISIBLE else View.GONE
+        if (tabs.visibility != childVisibility) tabs.visibility = childVisibility
         val footerVisibility = if (layout.showConfirmation) View.VISIBLE else View.GONE
         if (selectionLine.visibility != footerVisibility) selectionLine.visibility = footerVisibility
         updateSubVisibility()
@@ -598,6 +730,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         val p = rows.getOrNull(index) ?: return@setOnItemClickListener
         draft = p
         updateCurrentCard()
+        updateDiptychRow()
         noUpload.text = if (captureSheet) recipeCopy("已选 · 未上传") else getString(R.string.moon_recipe_chosen, recipeTitle(p, archive))
         detailsButton.visibility = View.VISIBLE
         (useButton ?: dialog.getButton(AlertDialog.BUTTON_POSITIVE))?.apply {
@@ -685,6 +818,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     val savedOffset = state.offset
     if (state.mineOnly) { state.mineOnly = false; selectCategory(groups.indexOf(mine), animated = false) }
     else selectCategory(category, animated = false)
+    updateDiptychRow()
     state.hasOpened = true
     val focus = state.focusId
     if (focus != null) {

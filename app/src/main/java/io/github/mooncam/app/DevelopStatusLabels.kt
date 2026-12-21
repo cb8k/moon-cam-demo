@@ -16,3 +16,10 @@ internal fun queueSummary(jobs: List<PendingGeneration>): String {
         counts[status]?.let { "${status.label()} $it" }
     }.joinToString(" · ")
 }
+
+/** 冲洗中带已等待秒数：卡住时用户能看出等了多久，不再无限旋转无进度。 */
+internal fun PendingGeneration.statusLabelWithElapsed(nowMs: Long = System.currentTimeMillis()): String =
+    if (status == GenerationStatus.PROCESSING) {
+        val sec = ((nowMs - createdAt) / 1000).coerceAtLeast(0)
+        "冲洗中 · 已等待 ${sec} 秒"
+    } else status.label()

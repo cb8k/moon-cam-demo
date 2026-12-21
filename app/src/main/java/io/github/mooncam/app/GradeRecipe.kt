@@ -9,7 +9,7 @@ data class GradeRecipe(
     fun prompt(): String = if (creative) """
         Use the uploaded photograph as the source for this creative image edit. Return the edited image.
         [主体保留] Keep the source subject, identity, pose, count and spatial relationships unless the direction explicitly transforms them.
-        [风格] Artistic direction: $direction
+        [风格] Artistic direction: ${MoonDiptych.transform(direction)}
         [光线] Follow the direction's light; otherwise keep the source light direction and brightness relationships.
         [构图] Keep the source framing and visual center unless the direction explicitly re-layouts it.
         [负面约束] No invented people, objects, text, logos or watermarks; no face swapping or beautification; keep source text verbatim.

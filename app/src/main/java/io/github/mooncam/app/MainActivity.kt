@@ -890,6 +890,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    // 删除非本 App 创建的照片需系统授权（createDeleteRequest /
+    // RecoverableSecurityException），授权回来后重试删除并刷新。
+    private var pendingDeletePhoto: GallerySaver.SavedPhoto? = null
+    private val deleteConsentLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val photo = pendingDeletePhoto
+        pendingDeletePhoto = null
+        if (photo == null) return@registerForActivityResult
+        if (result.resultCode == RESULT_OK) deletePhoto(photo, afterConsent = true)
+        else showError("未删除", "你取消了系统授权，照片还在相册里。")
+    }
     private var overwriteConsentCallback: ((Boolean) -> Unit)? = null
     private val overwriteConsentLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
@@ -1225,6 +1237,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (!capturePrefs.contains(KEY_AUTO_DEVELOP)) {
             capturePrefs.edit().putBoolean(KEY_AUTO_DEVELOP, editingProvider() != null).apply()
         }
+        MoonDiptych.load(this)
         gradePresets = GradePresetStore(this)
         // 提示词库云端实时更新：公开只读、不带 token，启动后台静默拉取；
         // 有新版才提示，失败/离线继续用本地缓存或内置，不打扰。
@@ -7643,7 +7656,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         val labels = (if (virtualRoot == null) emptyList() else listOf("原片")) + entries.map { entry ->
             when (val item = entry.value) {
-                is ViewerItem.Pending -> "${item.generation.status.label()} · ${jobTitle(item.generation)}"
+                is ViewerItem.Pending -> "${item.generation.statusLabelWithElapsed()} · ${jobTitle(item.generation)}"
                 is ViewerItem.Saved -> savedVersionLabel(item, group, withTitle = true)
             }
         }
@@ -8940,15 +8953,33 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         return true
     }
 
-    private fun deletePhoto(photo: GallerySaver.SavedPhoto) {
+    private fun deletePhoto(photo: GallerySaver.SavedPhoto, afterConsent: Boolean = false) {
         val groupBefore = activeRollGroup()
         ++libraryRequest // Invalidate any query captured before deletion.
         galleryExecutor.execute {
-            val deleted = runCatching { GallerySaver.delete(this, photo.uri) }.getOrDefault(false)
+            val result = GallerySaver.deleteWithConsent(this, photo.uri)
             runOnUiThread {
-                if (!deleted) {
-                    showError("删除失败", "无法删除照片。")
-                    return@runOnUiThread
+                when (result) {
+                    is GallerySaver.DeleteResult.NeedsConsent -> {
+                        if (afterConsent) {
+                            showError("删除失败", "已授权但系统仍未删除这张照片，可在系统相册里删除。")
+                            return@runOnUiThread
+                        }
+                        pendingDeletePhoto = photo
+                        runCatching {
+                            deleteConsentLauncher.launch(
+                                androidx.activity.result.IntentSenderRequest.Builder(result.sender).build())
+                        }.onFailure {
+                            pendingDeletePhoto = null
+                            showError("删除失败", "无法打开系统授权，请在系统相册里删除这张照片。")
+                        }
+                        return@runOnUiThread
+                    }
+                    is GallerySaver.DeleteResult.Failed -> {
+                        showError("删除失败", result.reason)
+                        return@runOnUiThread
+                    }
+                    GallerySaver.DeleteResult.Deleted -> Unit
                 }
                 playHaptic(HapticCue.CONFIRM)
                 importLinkStore.remove(photo.uri)
@@ -9892,7 +9923,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     minimumHeight = dp(65f).toInt()
                     setPadding(0, dp(7f).toInt(), 0, dp(7f).toInt())
                 }
-                item.addView(TextView(this).apply { text = "${job.status.label()} · ${jobTitle(job)}"; textSize = 14f })
+                item.addView(TextView(this).apply { text = "${job.statusLabelWithElapsed()} · ${jobTitle(job)}"; textSize = 14f })
                 item.addView(TextView(this).apply {
                     text = when (job.status) {
                         GenerationStatus.PROCESSING -> "正在处理 · ${job.provider.displayName}"

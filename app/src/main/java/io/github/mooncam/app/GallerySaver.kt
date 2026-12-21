@@ -266,6 +266,57 @@ object GallerySaver {
     fun delete(context: Context, uri: Uri): Boolean =
         context.contentResolver.delete(uri, null, null) > 0
 
+    /** 删除结果：已删 / 需用户授权（附系统授权 IntentSender）/ 失败（附真实原因）。 */
+    sealed interface DeleteResult {
+        data object Deleted : DeleteResult
+        data class NeedsConsent(val sender: android.content.IntentSender) : DeleteResult
+        data class Failed(val reason: String) : DeleteResult
+    }
+
+    /**
+     * Android 11+ 删除非本 App 创建的 MediaStore 媒体（导入图、重装后的
+     * 旧图、其他 App 的图）会被系统拦：抛 RecoverableSecurityException
+     * 或返回 0，必须走 MediaStore.createDeleteRequest 让用户授权后系统
+     * 代删。旧实现直接 delete 吞异常，表现为「无法删除照片」。
+     */
+    fun deleteWithConsent(context: Context, uri: Uri): DeleteResult {
+        if (uri.scheme == "file") {
+            val file = uri.path?.let { File(it) }
+            return if (file == null || !file.exists() || file.delete()) DeleteResult.Deleted
+            else DeleteResult.Failed("应用目录里的文件删除失败，可能被占用。")
+        }
+        val resolver = context.contentResolver
+        try {
+            if (resolver.delete(uri, null, null) > 0) return DeleteResult.Deleted
+            // 返回 0：条目已不存在算删掉；还在就是系统不让删，走授权。
+            val exists = runCatching {
+                resolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)
+                    ?.use { it.moveToFirst() } ?: false
+            }.getOrDefault(true)
+            if (!exists) return DeleteResult.Deleted
+            return consentRequest(context, uri)
+                ?: DeleteResult.Failed("系统拒绝删除这张照片，且无法请求授权。")
+        } catch (e: android.app.RecoverableSecurityException) {
+            val sender = runCatching { e.userAction.actionIntent.intentSender }.getOrNull()
+            return if (sender != null) DeleteResult.NeedsConsent(sender)
+            else consentRequest(context, uri)
+                ?: DeleteResult.Failed("系统要求授权删除，但授权入口不可用。")
+        } catch (e: SecurityException) {
+            return consentRequest(context, uri)
+                ?: DeleteResult.Failed("没有删除这张照片的权限。")
+        } catch (e: Exception) {
+            return DeleteResult.Failed("删除出错：${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun consentRequest(context: Context, uri: Uri): DeleteResult.NeedsConsent? {
+        if (android.os.Build.VERSION.SDK_INT < 30) return null
+        return runCatching {
+            DeleteResult.NeedsConsent(
+                MediaStore.createDeleteRequest(context.contentResolver, listOf(uri)).intentSender)
+        }.getOrNull()
+    }
+
     fun markImportedResultAsNew(context: Context, uri: Uri, createdAtMillis: Long) {
         val resolver = context.contentResolver
         runCatching {

@@ -26,6 +26,39 @@ internal object MoonRecipeSubjects {
 
     fun browseTabs() = listOf(personalTab, "全部", "收藏") + groups
 
+    /**
+     * 二级分类（Otto 2026-12-21：类型过多平铺太长）。
+     * 一级大类 -> 二级细分类（即云端包 subject_order 的分组名）。
+     * 纯 App 端映射归组，不动云端包结构，旧版 App 不受影响；
+     * 包里新增的未知分组自动落「风格实验」，不会消失。
+     */
+    val topGroups: List<Pair<String, List<String>>> = listOf(
+        "人像" to listOf("人物", "证件照与职业形象", "儿童"),
+        "场景" to listOf("美食", "近景", "远景", "建筑空间", "宠物"),
+        "海报平面" to listOf("封面海报", "产品广告", "节日"),
+        "双格" to listOf("双格"),
+        "风格实验" to listOf("DIY发散", "冲击风格", "修复")
+    )
+
+    /** 一级 tab 全表：我的/全部/收藏为特殊一级（无二级），其后为大类。 */
+    fun topTabs(): List<String> = listOf(personalTab, "全部", "收藏") + topGroups.map { it.first }
+
+    /** 某一级下的二级细分类（只保留当前包里实际存在的）；特殊一级返回空。 */
+    fun childrenOf(top: String): List<String> {
+        val present = groups.toSet()
+        val known = topGroups.flatMap { it.second }.toSet()
+        val mapped = topGroups.firstOrNull { it.first == top }?.second.orEmpty()
+        val children = mapped.filter { it in present }.toMutableList()
+        if (top == "风格实验") children += (present - known).sorted()
+        return children
+    }
+
+    /** 细分类所属一级；特殊 tab 返回自身，未知分组落「风格实验」。 */
+    fun topOf(tab: String): String {
+        if (tab == personalTab || tab == "全部" || tab == "收藏") return tab
+        return topGroups.firstOrNull { tab in it.second }?.first ?: "风格实验"
+    }
+
     private const val PERSON = 1
     private const val FOOD = 2
     private const val CLOSE = 4
