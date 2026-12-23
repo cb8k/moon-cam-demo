@@ -26,9 +26,10 @@ internal object MoonPromptPack {
     private const val KEY_ETAG = "etag"
     private const val KEY_VERSION = "version"
     private const val CACHE_FILE = "prompt-pack.json"
-    private const val MAX_BYTES = 4 * 1024 * 1024
+    private const val MAX_BYTES = 8 * 1024 * 1024
     private const val MAX_PRESETS = 500
-    private const val MAX_SUBJECTS = 1000
+    private const val MAX_ARCHIVE = 2000
+    private const val MAX_SUBJECTS = 3000
     private const val MAX_GROUPS = 32
 
     internal class Pack(
@@ -171,7 +172,7 @@ internal object MoonPromptPack {
         val presetsJson = root.optJSONArray("presets") ?: error("missing presets")
         val archiveJson = root.optJSONArray("archive") ?: error("missing archive")
         require(presetsJson.length() in 1..MAX_PRESETS) { "presets count out of range" }
-        require(archiveJson.length() in 1..MAX_PRESETS) { "archive count out of range" }
+        require(archiveJson.length() in 1..MAX_ARCHIVE) { "archive count out of range" }
 
         // archive 与内置资产同格式，复用同一套严格校验（id 形态、条数、方向长度等）。
         val archive = MoonVisualArchive.read(archiveJson.toString())

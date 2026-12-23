@@ -44,7 +44,8 @@ internal class MoonTimelineRecycler(
     private val previews: PhotoPreviewLoader,
     private val open: (String) -> Unit,
     private val more: () -> Unit,
-    private val selection: (String) -> Boolean?
+    private val selection: (MoonTimelineTile) -> Boolean?,
+    private val longPress: (String) -> Boolean = { false }
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     private val context = list.context
     private fun dp(v: Int) = (v * context.resources.displayMetrics.density).roundToInt()
@@ -161,6 +162,7 @@ internal class MoonTimelineRecycler(
             isFocusable = true
             stateListAnimator = AnimatorInflater.loadStateListAnimator(context, R.animator.expressive_press)
             setOnClickListener { spec?.viewerId?.let(open) }
+            setOnLongClickListener { spec?.viewerId?.let(longPress) ?: false }
         }
         val image = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         private val label = text(10f, R.color.chrome_fg).apply {
@@ -199,11 +201,24 @@ internal class MoonTimelineRecycler(
             refreshSelection()
         }
         fun refreshSelection() {
-            val value = spec?.selectionSource?.let(selection)
+            val value = spec?.let(selection)
             picked.visibility = if (value == null) View.GONE else View.VISIBLE
             picked.text = if (value == true) "✓" else "○"
             picked.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             frame.isSelected = value == true
+            // 多选选中态：白圈黑勾 + 压暗 + 白描边，黑白风不抢图。
+            image.alpha = if (value == true) 0.55f else 1f
+            picked.setTextColor(if (value == true) Color.BLACK else Color.WHITE)
+            picked.background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(if (value == true) Color.WHITE else 0x66000000)
+                setStroke(dp(1), if (value == true) Color.WHITE else 0xB3FFFFFF.toInt())
+            }
+            frame.foreground = if (value == true)
+                android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT)
+                    setStroke(dp(3), Color.WHITE)
+                } else null
             androidx.core.view.ViewCompat.setStateDescription(frame,
                 value?.let { context.getString(if (it) R.string.moon_burst_selected else R.string.moon_burst_unselected) })
         }

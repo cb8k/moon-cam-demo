@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import android.widget.AbsListView
 import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -68,10 +69,12 @@ internal fun AppCompatActivity.showMoonPresetManagement(
     val pageColor = optical.base
     val raised = optical.surface
     val line = optical.edge
+    MoonRecipeSubjects.load(this)
     val mine = MoonRecipeSubjects.personalTab
     val groups = MoonRecipeSubjects.browseTabs()
     if (state.tab == "导入") state.tab = mine // Restore legacy in-memory navigation.
     if (state.tab !in groups) state.tab = "全部"
+    state.tag = "" // 分类最多两级（Otto 2026-12-23）：不再有标签层
     var onWindowReturn: (() -> Unit)? = null
     val dialog = object : ComponentDialog(this, androidx.appcompat.R.style.Theme_AppCompat_NoActionBar) {
         override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -106,10 +109,17 @@ internal fun AppCompatActivity.showMoonPresetManagement(
     content.addView(opticalArt, FrameLayout.LayoutParams(-1, -1))
     optical.reveal(opticalArt, quietPage = true, animate = false)
     root.addView(content, LinearLayout.LayoutParams(-1, -1))
-    ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+    // 沉浸式顶部（同设置页，Otto 2026-12-22）：背景图铺满物理顶边，
+    // insets 只加在内容页上，不在标题上方留一条纯色带。
+    ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
         val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-        view.setPadding(safe.left, safe.top, safe.right, maxOf(safe.bottom, ime.bottom))
+        for (i in 0 until content.childCount) {
+            val child = content.getChildAt(i)
+            if (child !== opticalArt) child.setPadding(
+                dp(16) + safe.left, safe.top, dp(16) + safe.right,
+                maxOf(safe.bottom, ime.bottom))
+        }
         insets
     }
     val listPage = LinearLayout(this).apply {
@@ -231,14 +241,29 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         else -> metadata[p.id]?.section ?: group(p)
     }
     var rows = emptyList<GradePreset>()
+    // 按需加载更多（同 picker）：先 60 条，滚动接近底部追加 60 条；
+    // 计数显示总数，切 tab/标签/搜索（reset=true）重置批数。
+    var shownCount = 60
+    fun ensureShown(index: Int) {
+        if (index >= shownCount) shownCount = ((index / 60) + 1) * 60
+    }
     lateinit var adapter: BaseAdapter
     fun refresh(reset: Boolean = false): Unit = guard("refresh") {
+        if (reset) shownCount = 60
         val q = search.text.toString().trim()
+        // 两级封顶：非双格大类合并全部细分类；双格按作者（state.tab
+        // 为「双格」或作者代码）；特殊一级原样。
+        val top = MoonRecipeSubjects.topOf(state.tab)
+        val merged = if (top !in listOf(mine, "全部", "收藏", "双格"))
+            MoonRecipeSubjects.childrenOf(top) else emptyList()
         rows = try {
-            archive.browseRecipes(all, state.tab, state.tag, "", favoriteIds)
+            (if (merged.size > 1) merged.flatMap {
+                archive.browseRecipes(all, it, "", "", favoriteIds)
+            }.distinctBy { it.id }.sortedBy { archive.discoveryOrder(it) }
+            else archive.browseRecipes(all, merged.firstOrNull() ?: state.tab, "", "", favoriteIds))
                 .filter { preset ->
                     // 逐项隔离：一条坏数据只跳过它自己，不拖垮整个 tab。
-                    try { MoonRecipePresentation.search(this, archive, preset, state.tab, state.tag, q) }
+                    try { MoonRecipePresentation.search(this, archive, preset, state.tab, "", q) }
                     catch (t: Throwable) {
                         MoonErrorLog.record(this, "preset-library", "search-item: ${t.javaClass.simpleName}")
                         false
@@ -248,11 +273,12 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             MoonErrorLog.record(this, "preset-library", "browse: ${t.javaClass.simpleName}: ${t.message}")
             all.filter { p -> !p.custom || state.tab == mine }
         }
-        summary.text = getString(R.string.moon_recipe_group_count, recipeCopy(state.tab), rows.size)
+        summary.text = getString(R.string.moon_recipe_group_count,
+            recipeCopy(if (top == "双格" && state.tab != "双格") state.tab else top), rows.size)
         empty.text = when {
             q.isNotEmpty() -> recipeCopy("没有找到匹配的方案")
-            state.tab == "收藏" -> recipeCopy("点方案右侧的星标，收藏后会出现在这里")
-            state.tab == mine -> recipeCopy("还没有自定义提示词")
+            top == "收藏" -> recipeCopy("点方案右侧的星标，收藏后会出现在这里")
+            top == mine -> recipeCopy("还没有自定义提示词")
             else -> recipeCopy("这个分类还没有方案")
         }
         empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
@@ -287,6 +313,7 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         }
         detail = page
         content.addView(page, FrameLayout.LayoutParams(-1, -1))
+        ViewCompat.requestApplyInsets(root)
         if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
             page.alpha = .84f
             page.translationX = dp(5).toFloat()
@@ -308,7 +335,11 @@ internal fun AppCompatActivity.showMoonPresetManagement(
                 clipToOutline = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            val coverOk = try { bindPreview?.invoke(art, p) == true } catch (t: Throwable) {
+            val coverOk = try {
+                bindPreview?.invoke(art, p) == true ||
+                    MoonRecipeCoverFallback.bind(this@showMoonPresetManagement, art, p.id,
+                        metadata[p.id]?.coverUrl)
+            } catch (t: Throwable) {
                 MoonErrorLog.record(this@showMoonPresetManagement, "preset-library", "detail-cover: ${t.javaClass.simpleName}")
                 false
             }
@@ -365,7 +396,7 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         }
     }
     adapter = object : BaseAdapter() {
-        override fun getCount() = rows.size
+        override fun getCount() = minOf(shownCount, rows.size)
         override fun getItem(position: Int) = rows[position]
         override fun getItemId(position: Int) = rows[position].id.hashCode().toLong()
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
@@ -421,7 +452,12 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             val art = (row.getChildAt(0) as FrameLayout).getChildAt(1) as ImageView
             art.setImageDrawable(null)
             // 封面解码可能抛 OutOfMemoryError（Error，runCatching 抓不到），必须 catch Throwable。
-            try { bindPreview?.invoke(art, p) } catch (t: Throwable) {
+            try {
+                if (bindPreview?.invoke(art, p) != true) {
+                    MoonRecipeCoverFallback.bind(this@showMoonPresetManagement, art, p.id,
+                        metadata[p.id]?.coverUrl)
+                }
+            } catch (t: Throwable) {
                 MoonErrorLog.record(this@showMoonPresetManagement, "preset-library",
                     "cover: ${t.javaClass.simpleName}")
                 art.setImageDrawable(null)
@@ -441,15 +477,25 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         }
     }
     list.adapter = adapter
+    list.setOnScrollListener(object : AbsListView.OnScrollListener {
+        override fun onScrollStateChanged(view: AbsListView?, scrollState: Int) {}
+        override fun onScroll(view: AbsListView?, firstVisible: Int, visibleCount: Int, totalCount: Int) {
+            if (shownCount < rows.size && firstVisible + visibleCount >= totalCount - 10) {
+                shownCount += 60
+                adapter.notifyDataSetChanged()
+            }
+        }
+    })
     list.itemsCanFocus = true
     refreshStarsOnReturn = {
+        ensureShown(state.first)
         adapter.notifyDataSetChanged()
         list.setSelectionFromTop(state.first.coerceIn(0, rows.lastIndex.coerceAtLeast(0)), state.offset)
     }
     val tabButtons = linkedMapOf<String, TextView>()
     fun updateTabs(scroll: Boolean = false) {
         tabButtons.forEach { (name, button) ->
-            val active = name == state.tab
+            val active = name == MoonRecipeSubjects.topOf(state.tab)
             button.isSelected = active
             button.setTextColor(if (active) optical.selectedInk else muted)
             button.background = ripple(if (active) optical.selection else Color.TRANSPARENT, 24)
@@ -457,53 +503,58 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             ViewCompat.setStateDescription(button, if (active) recipeCopy("已选") else recipeCopy("未选"))
         }
         if (scroll) tabsScroll.post {
-            val button = tabButtons[state.tab] ?: return@post
+            val button = tabButtons[MoonRecipeSubjects.topOf(state.tab)] ?: return@post
             if (button.right > tabsScroll.width + tabsScroll.scrollX || button.left < tabsScroll.scrollX) {
                 tabsScroll.smoothScrollTo(maxOf(0, button.left - dp(6)), 0)
             }
         }
     }
     fun renderTags(): Unit = guard("tags") {
-        val options = try { archive.browseTags(all, state.tab, favoriteIds) }
-            catch (t: Throwable) {
-                MoonErrorLog.record(this, "preset-library", "tags: ${t.javaClass.simpleName}: ${t.message}")
-                emptyList()
-            }
-        if (state.tag !in options) state.tag = ""
+        // 两级封顶：第二行只有双格时出现（作者代码），其余整行隐藏。
+        state.tag = ""
         tags.removeAllViews()
-        tagScroll.visibility = if (options.isEmpty()) View.GONE else View.VISIBLE
-        if (options.isEmpty()) return@guard
-        (listOf("") + options).forEach { tag ->
-            val button = action(recipeCopy(tag.ifEmpty { "不限" })) {
-                guard("tag") {
-                    if (state.tag != tag) {
-                        state.tag = tag
+        val top = MoonRecipeSubjects.topOf(state.tab)
+        val authors = if (top == "双格") MoonRecipeSubjects.childrenOf(top) else emptyList()
+        tagScroll.visibility = if (authors.size > 1) View.VISIBLE else View.GONE
+        if (authors.size <= 1) return@guard
+        authors.forEach { author ->
+            val button = action(recipeCopy(if (author == "双格") "全部" else author)) {
+                guard("author") {
+                    if (state.tab != author) {
+                        state.tab = author
                         renderTags()
+                        updateTabs(true)
                         refresh(reset = true)
                     }
                 }
             }.apply {
-                isSelected = state.tag == tag
+                isSelected = state.tab == author
                 if (isSelected) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                minHeight = dp(36)
             }
-            tags.addView(button, LinearLayout.LayoutParams(-2, dp(48)).apply { marginEnd = dp(3) })
+            tags.addView(button, LinearLayout.LayoutParams(-2, dp(36)).apply { marginEnd = dp(3) })
         }
     }
-    groups.forEach { name ->
+    // 一级 tab：特殊一级 + 大类；无可用细分类的大类不显示，避免死 tab。
+    MoonRecipeSubjects.topTabs().filter { top ->
+        top in listOf(mine, "全部", "收藏") ||
+            MoonRecipeSubjects.childrenOf(top).isNotEmpty()
+    }.forEach { name ->
         val button = action(recipeCopy(name)) {
             guard("tab") {
-                if (state.tab != name) {
-                    state.tab = name
+                val target = MoonRecipeSubjects.childrenOf(name).firstOrNull() ?: name
+                if (state.tab != target) {
+                    state.tab = target
                     state.tag = ""
                     renderTags()
                     updateTabs(true)
                     refresh(reset = true)
                 }
             }
-        }
+        }.apply { minHeight = dp(40) }
         tabButtons[name] = button
-        tabs.addView(button, LinearLayout.LayoutParams(-2, dp(48)).apply {
-            topMargin = dp(5); bottomMargin = dp(5); marginEnd = dp(3)
+        tabs.addView(button, LinearLayout.LayoutParams(-2, dp(40)).apply {
+            topMargin = dp(2); bottomMargin = dp(2); marginEnd = dp(3)
         })
     }
     renderTags()
@@ -526,6 +577,8 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         activeId = try { store.selected().id } catch (t: Throwable) { GradePresetStore.DEFAULT_ID }
         renderTags()
         refresh()
+        ensureShown(state.first)
+        adapter.notifyDataSetChanged()
         list.setSelectionFromTop(state.first.coerceIn(0, rows.lastIndex.coerceAtLeast(0)), state.offset)
     }
     refreshPackButton.setOnClickListener {
@@ -578,8 +631,11 @@ internal fun AppCompatActivity.showMoonPresetManagement(
     refresh()
     updateTabs(true)
     val focused = state.focusId?.let { id -> rows.indexOfFirst { it.id == id } } ?: -1
-    if (focused >= 0) list.setSelection(focused)
-    else list.setSelectionFromTop(state.first.coerceIn(0, rows.lastIndex.coerceAtLeast(0)), state.offset)
+    if (focused >= 0) { ensureShown(focused); adapter.notifyDataSetChanged(); list.setSelection(focused) }
+    else {
+        ensureShown(state.first); adapter.notifyDataSetChanged()
+        list.setSelectionFromTop(state.first.coerceIn(0, rows.lastIndex.coerceAtLeast(0)), state.offset)
+    }
     state.focusId = null
     listPage.requestFocus()
     ViewCompat.requestApplyInsets(root)

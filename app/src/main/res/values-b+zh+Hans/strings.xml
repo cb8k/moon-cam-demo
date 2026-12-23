@@ -38,7 +38,7 @@
     <string name="moon_nav_help">使用帮助</string>
     <string name="moon_nav_help_topic">帮助详情</string>
     <string name="moon_nav_video">录像</string>
-    <string name="moon_nav_retro">复古机身</string>
+    <string name="moon_nav_retro">复古风格</string>
     <string name="moon_nav_terms">使用协议与隐私</string>
     <string name="moon_short_close">关闭</string>
     <string name="moon_short_skip">跳过</string>
@@ -85,7 +85,7 @@
     <string name="moon_video_audio">录像与声音</string>
     <string name="moon_video_configuration">录像规格</string>
     <string name="moon_terms_summary">本机权限、照片发送与第三方服务</string>
-    <string name="moon_retro_summary">机身材质与配套滤镜，不切换拍摄模式</string>
+    <string name="moon_retro_summary">材质与配套滤镜，不切换拍摄模式</string>
     <string name="moon_github">GitHub 主页</string>
     <string name="moon_composition_grid">构图线条</string>
     <plurals name="moon_photo_count">

@@ -29,7 +29,7 @@ internal class MoonCameraShell(context: Context) : FrameLayout(context) {
     private var metalShaderPalette: MoonRetroPalette? = null
     private var metalShaderTone = 0
     private val badge = TextView(context).apply {
-        textSize = 12f
+        textSize = 11.5f
         gravity = Gravity.CENTER_VERTICAL
         isFocusable = true
         setPadding(dp(5),0,dp(5),0)
@@ -81,9 +81,9 @@ internal class MoonCameraShell(context: Context) : FrameLayout(context) {
             badge.layoutParams=lp
         }
         badge.visibility=if(window.isEmpty || recording) GONE else VISIBLE
-        val text=if(compact) body.plate else "${body.plate} · 机身预设"
+        val text=body.plate
         if(badge.text!=text) badge.text=text
-        badge.contentDescription="选择机身，当前 ${body.plate}"
+        badge.contentDescription="当前 ${body.plate}"
         badge.setTextColor(palette.ink)
         invalidate()
     }

@@ -1,5 +1,7 @@
 package io.github.mooncam.app
 
+import android.content.Context
+
 /**
  * Browsing metadata only. Recipe IDs, prompts, request parameters and saved history are unchanged.
  * Groups follow what the source photo is, per Otto's 2026-12-16 taxonomy:
@@ -7,6 +9,7 @@ package io.github.mooncam.app
  */
 internal object MoonRecipeSubjects {
     const val personalTab = "我的提示词"
+    private const val KEY_DISABLED_GROUPS = "moon_disabled_recipe_groups"
     val builtinGroups = listOf("人物", "美食", "近景", "远景", "DIY发散")
 
     /**
@@ -24,7 +27,61 @@ internal object MoonRecipeSubjects {
             return (ordered + rest).ifEmpty { builtinGroups }
         }
 
-    fun browseTabs() = listOf(personalTab, "全部", "收藏") + groups
+    /**
+     * 分类开关（Otto 2026-12-22：设置里可关掉不需要的分类）。
+     * 存「已关闭」集合而不是「已开启」：提示词包更新带来的新分类默认开启，
+     * 不会因为旧设置被误藏。关闭只影响浏览入口（分类 tab、「全部」、
+     * 看图推荐），收藏、我的提示词与当前正在用的方案不受影响。
+     */
+    @Volatile private var disabledGroups: Set<String> = emptySet()
+
+    fun load(context: Context) {
+        disabledGroups = runCatching {
+            context.getSharedPreferences(MoonUpgradeCompat.CAMERA_PREFS, Context.MODE_PRIVATE)
+                .getStringSet(KEY_DISABLED_GROUPS, emptySet()).orEmpty().toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    fun isGroupEnabled(group: String): Boolean = group !in disabledGroups
+
+    /** 当前包里实际存在且已开启的细分类。 */
+    val enabledGroups: List<String> get() = groups.filter(::isGroupEnabled)
+
+    /**
+     * 开/关一组细分类。至少保留一个开启的分类，否则方案库只剩空壳；
+     * 会关到全空时返回 false 且不落盘，由设置页提示。
+     */
+    fun setGroupsEnabled(context: Context, targets: Collection<String>, enabled: Boolean): Boolean {
+        val next = if (enabled) disabledGroups - targets.toSet() else disabledGroups + targets
+        if (groups.none { it !in next }) return false
+        disabledGroups = next
+        context.getSharedPreferences(MoonUpgradeCompat.CAMERA_PREFS, Context.MODE_PRIVATE)
+            .edit().putStringSet(KEY_DISABLED_GROUPS, next).apply()
+        return true
+    }
+
+    fun setGroupEnabled(context: Context, group: String, enabled: Boolean): Boolean =
+        setGroupsEnabled(context, listOf(group), enabled)
+
+    /** 全部重新开启（清掉关闭记录，新分类仍默认开启）。 */
+    fun enableAllGroups(context: Context) {
+        disabledGroups = emptySet()
+        context.getSharedPreferences(MoonUpgradeCompat.CAMERA_PREFS, Context.MODE_PRIVATE)
+            .edit().remove(KEY_DISABLED_GROUPS).apply()
+    }
+
+    /**
+     * 「全部」里是否露面：只属于已关闭分类的方案不混进来；
+     * 同时属于某个开启分类的照常出现；归属不明的（无分类映射）保留，
+     * 免得关一个分类误伤没标注的方案。没关任何分类时全露面。
+     */
+    fun visibleInAll(id: String): Boolean {
+        if (disabledGroups.isEmpty()) return true
+        val mine = groups.filter { supports(id, it) }
+        return mine.isEmpty() || mine.any(::isGroupEnabled)
+    }
+
+    fun browseTabs() = listOf(personalTab, "全部", "收藏") + enabledGroups
 
     /**
      * 二级分类（Otto 2026-12-21：类型过多平铺太长）。
@@ -40,22 +97,39 @@ internal object MoonRecipeSubjects {
         "风格实验" to listOf("DIY发散", "冲击风格", "修复")
     )
 
+    /**
+     * 双格作者代码（Otto 2026-12-23：三个人按拼音首字母/英文名前 3 位分类，
+     * 如 Vaeen Ai Design -> VAE）。导入侧在 pack subjects 里给每条双格加
+     * 三字母大写代码分组（与「双格」并列）；App 侧动态认领为双格二级，
+     * 不落「风格实验」未知分组。validGroupName 对三字母代码无碍（1..16 长）。
+     */
+    private val authorCodeRegex = Regex("^[A-Z]{3}$")
+    fun isAuthorCode(group: String): Boolean = authorCodeRegex.matches(group)
+
     /** 一级 tab 全表：我的/全部/收藏为特殊一级（无二级），其后为大类。 */
     fun topTabs(): List<String> = listOf(personalTab, "全部", "收藏") + topGroups.map { it.first }
 
-    /** 某一级下的二级细分类（只保留当前包里实际存在的）；特殊一级返回空。 */
-    fun childrenOf(top: String): List<String> {
+    /** 某一级下的全部二级细分类（含已关闭，设置页开关列表用）；特殊一级返回空。 */
+    fun allChildrenOf(top: String): List<String> {
         val present = groups.toSet()
         val known = topGroups.flatMap { it.second }.toSet()
         val mapped = topGroups.firstOrNull { it.first == top }?.second.orEmpty()
         val children = mapped.filter { it in present }.toMutableList()
-        if (top == "风格实验") children += (present - known).sorted()
+        // 双格二级：作者代码排在「双格」之后（按代码排序）；设置页开关
+        // 走 allChildrenOf，作者代码可单独开关，整组开关一并覆盖。
+        if (top == "双格") children += present.filter(::isAuthorCode).sorted()
+        if (top == "风格实验") children += (present - known)
+            .filterNot(::isAuthorCode).sorted()
         return children
     }
 
-    /** 细分类所属一级；特殊 tab 返回自身，未知分组落「风格实验」。 */
+    /** 某一级下已开启的二级细分类（浏览入口用）；特殊一级返回空。 */
+    fun childrenOf(top: String): List<String> = allChildrenOf(top).filter(::isGroupEnabled)
+
+    /** 细分类所属一级；特殊 tab 返回自身，作者代码归「双格」，未知分组落「风格实验」。 */
     fun topOf(tab: String): String {
         if (tab == personalTab || tab == "全部" || tab == "收藏") return tab
+        if (isAuthorCode(tab)) return "双格"
         return topGroups.firstOrNull { tab in it.second }?.first ?: "风格实验"
     }
 

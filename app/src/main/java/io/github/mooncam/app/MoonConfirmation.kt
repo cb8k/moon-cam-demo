@@ -10,9 +10,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import kotlin.math.roundToInt
 
-internal fun Context.retroPaletteOrNull(): MoonRetroPalette? =
-    if (RetroCameraBody.available && getSharedPreferences(MoonUpgradeCompat.CAMERA_PREFS, Context.MODE_PRIVATE)
-            .getBoolean("retro_chrome", false)) MoonRetroMaterial.palette(this) else null
+// 复古机身入口已隐藏：弹窗与取景页统一默认外观，不再读复古偏好。
+internal fun Context.retroPaletteOrNull(): MoonRetroPalette? = null
 
 /** Style only the app-owned confirmation. Preserve the platform dialog's button semantics and focus. */
 internal fun AlertDialog.Builder.showMoonConfirmation(context: Context, destructive: Boolean = false, forceModern: Boolean = false): AlertDialog {
@@ -29,12 +28,12 @@ internal fun AlertDialog.Builder.showMoonConfirmation(context: Context, destruct
         setStroke(dp(1), retro?.outline ?: context.getColor(R.color.chrome_line))
     })
     dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
-        textSize = 20f
+        textSize = 18f
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setTextColor(ink)
     }
     dialog.findViewById<TextView>(android.R.id.message)?.apply {
-        textSize = 15f
+        textSize = 14f
         setTextColor(muted)
         setLineSpacing(dp(3).toFloat(), 1f)
     }

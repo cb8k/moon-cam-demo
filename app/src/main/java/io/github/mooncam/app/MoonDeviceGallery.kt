@@ -80,8 +80,9 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
     videoAccess: Boolean = false,
     onVideoSelected: (Uri) -> Unit = {},
     onManageVideoAccess: () -> Unit = {},
-    onPhotoNavigation: (List<Uri>) -> Unit = {}
-) {
+    onPhotoNavigation: (List<Uri>) -> Unit = {},
+    onDeleteRequest: (List<Uri>, (Set<Uri>, Int) -> Unit) -> Unit = { _, done -> done(emptySet(), 0) }
+): () -> Boolean {
     val owner = this
     fun dp(n: Int) = (n * resources.displayMetrics.density).roundToInt()
     val pageSize = 96
@@ -125,6 +126,34 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
     recover.addView(manageVideos)
     recover.addView(systemPick)
     val older = TextView(this).apply { gravity = Gravity.CENTER; minHeight = dp(48); isFocusable = true }
+    // 长按多选：照片与视频同网格，一并可选可删（相簿封面不选）。
+    var selecting = false
+    val selectedUris = linkedSetOf<Uri>()
+    val selectClose = TextView(this).apply {
+        text = "×"; textSize = 22f; gravity = Gravity.CENTER; isFocusable = true
+        setTextColor(getColor(R.color.chrome_fg)); contentDescription = "退出多选"
+    }
+    val selectCount = TextView(this).apply {
+        textSize = 14f; gravity = Gravity.CENTER_VERTICAL
+        setTextColor(getColor(R.color.chrome_fg))
+    }
+    val selectAll = TextView(this).apply {
+        text = "全选"; textSize = 14f; gravity = Gravity.CENTER; isFocusable = true
+        setTextColor(getColor(R.color.chrome_fg))
+    }
+    val selectDelete = TextView(this).apply {
+        text = "删除"; textSize = 14f; gravity = Gravity.CENTER; isFocusable = true
+        setTypeface(null, android.graphics.Typeface.BOLD)
+        setTextColor(getColor(R.color.chrome_fg))
+    }
+    val selectBar = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(8), 0, dp(8), 0); visibility = View.GONE
+        addView(selectClose, LinearLayout.LayoutParams(dp(48), -1))
+        addView(selectCount, LinearLayout.LayoutParams(0, -1, 1f))
+        addView(selectAll, LinearLayout.LayoutParams(dp(72), -1))
+        addView(selectDelete, LinearLayout.LayoutParams(dp(72), -1))
+    }
     val grid = RecyclerView(this).apply {
         contentDescription = "本机照片网格"
         itemAnimator = null
@@ -140,6 +169,7 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
         addView(recover, LinearLayout.LayoutParams(-1, -2))
         addView(grid, LinearLayout.LayoutParams(-1, 0, 1f))
         addView(older, LinearLayout.LayoutParams(-1, -2))
+        addView(selectBar, LinearLayout.LayoutParams(-1, dp(56)))
     }
     var cells = emptyList<GalleryCell>()
     val liveCovers = java.util.WeakHashMap<ImageView, Boolean>()
@@ -188,11 +218,53 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
     }
 
     class Header(val label: TextView) : RecyclerView.ViewHolder(label)
-    class Tile(val frame: FrameLayout, val image: ImageView, val badge: TextView) : RecyclerView.ViewHolder(frame) {
+    class Tile(val frame: FrameLayout, val image: ImageView, val badge: TextView,
+               val check: TextView) : RecyclerView.ViewHolder(frame) {
         var uri: Uri? = null
     }
     lateinit var render: (GalleryScroll?) -> Unit
     lateinit var load: (GalleryLoad) -> Unit
+    fun refreshSelectBar() {
+        selectBar.visibility = if (selecting) View.VISIBLE else View.GONE
+        if (!selecting) return
+        selectCount.text = "已选 ${selectedUris.size} 项"
+        val total = page().rows.size
+        selectAll.text = if (selectedUris.isNotEmpty() && selectedUris.size >= total) "取消全选" else "全选"
+        selectDelete.isEnabled = selectedUris.isNotEmpty()
+        selectDelete.alpha = if (selectedUris.isNotEmpty()) 1f else 0.4f
+    }
+    fun exitSelecting(): Boolean {
+        if (!selecting) return false
+        selecting = false
+        selectedUris.clear()
+        grid.adapter?.notifyDataSetChanged()
+        refreshSelectBar()
+        return true
+    }
+    selectClose.setOnClickListener { exitSelecting() }
+    selectAll.setOnClickListener {
+        val all = page().rows.map { it.uri }
+        if (selectedUris.size >= all.size) selectedUris.clear()
+        else { selectedUris.clear(); selectedUris.addAll(all) }
+        grid.adapter?.notifyDataSetChanged()
+        refreshSelectBar()
+    }
+    selectDelete.setOnClickListener {
+        if (!selecting || selectedUris.isEmpty()) return@setOnClickListener
+        val targets = selectedUris.toList()
+        onDeleteRequest(targets) { deleted, _ ->
+            if (deleted.isNotEmpty()) {
+                (pages.values + bucketPages.snapshot().values).forEach { lane ->
+                    lane.rows.removeAll { it.uri in deleted }
+                }
+            }
+            selecting = false
+            selectedUris.clear()
+            render(currentScroll())
+            refreshSelectBar()
+        }
+    }
+
     val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         override fun getItemCount() = cells.size
         override fun getItemViewType(position: Int) = if (cells[position] is GalleryCell.Heading) 0 else 1
@@ -201,7 +273,7 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
                 layoutParams = RecyclerView.LayoutParams(-1, dp(36))
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), 0, dp(10), 0)
-                textSize = 13f
+                textSize = 12f
                 setTextColor(owner.getColor(R.color.chrome_fg))
             })
             val frame = object : FrameLayout(owner) {
@@ -222,7 +294,7 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(5), 0, dp(5), 0)
                 setTextColor(Color.WHITE)
-                textSize = 11f
+                textSize = 10.5f
                 maxLines = 2
                 setBackgroundResource(R.drawable.photo_type_badge)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -231,8 +303,15 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
             frame.addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply {
                 bottomMargin = dp(5); marginEnd = dp(5)
             })
+            val check = TextView(owner).apply {
+                gravity = Gravity.CENTER; textSize = 13f; visibility = View.GONE
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            frame.addView(check, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(4); marginEnd = dp(4)
+            })
             liveCovers[image] = true
-            return Tile(frame, image, badge)
+            return Tile(frame, image, badge, check)
         }
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             when (val entry = cells[position]) {
@@ -274,9 +353,38 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
                         else -> "本机照片 ${(entry as GalleryCell.Media).photoNumber}"
                     }
                     if (card.frame.isAttachedToWindow) thumbnails.show(card.image, media.uri, 256, true)
+                    val picked = selecting && entry is GalleryCell.Media && media.uri in selectedUris
+                    card.check.visibility =
+                        if (selecting && entry is GalleryCell.Media) View.VISIBLE else View.GONE
+                    card.check.text = if (picked) "✓" else "○"
+                    card.check.setTextColor(if (picked) Color.BLACK else Color.WHITE)
+                    card.check.background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(if (picked) Color.WHITE else 0x66000000)
+                        setStroke(dp(1), if (picked) Color.WHITE else 0xB3FFFFFF.toInt())
+                    }
+                    card.image.alpha = if (picked) 0.55f else 1f
+                    card.frame.foreground = if (picked)
+                        android.graphics.drawable.GradientDrawable().apply {
+                            setColor(Color.TRANSPARENT); setStroke(dp(3), Color.WHITE)
+                        } else null
+                    card.frame.setOnLongClickListener {
+                        if (entry !is GalleryCell.Media) return@setOnLongClickListener false
+                        card.frame.performHapticFeedback(
+                            android.view.HapticFeedbackConstants.LONG_PRESS)
+                        if (!selecting) { selecting = true; selectedUris.clear() }
+                        if (!selectedUris.remove(media.uri)) selectedUris.add(media.uri)
+                        grid.adapter?.notifyDataSetChanged()
+                        refreshSelectBar()
+                        true
+                    }
                     card.frame.setOnClickListener {
                         saveScroll()
-                        if (entry is GalleryCell.Album) {
+                        if (selecting && entry is GalleryCell.Media) {
+                            if (!selectedUris.remove(media.uri)) selectedUris.add(media.uri)
+                            grid.adapter?.notifyDataSetChanged()
+                            refreshSelectBar()
+                        } else if (entry is GalleryCell.Album) {
                             bucket = entry.bucket
                             render(page().scroll)
                             if (!page().initialized) load(GalleryLoad.INITIAL)
@@ -316,6 +424,7 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
                     setOnClickListener {
                         val current = page()
                         if (choice == tab && bucket == null) return@setOnClickListener
+                        selecting = false; selectedUris.clear()
                         if (current.initialized) saveScroll()
                         tab = choice
                         bucket = null
@@ -384,6 +493,7 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
         }
         older.isEnabled = !p.loading
         older.visibility = if (p.moreOlder || (p.failed != null && !p.denied)) View.VISIBLE else View.GONE
+        refreshSelectBar()
     }
 
     fun readTable(kind: GalleryKind, start: GalleryMedia?, newer: Boolean, inclusive: Boolean, limit: Int, folder: GalleryBucket?): List<GalleryMedia> {
@@ -543,4 +653,5 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
     host.addView(panel, FrameLayout.LayoutParams(-1, -1))
     render(null)
     load(GalleryLoad.INITIAL)
+    return ::exitSelecting
 }

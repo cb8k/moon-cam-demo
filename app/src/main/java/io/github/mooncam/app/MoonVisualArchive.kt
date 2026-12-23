@@ -7,7 +7,7 @@ import java.security.MessageDigest
 internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
     data class Entry(val preset: GradePreset, val volume: String, val section: String, val aliases: String, val previousPromptSha256: String,
         val legacyPromptSha256: Set<String> = emptySet(), val hasCurrentBundledCover: Boolean = true,
-        val englishTitle: String = "")
+        val englishTitle: String = "", val coverUrl: String = "")
     private val metadata = entries.associateBy { it.preset.id }
     private val legacyByTitle = entries.groupBy { it.preset.recipe.title.trim().lowercase(Locale.ROOT) }
     fun find(id: String) = metadata[id]
@@ -115,6 +115,11 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
     }
 
     fun matchesDiscovery(preset: GradePreset, tab: String, tag: String, query: String, favorites: Set<String>): Boolean {
+        // 分类开关：已关闭分类的 tab 不出方案；「全部」不混入只属于已关闭
+        // 分类的方案。收藏/我的提示词是用户自己的清单，不受开关影响。
+        if (tab in MoonRecipeSubjects.groups && !MoonRecipeSubjects.isGroupEnabled(tab)) return false
+        if (tab == "全部" && !preset.custom &&
+            !MoonRecipeSubjects.visibleInAll(canonical(preset))) return false
         if (tab in MoonRecipeSubjects.groups && !belongsToSubject(preset, tab)) return false
         val tags = discoveryTags(preset, tab)
         if (tag.isNotEmpty() && tag !in tags) return false
@@ -138,7 +143,7 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
         val empty = MoonVisualArchive(emptyList())
         fun read(json: String): MoonVisualArchive {
             val data = JSONArray(json)
-            require(data.length() <= 500)
+            require(data.length() <= 2000)
             val ids = hashSetOf<String>()
             return MoonVisualArchive(List(data.length()) { i ->
                 val item = data.getJSONObject(i)
@@ -148,7 +153,7 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
                 val title = item.getString("title")
                 val direction = item.getString("prompt")
                 val type = requireNotNull(PresetCategory.byId(item.getString("baseCategory")))
-                require(id.matches(Regex("ml-(va|pt|fx)-[0-9]{4}")) && ids.add(id) &&
+                require(id.matches(Regex("ml-[a-z]{2}-[0-9]{4}")) && ids.add(id) &&
                     volume in VisualArchiveTaxonomy.sourceGroups && section.isNotBlank() && title.length in 1..32 && direction.length in 1..1600 && type.creative)
                 val tags = item.getJSONArray("tags")
                 val route = VisualArchiveTaxonomy.route(volume, section, title)
@@ -160,7 +165,12 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
                         (0 until hashes.length()).map { hashes.getString(it) }.toSet().also { values ->
                             require(values.all { it.matches(Regex("[0-9a-f]{64}")) })
                         }
-                    }.orEmpty(), item.optBoolean("hasCurrentBundledCover", true), item.getString("english"))
+                    }.orEmpty(), item.optBoolean("hasCurrentBundledCover", true), item.getString("english"),
+                    // 封面懒加载地址：只收自家域名 https，坏包任意 URL 直接丢弃。
+                    item.optString("cover_url").trim().takeIf {
+                        it.length in 1..512 && it.startsWith("https://moon.oblivia.cc/") &&
+                            it.none { ch -> ch.isISOControl() || ch == ' ' }
+                    }.orEmpty())
             })
         }
     }

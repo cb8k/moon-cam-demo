@@ -181,11 +181,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var resultDetails: Map<String, ImportLinkStore.ResultDetails> = emptyMap()
     private var cachedRollGroups: List<RollGroup<ViewerItem>>? = null
     private var rollSelecting = false
+    // 相册长按多选（Moon 按组、录像按 Uri），与连拍挑选互斥。
+    private var albumSelecting = false
+    private val albumSelectedGroups = linkedSetOf<String>()
+    private var videoSelecting = false
+    private val videoSelectedUris = linkedSetOf<Uri>()
+    private var videoRows: List<VideoTile> = emptyList()
+    private var videoGridAdapter: android.widget.BaseAdapter? = null
+    private var deviceGalleryExitSelection: (() -> Boolean)? = null
     private var rollFilter = RollFilter(RollFilter.Kind.ALL)
     private var cachedProjection: Pair<RollFilter, List<RollGroup<ViewerItem>>>? = null
     private val knownRecipeCategories = GradePresetStore.BUILT_INS.associate { it.recipe.title to it.recipe.category } +
         PhotoLook.entries.map { GradePresetStore.cameraRecipe(it) }.associate { it.title to it.category }
-    private var preparingManual = false
+    // Concurrent manual prepares are allowed (queueing another photo while
+    // one is being copied); only the same photo+recipe in flight is a repeat.
+    private var preparingManualCount = 0
+    private val preparingManualKeys = mutableSetOf<String>()
     private var directCapture = false
     private var videoMode = false
     private var videoCapture: androidx.camera.video.VideoCapture<androidx.camera.video.Recorder>? = null
@@ -412,7 +423,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 background=MoonRetroMaterial.plate(dp(12f),selected,palette)
                 setOnClickListener { action() }; applyControlTouchMotion(this)
             }
-        header.addView(label("机身预设",19f),LinearLayout.LayoutParams(0,dp(52f).roundToInt(),1f))
+        header.addView(label("预设",19f),LinearLayout.LayoutParams(0,dp(52f).roundToInt(),1f))
         header.addView(chip("完成") { dlg.dismiss() })
         sheet.addView(header)
         val scroll = ScrollView(this).apply { isFillViewport=false }
@@ -604,7 +615,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private val timelineRecycler by lazy {
         MoonTimelineRecycler(binding.timelineScroll, previews,
             open = { id -> playHaptic(HapticCue.SELECT); openTimelineItem(id) },
-            more = ::loadMoreTimeline, selection = { key -> if (rollSelecting) key in selectedSources else null })
+            more = ::loadMoreTimeline,
+            selection = { tile -> when {
+                albumSelecting -> tile.group in albumSelectedGroups
+                rollSelecting -> tile.selectionSource?.let { it in selectedSources }
+                else -> null
+            } },
+            longPress = ::albumLongPress)
     }
     private lateinit var sensorManager: SensorManager
     private lateinit var gestureDetector: GestureDetector
@@ -901,6 +918,33 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (photo == null) return@registerForActivityResult
         if (result.resultCode == RESULT_OK) deletePhoto(photo, afterConsent = true)
         else showError("未删除", "你取消了系统授权，照片还在相册里。")
+    }
+    // 批量删除授权：非本 App 的媒体一次 createDeleteRequest 全部授权。
+    private data class PendingBatchDelete(
+        val consentUris: List<Uri>, val deleted: Set<Uri>, val failed: Int,
+        val noun: String, val onDone: (Set<Uri>, Int) -> Pair<Int, Int>
+    )
+    private var pendingBatchDelete: PendingBatchDelete? = null
+    private val batchDeleteConsentLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pending = pendingBatchDelete
+        pendingBatchDelete = null
+        if (pending == null) return@registerForActivityResult
+        if (result.resultCode != RESULT_OK) {
+            finishBatchDelete(pending.deleted, pending.failed + pending.consentUris.size,
+                pending.noun, pending.onDone, cancelled = true)
+            return@registerForActivityResult
+        }
+        // 授权通过后系统已代删，逐张复核去向，不假装成功。
+        galleryExecutor.execute {
+            val gone = pending.consentUris.filter { !GallerySaver.stillExists(this, it) }
+            runOnUiThread {
+                finishBatchDelete(pending.deleted + gone,
+                    pending.failed + (pending.consentUris.size - gone.size),
+                    pending.noun, pending.onDone, cancelled = false)
+            }
+        }
     }
     private var overwriteConsentCallback: ((Boolean) -> Unit)? = null
     private val overwriteConsentLauncher = registerForActivityResult(
@@ -1226,6 +1270,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         settingsUi = MoonSettingsPanel(this, binding.settingsOverlay)
+        settingsUi.onUsagePageShown = { updateCostSummary() }
         // App 内更新：启动静默检查（24 小时一次），有新版才弹窗。
         MoonAppUpdate.autoCheck(this)
         baseViewConstraints = ConstraintSet().apply { clone(binding.root) }
@@ -1238,6 +1283,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             capturePrefs.edit().putBoolean(KEY_AUTO_DEVELOP, editingProvider() != null).apply()
         }
         MoonDiptych.load(this)
+        MoonRecipeSubjects.load(this)
         gradePresets = GradePresetStore(this)
         // 提示词库云端实时更新：公开只读、不带 token，启动后台静默拉取；
         // 有新版才提示，失败/离线继续用本地缓存或内置，不打扰。
@@ -1296,7 +1342,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         directCapture = initialMode == 1
         configureGestures()
         configureResultGestures()
-        retroChrome = RetroCameraBody.available && framePrefs.getBoolean("retro_chrome", false)
+        // 复古机身入口已隐藏（Otto 2026-12-23）：固定默认外观，
+        // 已选过复古的用户升级后回到默认，偏好值留着不读。
+        retroChrome = false
         configureControls()
         settingsUi.onCameraStyleSelected = ::setCameraStyle
         settingsUi.onReplayIntro = {
@@ -1304,7 +1352,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 .putExtra(OnboardingActivity.EXTRA_REPLAY, true))
         }
         settingsUi.cameraStyle(retroChrome)
-        retroBody = RetroCameraBody.releasedBody(framePrefs.getString("moon_retro_body", null)) ?: RetroCameraBody.FILM_35
+        retroBody = RetroCameraBody.FILM_35
         settingsUi.selectedRetroBody(retroBody)
         stillFrame = StillFrame.entries.firstOrNull { it.name == framePrefs.getString("moon_still_frame", null) } ?: StillFrame.FULL
         renderCameraChrome()
@@ -1586,7 +1634,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val edges = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or
                 WindowInsetsCompat.Type.mandatorySystemGestures() or WindowInsetsCompat.Type.displayCutout())
-            for (surface in listOf(binding.settingsOverlay,binding.rollTimelineOverlay,binding.resultOverlay,binding.importEditorOverlay)) {
+            // 设置页背景要铺满顶边（沉浸式），insets 由 MoonSettingsPanel 自己
+            // 加在内容上；这里只给其余浮层加 padding。
+            for (surface in listOf(binding.rollTimelineOverlay,binding.resultOverlay,binding.importEditorOverlay)) {
                 val original = baseOverlayPadding.getOrPut(surface.id) {
                     Rect(surface.paddingLeft,surface.paddingTop,surface.paddingRight,surface.paddingBottom)
                 }
@@ -1600,6 +1650,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             insets
         }
         ViewCompat.requestApplyInsets(binding.root)
+        binding.root.viewTreeObserver.addOnGlobalLayoutListener { updateSystemBarAppearance() }
         hideSystemBars()
     }
 
@@ -2272,6 +2323,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (drawerOpen && !videoMode && !directCapture) renderCameraDrawer()
             updateFilterExpandCue()
             syncDirectorOverlay()
+            syncDirectorSwitch()
         }
     }
 
@@ -2307,7 +2359,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private val stillRotationControls by lazy {
         listOf(binding.flashButton, binding.promptQuickButton, binding.qualityButton, binding.gridButton,
             binding.settingsButton, binding.frontCameraButton, binding.shutterFlip, binding.shutterButton,
-            binding.importButton, binding.filterHandle, binding.lensUltraWideButton, binding.lensWideButton,
+            binding.importButton, binding.filterHandle, binding.directorSwitchBar, binding.lensUltraWideButton, binding.lensWideButton,
             binding.lensCropButton, binding.quickPresetButton, binding.quickLocalFilmButton,
             binding.colorLookButton, binding.blackAndWhiteLookButton, binding.portraitLookButton,
             binding.directRecipeTitle, binding.moonDirectorHint, binding.zoomGestureHUD,
@@ -2336,13 +2388,35 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (retroChrome) retroShell.setControlRotation(degrees)
     }
 
-    private fun hideSystemBars() {
-        WindowInsetsControllerCompat(window, binding.root).apply {
-            hide(WindowInsetsCompat.Type.statusBars())
-            isAppearanceLightStatusBars = usesLightChrome()
-            isAppearanceLightNavigationBars = usesLightChrome()
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    // 状态栏/导航栏图标明暗跟随当前页面背景：日间浅底页（相册/设置/方案库/
+    // 结果/导入编辑）用深色图标，取景页与夜间深底用浅色图标。只改明暗，
+    // 沉浸隐藏行为不变。页面切换由全局布局监听即时同步，不残留上一页颜色。
+    private var lastLightSystemBars: Boolean? = null
+    private fun lightSystemBars(): Boolean {
+        if (!usesLightChrome()) return false
+        return listOf(
+            binding.rollTimelineOverlay, binding.settingsOverlay,
+            binding.resultOverlay, binding.importEditorOverlay
+        ).any { it.visibility == View.VISIBLE }
+    }
+    private fun updateSystemBarAppearance() {
+        val light = lightSystemBars()
+        if (light == lastLightSystemBars) return
+        lastLightSystemBars = light
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
         }
+    }
+    private fun hideSystemBars() {
+        lastLightSystemBars = null
+        updateSystemBarAppearance()
+        WindowInsetsControllerCompat(window, binding.root).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.statusBars())
+        }
+        // 部分机型在隐藏后会重置图标明暗，下一帧再补一次。
+        binding.root.post { lastLightSystemBars = null; updateSystemBarAppearance() }
     }
 
     private fun configureGestures() {
@@ -2876,6 +2950,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.viewerAiVersion.setOnClickListener { activeRollGroup()?.completed?.firstOrNull()?.let(::selectViewerVersion) }
         binding.viewerDevelopButton.setOnClickListener {
             if (showingImportedOriginal) return@setOnClickListener
+            val pendingItem = currentViewerItem() as? ViewerItem.Pending
+            if (pendingItem != null) {
+                // A job in flight must not lock the photo: another recipe can
+                // queue behind it (same recipe is still de-duplicated).
+                val job = pendingItem.generation
+                val project = job.originalGalleryUri?.let(Uri::parse)
+                val input = (job.inputUri ?: job.originalGalleryUri)?.let(Uri::parse)
+                if (project != null && input != null && canReadPhotoUri(input))
+                    showAgentPanel(input, project, browseAll = true)
+                else showMoonNotice("原片暂时不可读，无法再下单", Toast.LENGTH_SHORT)
+                return@setOnClickListener
+            }
             val item = currentViewerItem() as? ViewerItem.Saved ?: return@setOnClickListener
             if (isViewerAiResult(item)) {
                 showViewerOriginalDevelop(item)
@@ -2931,6 +3017,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         binding.timelineCloseButton.setOnClickListener {
             playHaptic(HapticCue.TAP)
+            if (albumSelecting || videoSelecting) { exitAlbumSelecting(); return@setOnClickListener }
+            if (timelineMedia == "device" && deviceGalleryExitSelection?.invoke() == true)
+                return@setOnClickListener
             when(timelineMedia) {
                 "player" -> showVideoRoll()
                 null -> closeRollTimeline()
@@ -2955,6 +3044,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         }
         binding.timelineDevelopButton.setOnClickListener { confirmBurstReview() }
+        binding.albumSelectClose.setOnClickListener { playHaptic(HapticCue.TAP); exitAlbumSelecting() }
+        binding.albumSelectAll.setOnClickListener { toggleAlbumSelectAll() }
+        binding.albumSelectDelete.setOnClickListener {
+            if (videoSelecting) confirmVideoBatchDelete() else confirmAlbumBatchDelete()
+        }
         binding.timelineImportButton.setOnClickListener {
             if (timelineMedia == "device") choosePhotoToImport()
             else openDeviceGallery()
@@ -2967,6 +3061,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.importDevelopButton.setOnClickListener { enqueueImportedPhoto() }
         binding.compareResultButton.setOnClickListener { toggleImportedComparison() }
         binding.timelineQueueButton.setOnClickListener { showQueueOverview() }
+        configureDirectorSwitch()
         timelineRecycler
         binding.timelineScroll.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
             override fun onScrolled(view: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
@@ -3195,6 +3290,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             currentViewerItem()?.let(::refreshViewerPresentation)
                         }
                         binding.resultOverlay.visibility == View.VISIBLE -> closePhotoViewer()
+                        binding.rollTimelineOverlay.visibility == View.VISIBLE &&
+                            (albumSelecting || videoSelecting) -> exitAlbumSelecting()
+                        binding.rollTimelineOverlay.visibility == View.VISIBLE && timelineMedia == "device" &&
+                            deviceGalleryExitSelection?.invoke() == true -> Unit
                         binding.rollTimelineOverlay.visibility == View.VISIBLE && timelineMedia == "player" -> showVideoRoll()
                         binding.rollTimelineOverlay.visibility == View.VISIBLE && timelineMedia != null -> { setTimelineMedia(null); renderRollTimeline() }
                         binding.rollTimelineOverlay.visibility == View.VISIBLE -> closeRollTimeline()
@@ -4557,6 +4656,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var albumPlayer: android.widget.VideoView? = null
     private data class VideoTile(val uri: Uri, val name: String, val ms: Long)
     private fun setTimelineMedia(mode: String?) {
+        exitAlbumSelecting(refresh = false)
+        if (mode != "device") deviceGalleryExitSelection = null
         if (mode != null) pendingSavedCopyFocus = null
         if (mode != "device") {
             deviceGalleryAnchor = null
@@ -4602,6 +4703,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             runOnUiThread {
                 if (isDestroyed || isFinishing || timelineMedia != "video" || status.parent !== host) return@runOnUiThread
+                videoRows = rows
                 if (rows.isEmpty()) { status.text = "还没有录像"; return@runOnUiThread }
                 host.removeAllViews()
                 val grid = android.widget.GridView(this).apply {
@@ -4624,10 +4726,33 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                                 setBackgroundResource(R.drawable.photo_type_badge)
                             }
                             addView(stamp,FrameLayout.LayoutParams(-2,dp(24f).toInt(),Gravity.BOTTOM or Gravity.END))
+                            val check = TextView(context).apply {
+                                gravity = Gravity.CENTER; textSize = 13f; visibility = View.GONE
+                                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            }
+                            addView(check,FrameLayout.LayoutParams(dp(26f).toInt(),dp(26f).toInt(),
+                                Gravity.TOP or Gravity.END).apply {
+                                topMargin = dp(4f).toInt(); marginEnd = dp(4f).toInt()
+                            })
                         }
                         frame.layoutParams = android.widget.AbsListView.LayoutParams(-1,n)
                         val thumb = frame.getChildAt(0) as ImageView
                         val stamp = frame.getChildAt(1) as TextView
+                        val check = frame.getChildAt(2) as TextView
+                        val picked = videoSelecting && current.uri in videoSelectedUris
+                        check.visibility = if (videoSelecting) View.VISIBLE else View.GONE
+                        check.text = if (picked) "✓" else "○"
+                        check.setTextColor(if (picked) Color.BLACK else Color.WHITE)
+                        check.background = android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.OVAL
+                            setColor(if (picked) Color.WHITE else 0x66000000)
+                            setStroke(dp(1f).toInt(), if (picked) Color.WHITE else 0xB3FFFFFF.toInt())
+                        }
+                        thumb.alpha = if (picked) 0.55f else 1f
+                        frame.foreground = if (picked)
+                            android.graphics.drawable.GradientDrawable().apply {
+                                setColor(Color.TRANSPARENT); setStroke(dp(3f).toInt(), Color.WHITE)
+                            } else null
                         val total = current.ms.coerceAtLeast(0)/1000
                         stamp.text = String.format(Locale.US,"%d:%02d",total/60,total%60)
                         frame.contentDescription = "播放录像 ${index+1}，时长 ${stamp.text}"
@@ -4643,7 +4768,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         return frame
                     }
                 }
-                grid.setOnItemClickListener { _,_,index,_ -> rows.getOrNull(index)?.let(::showAlbumVideo) }
+                videoGridAdapter = grid.adapter as? android.widget.BaseAdapter
+                grid.setOnItemClickListener { _,_,index,_ ->
+                    val tile = rows.getOrNull(index) ?: return@setOnItemClickListener
+                    if (videoSelecting) {
+                        playHaptic(HapticCue.SELECT)
+                        if (!videoSelectedUris.remove(tile.uri)) videoSelectedUris.add(tile.uri)
+                        videoGridAdapter?.notifyDataSetChanged()
+                        refreshAlbumSelectBar()
+                    } else showAlbumVideo(tile)
+                }
+                grid.setOnItemLongClickListener { _,_,index,_ ->
+                    val tile = rows.getOrNull(index) ?: return@setOnItemLongClickListener false
+                    playHaptic(HapticCue.CONFIRM)
+                    if (!videoSelecting) { videoSelecting = true; videoSelectedUris.clear() }
+                    if (!videoSelectedUris.remove(tile.uri)) videoSelectedUris.add(tile.uri)
+                    videoGridAdapter?.notifyDataSetChanged()
+                    refreshAlbumSelectBar()
+                    true
+                }
                 host.addView(grid,FrameLayout.LayoutParams(-1,-1))
             }
         }
@@ -4721,6 +4864,42 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (enable) setDrawer(true)
         updateFilterExpandCue()
         syncDirectorOverlay()
+        syncDirectorSwitch()
+    }
+
+    private var syncingDirectorSwitch = false
+
+    /** 取景页右下角导演开关：与 directorEnabled() 单一数据源双向同步。 */
+    private fun syncDirectorSwitch() {
+        val bar = binding.directorSwitchBar
+        bar.visibility = if (normalPhotoMode() && !drawerOpen &&
+            binding.rollTimelineOverlay.visibility != View.VISIBLE &&
+            binding.resultOverlay.visibility != View.VISIBLE) View.VISIBLE else View.GONE
+        syncingDirectorSwitch = true
+        binding.directorSwitch.isChecked = directorEnabled()
+        syncingDirectorSwitch = false
+        binding.directorSwitch.contentDescription =
+            if (directorEnabled()) "构图导演已开启，拨关关闭" else "构图导演已关闭，拨开开启并打开设置"
+    }
+
+    private fun configureDirectorSwitch() {
+        val sw = binding.directorSwitch
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        sw.thumbTintList = ColorStateList(states, intArrayOf(Color.WHITE, Color.WHITE))
+        sw.trackTintList = ColorStateList(states,
+            intArrayOf(0xFF111111.toInt(), 0x66000000))
+        sw.setOnCheckedChangeListener { _, checked ->
+            if (syncingDirectorSwitch) return@setOnCheckedChangeListener
+            playHaptic(HapticCue.SELECT)
+            if (checked) {
+                setDirectorFromCamera(true)
+                if (directorEnabled()) directorSettings() else syncDirectorSwitch()
+            } else {
+                setDirectorFromCamera(false)
+                syncDirectorSwitch()
+            }
+        }
+        syncDirectorSwitch()
     }
 
     private fun canPreviewDirectorDrawerDrag() = !drawerOpen && directorInPhoto() &&
@@ -4841,6 +5020,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun updateFilterExpandCue() {
+        syncDirectorSwitch()
         val coversZoom = floatingDirectorZoom && (drawerOpen || binding.cameraDrawer.visibility == View.VISIBLE)
         binding.lensSelector.visibility = if (coversZoom) View.INVISIBLE else View.VISIBLE
         if (coversZoom && binding.zoomGestureHUD.visibility == View.VISIBLE) {
@@ -5076,8 +5256,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (videoMode) refreshVideoDrawerSelection = ::drawSelection
         drawSelection()
         val footer = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = shade(inset) }
-        if (retroChrome) footer.addView(label("机身", 13f).apply {
-            contentDescription = "恢复机身默认滤镜"
+        if (retroChrome) footer.addView(label("默认", 13f).apply {
+            contentDescription = "恢复默认滤镜"
             setOnClickListener { select(retroBody.recipe(videoMode, null)) }
         }, LinearLayout.LayoutParams(px(48), px(48)))
         footer.addView(label("原色", 13f).apply { setOnClickListener { select(null) } }, LinearLayout.LayoutParams(px(58), px(48)))
@@ -5142,7 +5322,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun setCameraStyle(retro: Boolean) {
-        if (retro && !RetroCameraBody.available) return
+        if (retro) return // 复古机身入口已隐藏，不再进入复古外观。
         if (recording != null || shutterGate.busy || cuePending) return
         if (retroChrome == retro) return
         val previousVideoFilm = activeVideoFilm()
@@ -5275,11 +5455,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun updateDirectSummary() {
         val title = gradePresets.selected().recipe.title
         binding.quickPresetButton.contentDescription = "冲洗配方：$title"
-        // AI 直出拍摄页只留当前提示词标题小标签，扣点信息在选方案面板。
+        // 取景页常态不显示方案名（Otto 2026-12-22）：当前方案只在上滑
+        // 提示词面板呈现（当前卡+单格开关）。无障碍描述保留在配方按钮上。
         binding.directRecipeTitle.apply {
-            visibility = if (directCapture && !videoMode) View.VISIBLE else View.GONE
-            text = if (directCapture) title else ""
-            contentDescription = if (directCapture) "当前提示词：$title" else null
+            visibility = View.GONE
+            text = ""
+            contentDescription = null
         }
     }
 
@@ -6926,6 +7107,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         rollFilter = filter
         rollSelecting = false
         selectedSources.clear()
+        exitAlbumSelecting(refresh = false)
         if (reset) timelineLimit = TILE_PAGE_SIZE
         renderRollTimeline(reset = reset)
     }
@@ -7183,7 +7365,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         deviceGalleryVideosOnLoad = canBrowseDeviceVideos()
         setTimelineMedia("device")
         renderTimelineFilterChips()
-        showMoonDeviceGallery(binding.timelineAlternate, previews, galleryExecutor, access,
+        deviceGalleryExitSelection = showMoonDeviceGallery(binding.timelineAlternate, previews, galleryExecutor, access,
             restore = deviceGalleryAnchor, onAnchorChanged = { deviceGalleryAnchor = it },
             onManageAccess = {
                 if (devicePhotoAccess() == DevicePhotoAccess.FULL ||
@@ -7199,7 +7381,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             videoAccess = deviceGalleryVideosOnLoad,
             onVideoSelected = ::showDeviceVideo,
             onManageVideoAccess = ::requestDeviceVideoAccess,
-            onPhotoNavigation = { candidates -> devicePhotoNavigation = candidates })
+            onPhotoNavigation = { candidates -> devicePhotoNavigation = candidates },
+            onDeleteRequest = { uris, done ->
+                confirmBatchDelete("删除 ${uris.size} 项媒体？",
+                    "照片和视频都会从手机永久删除，不可恢复。", uris, "项") { deleted, failed ->
+                    done(deleted, failed); 0 to 0
+                }
+            })
     }
 
     private fun choosePhotoToImport() {
@@ -7578,6 +7766,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.timelineDevelopButton.isEnabled = selectedSources.size in MoonBurstQuality.MIN..MoonBurstQuality.MAX
         binding.timelineDevelopButton.alpha = if (binding.timelineDevelopButton.isEnabled) 1f else .45f
         timelineRecycler.notifySelectionChanged()
+        refreshAlbumSelectBar()
     }
 
     private fun finishBurstReview() {
@@ -7695,9 +7884,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         look: PhotoLook, quality: PhotoQuality, presetId: String, expectedRevision: String,
         overwriteGranted: Set<Uri> = emptySet()
     ) {
-        if (preparingManual) return
         val canonicalCoverId = gradePresets.all().firstOrNull { it.id == presetId }?.let(::coverId)
-        preparingManual = true
+        preparingManualCount++
         refreshSelectionControls()
         val nativeOriginals = appPhotos.filter { PhotoKind.of(it.displayName) == PhotoKind.ORIGINAL }.map { it.uri.toString() }.toSet()
         galleryExecutor.execute {
@@ -7705,7 +7893,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 runCatching { key to ImageUtils.copyUriToPending(this, Uri.parse(key)) }.getOrNull()
             }
             runOnUiThread {
-                preparingManual = false
+                preparingManualCount = (preparingManualCount - 1).coerceAtLeast(0)
                 if (isDestroyed) {
                     copies.forEach { it.second.delete() }
                     return@runOnUiThread
@@ -7736,6 +7924,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private var returnAlbumAnchor: MoonTimelineAnchor? = null
     private fun openTimelineItem(stableId: String) {
+        if (albumSelecting) {
+            val group = rollGroups().firstOrNull { g -> g.entries.any { it.value.stableId == stableId } }
+                ?: return
+            if (!albumSelectedGroups.remove(group.id)) albumSelectedGroups.add(group.id)
+            timelineRecycler.notifySelectionChanged()
+            refreshAlbumSelectBar()
+            return
+        }
         val items = viewerItems()
         val index = items.indexOfFirst { it.stableId == stableId }
         if (index < 0) return
@@ -7794,6 +7990,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         timelineLimit = TILE_PAGE_SIZE
         rollSelecting = false
         selectedSources.clear()
+        exitAlbumSelecting(refresh = false)
         binding.frontCameraButton.visibility = View.GONE
         updateRotationSensorRegistration()
         if (!settingsOpen) resumeCameraSession()
@@ -7824,7 +8021,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 .filterNotNull().map(Uri::parse).any(::canReadPhotoUri)
         val editablePhoto = item is ViewerItem.Saved && !readOnlyCompare
         val showSourceActions = editablePhoto && aiResult && !viewerChromeHidden
-        binding.viewerDevelopButton.visibility = if (editablePhoto && !aiResult) View.VISIBLE else View.GONE
+        val pendingOrderable = (item as? ViewerItem.Pending)?.generation?.let {
+            it.status != GenerationStatus.PAUSED && it.originalGalleryUri != null
+        } == true
+        binding.viewerDevelopButton.visibility =
+            if ((editablePhoto && !aiResult) || pendingOrderable) View.VISIBLE else View.GONE
         binding.viewerTextEditButton.visibility = if (editablePhoto && !aiResult) View.VISIBLE else View.GONE
         bindViewerSourceActions((item as? ViewerItem.Saved)?.takeIf { showSourceActions })
         val showLocalFilm = (editablePhoto && !aiResult) ||
@@ -8515,14 +8716,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         fun refreshAction() {
             val existingJob = activeJob()
             val paused = pausedJob()
-            val selecting = existingJob == null && pending == null && !confirming
+            val selecting = pending == null && !confirming
             reviewPaused.visibility = if (paused != null && !confirming) View.VISIBLE else View.GONE
             reviewPaused.isEnabled = !busy
             val visible = if (selecting) View.VISIBLE else View.GONE
             sheetHeading.text = when {
                 confirming && provider != null -> recipeCopy("确认生成新版本")
                 confirming && external -> recipeCopy("确认发送照片副本")
-                existingJob != null || pending != null -> recipeCopy("AI 冲洗")
+                pending != null -> recipeCopy("AI 冲洗")
                 else -> recipeCopy("选冲洗方案")
             }
             recipeSearch.visibility = visible
@@ -8542,23 +8743,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 currentCategory == mine -> recipeCopy("还没有保存的提示词")
                 else -> recipeCopy("没有匹配方案")
             }
-            newTask.visibility = if (existingJob == null && pending != null) View.VISIBLE else View.GONE
+            newTask.visibility = if (!confirming && (existingJob != null || pending != null)) View.VISIBLE else View.GONE
             submit.text = when {
-                existingJob != null -> recipeCopy("查看冲洗队列")
                 pending != null -> recipeCopy("导入成片")
                 provider != null -> recipeCopy("确认生成")
                 external -> recipeCopy("选择外部应用")
                 else -> recipeCopy("设置 AI 服务")
             }
-            newTask.text = if (pending != null) recipeCopy("返回选方案，可重新发送") else recipeCopy("另一次冲洗")
+            newTask.text = if (pending != null) recipeCopy("返回选方案，可重新发送") else recipeCopy("查看冲洗队列")
             submit.visibility = if (!selecting || (provider == null && !external)) View.VISIBLE else View.GONE
             submit.isEnabled = !busy && when {
-                existingJob != null || pending != null -> true
+                pending != null -> true
                 provider == null && !external -> true
                 else -> confirming && chosen != null && sourceReadable
             }
             note.text = when {
-                existingJob != null -> recipeCopy("照片原件不会改动，不需要重复提交。")
+                existingJob != null && !confirming -> recipeCopy("这张已有冲洗任务，可再选其他方案排队；同方案不会重复提交。")
                 pending != null -> recipeCopy("这里只保存了冲洗草稿，无法确认照片已发送。已有成片可导入；没发出可返回选方案。")
                 confirming && !sourceReadable -> recipeCopy("照片暂不可读，未发送。")
                 confirming && provider != null -> getString(R.string.moon_recipe_notes_cost, provider.displayName) +
@@ -8575,7 +8775,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 } ?: paused?.let { "$target\n${it.status.label()} · ${jobTitle(it)}" } ?: target
         }
         fun showConfirmation(recipe: GradePreset) {
-            if (busy || confirming || !sheet.isShowing || !samePhoto() || activeJob() != null || pending != null) return
+            if (busy || confirming || !sheet.isShowing || !samePhoto() || pending != null) return
             chosen = recipe
             confirming = true
             confirmationRevision = provider?.let(::imageConfigRevision)
@@ -8723,7 +8923,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         })
         close.setOnClickListener { if (!busy) sheet.dismiss() }
-        newTask.setOnClickListener { if (!busy) { pending = null; refreshAction(); renderTabs(); renderRecipes() } }
+        newTask.setOnClickListener {
+            if (busy) return@setOnClickListener
+            if (pending != null) { pending = null; refreshAction(); renderTabs(); renderRecipes() }
+            else { sheet.dismiss(); showQueueOverview() }
+        }
         reviewPaused.setOnClickListener {
             if (busy || !sheet.isShowing) return@setOnClickListener
             val paused = pausedJob()
@@ -8733,11 +8937,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         submit.setOnClickListener {
             if (busy || !samePhoto()) return@setOnClickListener
-            if (activeJob() != null) {
-                sheet.dismiss()
-                showQueueOverview()
-                return@setOnClickListener
-            }
             val draft = pending
             if (draft != null) {
                 externalArchiveInput = source
@@ -8826,8 +9025,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         input: Uri, project: Uri, provider: ImageProvider, recipe: GradeRecipe, presetId: String?,
         confirmedRevision: String? = null, textEdit: Boolean = false, overwriteUri: Uri? = null, onSent: () -> Unit
     ) {
-        if (preparingManual) {
-            showMoonNotice("上一张照片正在准备，请稍候", Toast.LENGTH_SHORT)
+        val prepareKey = "$input|$project|${presetId ?: recipe.title}|$textEdit"
+        if (prepareKey in preparingManualKeys) {
+            showMoonNotice("这张正在加入队列，不用重复提交", Toast.LENGTH_SHORT)
             return
         }
         if (editingProvider() != provider ||
@@ -8847,7 +9047,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         fun showBlock(job: PendingGeneration) {
             if (job.status == GenerationStatus.PAUSED) showPausedJob(job)
-            else showError("这张照片已有冲洗任务", "请查看冲洗进度；未重复提交。")
+            else showError("同方案已在冲洗中", "这张的同方案任务还没完成，未重复提交；换个方案可以排队。")
         }
         blockingJob()?.let { showBlock(it); return }
         val quality = activeImageQuality(provider)
@@ -8858,12 +9058,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         val expectedRevision = confirmedRevision ?: imageConfigRevision(provider)
         val canonicalCoverId = presetId?.let { id -> gradePresets.all().firstOrNull { it.id == id }?.let(::coverId) }
-        preparingManual = true
         onSent()
-        galleryExecutor.execute {
+        preparingManualKeys += prepareKey
+        preparingManualCount++
+        runCatching { galleryExecutor.execute {
             val copy = runCatching { ImageUtils.copyUriToPending(this, input) }.getOrNull()
             runOnUiThread {
-                preparingManual = false
+                preparingManualKeys -= prepareKey
+                preparingManualCount = (preparingManualCount - 1).coerceAtLeast(0)
                 if (isDestroyed || isFinishing) { copy?.delete(); return@runOnUiThread }
                 if (copy == null) {
                     showError("无法读取所选照片", "原片没有改动，请重新打开照片再试。")
@@ -8874,9 +9076,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         presetId = canonicalCoverId, textEdit = textEdit, overwriteUri = overwriteUri)) {
                     presetId?.let(gradePresets::noteUsed)
                     refreshGenerationState()
-                    showMoonNotice("已加入冲洗队列", Toast.LENGTH_SHORT)
+                    val ahead = (pendingGenerations.count { it.status != GenerationStatus.PAUSED } - 1)
+                        .coerceAtLeast(0)
+                    showMoonNotice(
+                        if (ahead > 0) "已加入冲洗队列，前面还有 $ahead 张" else "已加入冲洗队列",
+                        Toast.LENGTH_SHORT)
                 } else copy.delete()
             }
+        } }.onFailure {
+            preparingManualKeys -= prepareKey
+            preparingManualCount = (preparingManualCount - 1).coerceAtLeast(0)
+            showError("无法准备照片", "原片没有改动，请重试。")
         }
     }
 
@@ -8921,6 +9131,199 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+
+
+    // ---- 相册长按多选 + 批量删除 ----
+
+    private fun albumLongPress(stableId: String): Boolean {
+        if (timelineMedia != null || rollSelecting) return false
+        val group = rollGroups().firstOrNull { g -> g.entries.any { it.value.stableId == stableId } }
+            ?: return false
+        playHaptic(HapticCue.CONFIRM)
+        if (!albumSelecting) { albumSelecting = true; albumSelectedGroups.clear() }
+        if (!albumSelectedGroups.remove(group.id)) albumSelectedGroups.add(group.id)
+        timelineRecycler.notifySelectionChanged()
+        refreshAlbumSelectBar()
+        return true
+    }
+
+    private fun exitAlbumSelecting(refresh: Boolean = true) {
+        if (!albumSelecting && !videoSelecting) {
+            if (refresh) refreshAlbumSelectBar()
+            return
+        }
+        albumSelecting = false
+        albumSelectedGroups.clear()
+        videoSelecting = false
+        videoSelectedUris.clear()
+        if (refresh) {
+            timelineRecycler.notifySelectionChanged()
+            videoGridAdapter?.notifyDataSetChanged()
+            refreshAlbumSelectBar()
+        }
+    }
+
+    private fun refreshAlbumSelectBar() {
+        val bar = binding.albumSelectBar
+        bar.visibility = if (albumSelecting || videoSelecting) View.VISIBLE else View.GONE
+        if (bar.visibility != View.VISIBLE) return
+        val count = if (videoSelecting) videoSelectedUris.size else albumSelectedGroups.size
+        val total = if (videoSelecting) videoRows.size else visibleRollGroups().size
+        binding.albumSelectCount.text =
+            if (videoSelecting) "已选 $count 段" else "已选 $count 张"
+        binding.albumSelectAll.text = if (count > 0 && count >= total) "取消全选" else "全选"
+        binding.albumSelectDelete.isEnabled = count > 0
+        binding.albumSelectDelete.alpha = if (count > 0) 1f else 0.4f
+    }
+
+    private fun toggleAlbumSelectAll() {
+        playHaptic(HapticCue.SELECT)
+        if (videoSelecting) {
+            if (videoSelectedUris.size >= videoRows.size) videoSelectedUris.clear()
+            else { videoSelectedUris.clear(); videoSelectedUris.addAll(videoRows.map { it.uri }) }
+            videoGridAdapter?.notifyDataSetChanged()
+        } else if (albumSelecting) {
+            val all = visibleRollGroups().map { it.id }
+            if (albumSelectedGroups.size >= all.size) albumSelectedGroups.clear()
+            else { albumSelectedGroups.clear(); albumSelectedGroups.addAll(all) }
+            timelineRecycler.notifySelectionChanged()
+        }
+        refreshAlbumSelectBar()
+    }
+
+    private fun confirmAlbumBatchDelete() {
+        if (!albumSelecting || albumSelectedGroups.isEmpty()) return
+        val groups = rollGroups().filter { it.id in albumSelectedGroups }
+        val blocked = groups.filter { group -> group.entries.any { entry ->
+            (entry.value as? ViewerItem.Pending)?.generation?.status?.let {
+                it != GenerationStatus.QUEUED && it != GenerationStatus.PAUSED
+            } == true
+        } }
+        val deletable = groups - blocked.toSet()
+        val uris = deletable.flatMap { group -> group.entries.mapNotNull {
+            (it.value as? ViewerItem.Saved)?.photo?.uri
+        } }.distinct()
+        val pendingJobs = deletable.flatMap { group -> group.entries.mapNotNull {
+            (it.value as? ViewerItem.Pending)?.generation
+        } }.distinctBy { it.id }
+        val files = uris.size + pendingJobs.size
+        val message = buildString {
+            if (files != groups.size) append("含原片与冲洗版本，共 $files 个文件。")
+            if (blocked.isNotEmpty()) append("${blocked.size} 张正在冲洗，先跳过。")
+            append("删除后不可恢复。")
+        }
+        confirmBatchDelete("删除 ${groups.size} 张照片？", message, uris, "张") { deleted, _ ->
+            var extraDeleted = 0
+            var extraFailed = blocked.size
+            pendingJobs.forEach { job ->
+                if (deletePendingGeneration(job)) extraDeleted++ else extraFailed++
+            }
+            // 只清真正删掉的；失败的留在相册里，如实汇报。
+            deleted.forEach { uri ->
+                importLinkStore.remove(uri)
+                recipeCovers.removePhoto(uri)
+                sourceLinks = sourceLinks - uri.toString()
+                resultDetails = resultDetails - uri.toString()
+            }
+            appPhotos.removeAll { it.uri in deleted }
+            if (displayedPhotoUri in deleted) displayedPhotoUri = null
+            if (viewingId != null && viewerItems().none { it.stableId == viewingId }) viewingId = null
+            cachedRollGroups = null
+            cachedProjection = null
+            ++libraryRequest
+            updateLibraryThumbnail()
+            exitAlbumSelecting(refresh = false)
+            refreshGenerationState()
+            if (binding.rollTimelineOverlay.visibility == View.VISIBLE && timelineMedia == null)
+                renderRollTimeline()
+            extraDeleted to extraFailed
+        }
+    }
+
+    private fun confirmVideoBatchDelete() {
+        if (!videoSelecting || videoSelectedUris.isEmpty()) return
+        val uris = videoSelectedUris.toList()
+        confirmBatchDelete("删除 ${uris.size} 段录像？", "删除后不可恢复。", uris, "段") { _, _ ->
+            exitAlbumSelecting(refresh = false)
+            if (timelineMedia == "video") showVideoRoll()
+            0 to 0
+        }
+    }
+
+    /**
+     * 通用批量删除：先确认张数，再删。本 App 创建的直接删，非本 App 的
+     * 一次系统授权删全部；结果如实汇报，onDone 返回额外成功/失败数
+     * （待处理任务、跳过项等）并入总数。
+     */
+    private fun confirmBatchDelete(
+        title: String, message: String, uris: List<Uri>, noun: String,
+        onDone: (Set<Uri>, Int) -> Pair<Int, Int>
+    ) {
+        if (pendingBatchDelete != null) {
+            showMoonNotice("已有删除授权请求进行中，稍等一下", Toast.LENGTH_SHORT)
+            return
+        }
+        playHaptic(HapticCue.SELECT)
+        AlertDialog.Builder(this).setTitle(title).setMessage(message)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("删除") { _, _ ->
+                if (uris.isEmpty()) {
+                    finishBatchDelete(emptySet(), 0, noun, onDone, cancelled = false)
+                    return@setPositiveButton
+                }
+                galleryExecutor.execute {
+                    val result = GallerySaver.deleteBatchWithConsent(this, uris)
+                    runOnUiThread {
+                        val sender = result.sender
+                        if (sender == null) {
+                            finishBatchDelete(result.deleted, result.failed.size, noun, onDone,
+                                cancelled = false)
+                        } else {
+                            pendingBatchDelete = PendingBatchDelete(result.needsConsent,
+                                result.deleted, result.failed.size, noun, onDone)
+                            runCatching {
+                                batchDeleteConsentLauncher.launch(
+                                    androidx.activity.result.IntentSenderRequest.Builder(sender).build())
+                            }.onFailure {
+                                pendingBatchDelete = null
+                                finishBatchDelete(result.deleted,
+                                    result.failed.size + result.needsConsent.size, noun, onDone,
+                                    cancelled = false)
+                            }
+                        }
+                    }
+                }
+            }
+            .showMoonConfirmation(this, destructive = true, forceModern = settingsOpen)
+    }
+
+    private fun finishBatchDelete(
+        deleted: Set<Uri>, failed: Int, noun: String,
+        onDone: (Set<Uri>, Int) -> Pair<Int, Int>, cancelled: Boolean
+    ) {
+        if (isDestroyed || isFinishing) return
+        val extra = onDone(deleted, failed)
+        val done = deleted.size + extra.first
+        val missed = failed + extra.second
+        when {
+            cancelled && done == 0 -> {
+                playHaptic(HapticCue.REJECT)
+                showMoonNotice("未删除，取消了系统授权，原文件还在。", Toast.LENGTH_LONG)
+            }
+            missed == 0 -> {
+                playHaptic(HapticCue.CONFIRM)
+                showMoonNotice("已删除 $done $noun", Toast.LENGTH_SHORT)
+            }
+            done == 0 -> {
+                playHaptic(HapticCue.REJECT)
+                showMoonNotice("$missed ${noun}没删掉，可在系统相册里删除。", Toast.LENGTH_LONG)
+            }
+            else -> {
+                playHaptic(HapticCue.CONFIRM)
+                showMoonNotice("已删除 $done $noun，$missed ${noun}没删掉", Toast.LENGTH_LONG)
+            }
+        }
+    }
 
     private fun confirmDeleteCurrentPhoto() {
         playHaptic(HapticCue.SELECT)
@@ -9440,11 +9843,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             return
         }
         val back = {
-            val parent = when (settingsUi.page) {
-                MoonSettingsPanel.Page.HELP_ANSWER -> settingsUi.answerBackPage()
-                MoonSettingsPanel.Page.SERVICE -> settingsUi.serviceBackPage
-                else -> settingsUi.page.parentPage?.let(MoonSettingsPanel.Page::valueOf) ?: MoonSettingsPanel.Page.HOME
-            }
+            val parent = settingsUi.backPage()
             settingsUi.show(parent)
         }
         if (settingsUi.page == MoonSettingsPanel.Page.SERVICE && providerDraftDirty()) confirmDiscardProviderDraft(back)

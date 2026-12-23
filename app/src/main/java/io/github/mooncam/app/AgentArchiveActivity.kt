@@ -18,6 +18,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.util.concurrent.Executors
 
 /** User-reviewed Android share destination; URI and MIME claims are not trusted. */
@@ -76,6 +77,11 @@ class AgentArchiveActivity : AppCompatActivity() {
         }
         scroller.addView(body)
         setContentView(scroller)
+        WindowInsetsControllerCompat(window, scroller).apply {
+            val light = MoonAppearance.isDay(this@AgentArchiveActivity)
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
         render()
         if (savedInstanceState == null && intent.action == ACTION_PICK && target != null)
             picker.launch(arrayOf("image/jpeg", "image/png"))

@@ -239,7 +239,7 @@
         android:gravity="center"
         android:text="EV 0.0"
         android:textColor="@color/chrome_fg"
-        android:textSize="11sp"
+        android:textSize="10.5sp"
         android:textStyle="bold"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -268,7 +268,7 @@
         android:accessibilityLiveRegion="polite"
         android:text="@string/camera_focus_locked"
         android:textColor="#FFFFFF"
-        android:textSize="12sp"
+        android:textSize="11.5sp"
         android:visibility="gone"
         app:layout_constrainedWidth="true"
         app:layout_constraintTop_toBottomOf="@id/cameraStatusBottom"
@@ -304,7 +304,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent">
         <TextView android:id="@+id/zoomGestureValue" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="#FFFFFF" android:textSize="14sp" android:singleLine="true" />
+            android:textColor="#FFFFFF" android:textSize="13sp" android:singleLine="true" />
         <ProgressBar android:id="@+id/zoomGestureProgress" style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent" android:layout_height="5dp" android:max="1000"
             android:progressTint="#E4D9CF" android:progressBackgroundTint="#664A4744"
@@ -343,7 +343,7 @@
             android:text="0.6×"
             android:visibility="gone"
             android:textColor="@color/muted_white"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <View
@@ -362,7 +362,7 @@
             android:stateListAnimator="@animator/expressive_press"
             android:text="1×"
             android:textColor="@color/chrome_selected_fg"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <View
@@ -381,7 +381,7 @@
             android:text="3×"
             android:visibility="gone"
             android:textColor="@color/muted_white"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
     </LinearLayout>
@@ -479,7 +479,7 @@
         android:paddingStart="10dp"
         android:paddingEnd="10dp"
         android:textColor="@color/chrome_fg"
-        android:textSize="11sp"
+        android:textSize="10.5sp"
         android:visibility="gone"
         app:layout_constraintBottom_toTopOf="@id/captureRow"
         app:layout_constraintStart_toStartOf="parent" />
@@ -487,11 +487,35 @@
     <TextView android:id="@+id/filterHandle" android:layout_width="wrap_content" android:layout_height="48dp"
         android:minWidth="48dp" android:gravity="center" android:paddingHorizontal="6dp"
         android:clickable="true" android:focusable="true" android:contentDescription="@string/moon_camera_local_film_open"
-        android:textSize="12sp" android:textColor="@android:color/white"
+        android:textSize="11.5sp" android:textColor="@android:color/white"
         android:drawablePadding="0dp" android:drawableStart="@drawable/ic_chevron_up" android:drawableTint="@android:color/white"
         android:shadowColor="#C0000000" android:shadowRadius="3"
         android:elevation="18dp" app:layout_constraintStart_toStartOf="@id/lensSelector"
         app:layout_constraintEnd_toEndOf="@id/lensSelector" app:layout_constraintBottom_toTopOf="@id/lensSelector" />
+
+    <LinearLayout
+        android:id="@+id/directorSwitchBar"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:background="@drawable/control_pill_compact"
+        android:elevation="18dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="4dp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/filterHandle">
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/directorSwitch"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:minWidth="52dp"
+            android:contentDescription="构图导演开关" />
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/cameraDrawer" android:layout_width="0dp" android:layout_height="wrap_content"
@@ -594,18 +618,18 @@
             android:gravity="center_vertical" android:paddingHorizontal="12dp">
             <TextView android:id="@+id/timelineCloseButton" android:layout_width="wrap_content"
                 android:layout_height="match_parent" android:minWidth="64dp" android:gravity="center"
-                android:text="@string/moon_short_back" android:textSize="16sp" android:textColor="@color/chrome_fg"
+                android:text="@string/moon_short_back" android:textSize="15sp" android:textColor="@color/chrome_fg"
                 android:contentDescription="@string/moon_gallery_close" />
             <TextView android:id="@+id/timelineTitle" android:layout_width="0dp" android:layout_height="match_parent"
                 android:layout_weight="1" android:gravity="center" android:text="Moon" android:textColor="@color/chrome_fg"
-                android:textSize="17sp" android:fontFamily="sans-serif-medium" />
+                android:textSize="15.5sp" android:fontFamily="sans-serif-medium" />
             <TextView android:id="@+id/timelineSelectButton" android:layout_width="wrap_content"
                 android:layout_height="match_parent" android:minWidth="48dp" android:gravity="center"
-                android:paddingHorizontal="4dp" android:textSize="14sp" android:textColor="@color/chrome_fg"
+                android:paddingHorizontal="4dp" android:textSize="13sp" android:textColor="@color/chrome_fg"
                 android:clickable="true" android:focusable="true" android:visibility="gone" />
             <TextView android:id="@+id/timelineImportButton" android:layout_width="wrap_content"
                 android:layout_height="match_parent" android:minWidth="64dp" android:gravity="center"
-                android:text="@string/moon_device_gallery" android:textSize="16sp" android:textColor="@color/chrome_fg"
+                android:text="@string/moon_device_gallery" android:textSize="15sp" android:textColor="@color/chrome_fg"
                 android:contentDescription="@string/moon_device_gallery_open" />
         </LinearLayout>
         <HorizontalScrollView android:id="@+id/timelineCategories" android:layout_width="match_parent" android:layout_height="44dp"
@@ -617,7 +641,7 @@
         <TextView android:id="@+id/timelineSubtitle" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
         <TextView android:id="@+id/timelineDevelopButton" android:layout_width="match_parent"
             android:layout_height="48dp" android:gravity="center"
-            android:textSize="15sp" android:textColor="@color/chrome_fg"
+            android:textSize="14sp" android:textColor="@color/chrome_fg"
             android:clickable="true" android:focusable="true" android:visibility="gone" />
         <TextView android:id="@+id/timelineFilterButton" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
         <io.github.mooncam.app.MoonAlbumSwipeSurface
@@ -645,15 +669,38 @@
                 android:paddingHorizontal="14dp" android:visibility="invisible">
                 <TextView android:id="@+id/stickyMonthTitle" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:textColor="@color/chrome_fg"
-                    android:textSize="16sp" android:textStyle="bold" android:maxLines="1" android:text="月份" />
+                    android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:text="月份" />
                 <TextView android:id="@+id/stickyMonthSubtitle" android:layout_width="0dp"
                     android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp"
-                    android:textColor="@color/muted_white" android:textSize="12sp" android:maxLines="1" android:text="0 张" />
+                    android:textColor="@color/muted_white" android:textSize="11.5sp" android:maxLines="1" android:text="0 张" />
                 <TextView android:id="@+id/timelineQueueButton" android:layout_width="wrap_content"
                     android:layout_height="match_parent" android:gravity="center" android:minWidth="58dp"
-                    android:textColor="@color/chrome_fg" android:textSize="12sp" android:visibility="gone" />
+                    android:textColor="@color/chrome_fg" android:textSize="11.5sp" android:visibility="gone" />
             </LinearLayout>
         </io.github.mooncam.app.MoonAlbumSwipeSurface>
+        <LinearLayout android:id="@+id/albumSelectBar" android:layout_width="match_parent"
+            android:layout_height="56dp" android:orientation="horizontal"
+            android:gravity="center_vertical" android:paddingHorizontal="8dp"
+            android:background="@color/chrome_bg" android:visibility="gone">
+            <TextView android:id="@+id/albumSelectClose" android:layout_width="48dp"
+                android:layout_height="match_parent" android:gravity="center" android:text="×"
+                android:textSize="22sp" android:textColor="@color/chrome_fg"
+                android:clickable="true" android:focusable="true"
+                android:contentDescription="退出多选" />
+            <TextView android:id="@+id/albumSelectCount" android:layout_width="0dp"
+                android:layout_height="match_parent" android:layout_weight="1"
+                android:gravity="center_vertical" android:text="已选 0 张"
+                android:textSize="14sp" android:textColor="@color/chrome_fg" />
+            <TextView android:id="@+id/albumSelectAll" android:layout_width="wrap_content"
+                android:layout_height="match_parent" android:minWidth="72dp" android:gravity="center"
+                android:text="全选" android:textSize="14sp" android:textColor="@color/chrome_fg"
+                android:clickable="true" android:focusable="true" />
+            <TextView android:id="@+id/albumSelectDelete" android:layout_width="wrap_content"
+                android:layout_height="match_parent" android:minWidth="72dp" android:gravity="center"
+                android:text="删除" android:textSize="14sp" android:textStyle="bold"
+                android:textColor="@color/chrome_fg"
+                android:clickable="true" android:focusable="true" />
+        </LinearLayout>
     </LinearLayout>
 
     <LinearLayout
@@ -687,7 +734,7 @@
                 android:letterSpacing="-0.025"
                 android:text="@string/moon_photo_details"
                 android:textColor="@color/chrome_fg"
-                android:textSize="17sp" />
+                android:textSize="15.5sp" />
 
             <ImageButton
                 android:id="@+id/importEditorCloseButton"
@@ -707,7 +754,7 @@
                 android:gravity="center"
                 android:text="@string/moon_short_details"
                 android:textColor="@color/chrome_fg"
-                android:textSize="14sp" />
+                android:textSize="13sp" />
         </FrameLayout>
 
         <FrameLayout
@@ -741,7 +788,7 @@
                 android:gravity="center"
                 android:text="@string/moon_camera_local_film"
                 android:textColor="@color/chrome_fg"
-                android:textSize="13sp" />
+                android:textSize="12sp" />
             <TextView
                 android:id="@+id/importDevelopButton"
                 android:layout_width="0dp"
@@ -753,7 +800,7 @@
                 android:stateListAnimator="@animator/expressive_press"
                 android:text="AI 冲洗"
                 android:textColor="@color/chrome_selected_fg"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
@@ -809,7 +856,7 @@
             android:gravity="center"
             android:text="AI"
             android:textColor="@color/chrome_selected_fg"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
             android:textStyle="bold"
             android:importantForAccessibility="no"
             android:visibility="gone" />
@@ -826,7 +873,7 @@
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
             android:textColor="@color/white"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <LinearLayout
@@ -850,7 +897,7 @@
                 android:maxLines="2"
                 android:ellipsize="end"
                 android:textColor="@color/chrome_fg"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <ImageButton
@@ -885,7 +932,7 @@
             android:visibility="gone" />
         <TextView android:id="@+id/resultPosition" android:layout_width="wrap_content"
             android:layout_height="44dp" android:layout_gravity="top|end" android:layout_marginEnd="12dp"
-            android:gravity="center" android:textColor="@color/chrome_fg" android:textSize="12sp" />
+            android:gravity="center" android:textColor="@color/chrome_fg" android:textSize="11.5sp" />
         <LinearLayout
             android:id="@+id/resultProcessingIndicator"
             android:layout_width="wrap_content"
@@ -951,7 +998,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:text="原片"
-                android:textSize="12sp"
+                android:textSize="11.5sp"
                 android:textColor="@color/chrome_fg" />
             <TextView
                 android:id="@+id/viewerLocalVersion"
@@ -963,7 +1010,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:text="本地"
-                android:textSize="12sp"
+                android:textSize="11.5sp"
                 android:textColor="@color/chrome_fg" />
             <TextView
                 android:id="@+id/viewerAiVersion"
@@ -975,7 +1022,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:text="AI"
-                android:textSize="12sp"
+                android:textSize="11.5sp"
                 android:textColor="@color/chrome_fg" />
         </LinearLayout>
 
@@ -1017,7 +1064,7 @@
                     android:layout_marginStart="7dp"
                     android:text="@string/moon_source_original_action"
                     android:textColor="@color/chrome_fg"
-                    android:textSize="12sp"
+                    android:textSize="11.5sp"
                     android:maxLines="2"
                     android:ellipsize="end"
                     android:importantForAccessibility="no" />
@@ -1049,7 +1096,7 @@
                     android:layout_marginStart="7dp"
                     android:text="@string/moon_source_current_action"
                     android:textColor="@color/chrome_fg"
-                    android:textSize="12sp"
+                    android:textSize="11.5sp"
                     android:maxLines="2"
                     android:ellipsize="end"
                     android:importantForAccessibility="no" />
@@ -1081,7 +1128,7 @@
         android:ellipsize="end"
         android:text="版本"
         android:textColor="@color/chrome_fg"
-        android:textSize="11sp"
+        android:textSize="10.5sp"
 
         android:visibility="gone" />
 <TextView
@@ -1094,7 +1141,7 @@
         android:ellipsize="end"
         android:text="AI 冲洗"
         android:textColor="@color/chrome_fg"
-        android:textSize="12sp"
+        android:textSize="11.5sp"
 
         android:visibility="gone" />
             <TextView
@@ -1106,7 +1153,7 @@
                 android:maxLines="1"
                 android:text="文字改图"
                 android:textColor="@color/chrome_fg"
-                android:textSize="12sp"
+                android:textSize="11.5sp"
                 android:visibility="gone" />
             <TextView
                 android:id="@+id/compareResultButton"
@@ -1117,20 +1164,20 @@
                 android:stateListAnimator="@animator/expressive_press"
                 android:text="原片"
                 android:textColor="@color/chrome_fg"
-                android:textSize="12sp"
+                android:textSize="11.5sp"
 
                 android:visibility="gone" />
             <TextView android:id="@+id/viewerFilmButton" android:layout_width="0dp" android:layout_weight="1"
      android:layout_height="48dp"
      android:minHeight="42dp" android:gravity="center" android:paddingHorizontal="2dp" android:text="滤镜"
-     android:textColor="@color/chrome_fg" android:textSize="12sp"
+     android:textColor="@color/chrome_fg" android:textSize="11.5sp"
      android:clickable="true" android:focusable="true" />
             <TextView android:id="@+id/shareResultButton" android:layout_width="0dp"
                 android:layout_weight="1" android:layout_height="48dp" android:gravity="center"
-                android:text="分享" android:textColor="@color/chrome_fg" android:textSize="12sp" />
+                android:text="分享" android:textColor="@color/chrome_fg" android:textSize="11.5sp" />
             <TextView android:id="@+id/deleteResultButton" android:layout_width="0dp"
                 android:layout_weight="1" android:layout_height="48dp" android:gravity="center"
-                android:text="删除" android:textColor="@color/chrome_fg" android:textSize="12sp" />
+                android:text="删除" android:textColor="@color/chrome_fg" android:textSize="11.5sp" />
         </LinearLayout>
     </FrameLayout>
 
@@ -1144,7 +1191,7 @@
         android:focusable="false"
         android:elevation="10dp"
         android:gravity="center"
-        android:textSize="13sp"
+        android:textSize="12sp"
         android:textColor="@android:color/white"
         android:paddingHorizontal="12dp"
         android:paddingVertical="6dp"

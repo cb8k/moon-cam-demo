@@ -16,8 +16,9 @@ internal fun generationPausedAction(hasLocalSaveWork: Boolean, evidence: Generat
         else -> GenerationPausedAction.REVIEW_CHARGES
     }
 
-// New recipes are separate requests; an existing active job or an ambiguous
-// old recipe still blocks repeats. Only the recovery menu can retry that job.
+// New recipes are separate requests and queue behind an active job; only a
+// repeat of the same recipe (or an ambiguous old recipe) blocks. Only the
+// recovery menu can retry a paused job.
 internal fun blocksPhotoDevelopRequest(
     paused: Boolean,
     previousPresetId: String?,
@@ -26,9 +27,12 @@ internal fun blocksPhotoDevelopRequest(
     requestedRecipe: String,
     isTextEdit: Boolean
 ): Boolean {
-    if (!paused || isTextEdit) return true
     if (!previousPresetId.isNullOrBlank() && !requestedPresetId.isNullOrBlank()) {
         return previousPresetId == requestedPresetId || previousRecipe == requestedRecipe
     }
-    return previousRecipe.isNullOrBlank() || previousRecipe == requestedRecipe
+    // Ambiguous old recipe: a paused job may already have been charged, so it
+    // still blocks; an active job with no recipe identity cannot be a repeat
+    // of a named request, so the new order queues behind it.
+    if (previousRecipe.isNullOrBlank()) return paused
+    return previousRecipe == requestedRecipe
 }

@@ -309,6 +309,67 @@ object GallerySaver {
         }
     }
 
+    /** 批量删除结果：已删 / 失败（附原因）/ 需一次系统授权的集合。 */
+    data class BatchDeleteResult(
+        val deleted: Set<Uri>,
+        val failed: Map<Uri, String>,
+        val needsConsent: List<Uri>,
+        val sender: android.content.IntentSender?
+    )
+
+    /**
+     * 批量删除：本 App 创建的直接删；非本 App 的收集起来走一次
+     * MediaStore.createDeleteRequest(全部 Uri) 系统授权，不逐张弹。
+     * 授权通过后系统已代删，调用方用 [stillExists] 复核每张的去向。
+     */
+    fun deleteBatchWithConsent(context: Context, uris: List<Uri>): BatchDeleteResult {
+        val deleted = linkedSetOf<Uri>()
+        val failed = linkedMapOf<Uri, String>()
+        val consent = mutableListOf<Uri>()
+        val resolver = context.contentResolver
+        uris.distinct().forEach { uri ->
+            if (uri.scheme == "file") {
+                val file = uri.path?.let { File(it) }
+                if (file == null || !file.exists() || file.delete()) deleted += uri
+                else failed[uri] = "应用目录里的文件删除失败，可能被占用。"
+                return@forEach
+            }
+            try {
+                if (resolver.delete(uri, null, null) > 0) deleted += uri
+                else if (!stillExists(context, uri)) deleted += uri
+                else consent += uri
+            } catch (e: android.app.RecoverableSecurityException) {
+                consent += uri
+            } catch (e: SecurityException) {
+                consent += uri
+            } catch (e: Exception) {
+                failed[uri] = "删除出错：${e.message ?: e.javaClass.simpleName}"
+            }
+        }
+        var sender: android.content.IntentSender? = null
+        if (consent.isNotEmpty()) {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                sender = runCatching {
+                    MediaStore.createDeleteRequest(resolver, consent).intentSender
+                }.getOrNull()
+            }
+            if (sender == null) {
+                consent.forEach { failed[it] = "系统拒绝删除，且无法请求授权。" }
+                consent.clear()
+            }
+        }
+        return BatchDeleteResult(deleted, failed, consent, sender)
+    }
+
+    /** MediaStore 条目是否还在；查不到按还在算，不假装已删。 */
+    fun stillExists(context: Context, uri: Uri): Boolean {
+        if (uri.scheme == "file") return uri.path?.let { File(it).exists() } ?: false
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)
+                ?.use { it.moveToFirst() } ?: false
+        }.getOrDefault(true)
+    }
+
     private fun consentRequest(context: Context, uri: Uri): DeleteResult.NeedsConsent? {
         if (android.os.Build.VERSION.SDK_INT < 30) return null
         return runCatching {
