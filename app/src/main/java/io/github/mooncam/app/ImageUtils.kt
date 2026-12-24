@@ -159,10 +159,18 @@ object ImageUtils {
         val uploadDir = File(context.cacheDir, "uploads").apply { mkdirs() }
         val uploadFile = File(uploadDir, "upload_${UUID.randomUUID()}.jpg")
         try {
-            FileOutputStream(uploadFile).use { stream ->
-                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 92, stream)) {
-                    "Unable to prepare the photograph"
+            // 体积封顶（2026-12-24）：大文件直连上传易被中途重置，
+            // 质量阶梯压到目标内再发；原片不动。MAX 档放宽到 2.5MB。
+            val targetBytes = if (quality == PhotoQuality.MAX) 2_500_000 else 1_200_000
+            var jpegQuality = 92
+            while (true) {
+                FileOutputStream(uploadFile).use { stream ->
+                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality, stream)) {
+                        "Unable to prepare the photograph"
+                    }
                 }
+                if (uploadFile.length() <= targetBytes || jpegQuality <= 68) break
+                jpegQuality -= 8
             }
             val width = bitmap.width
             val height = bitmap.height

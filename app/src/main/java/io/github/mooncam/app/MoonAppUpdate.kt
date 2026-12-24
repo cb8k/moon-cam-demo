@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -70,7 +72,23 @@ internal object MoonAppUpdate {
         val sha256: String,
         val sizeBytes: Long,
         val force: Boolean,
-    )
+        // 增量补丁（可选）：当前版本恰为 deltaFromVersionCode 时只下补丁，
+        // 本地用已安装 APK 还原新包；任何一步失败自动回落全量下载。
+        val deltaFromVersionCode: Long = 0,
+        val deltaPatchUrl: String = "",
+        val deltaPatchSha256: String = "",
+        val deltaPatchSizeBytes: Long = 0,
+        // 补丁基线（上一版发布包）sha256；清单没给时为空，兼容旧清单。
+        val deltaFromSha256: String = "",
+    ) {
+        fun deltaApplicable(c: Context): Boolean =
+            deltaFromVersionCode > 0 && deltaFromVersionCode == MoonAbout.versionCode(c) &&
+                deltaPatchUrl.isNotBlank() && deltaPatchSizeBytes > 0 &&
+                deltaPatchSha256.matches(Regex("[0-9a-f]{64}")) &&
+                (deltaFromSha256.isEmpty() ||
+                    deltaFromSha256.matches(Regex("[0-9a-f]{64}"))) &&
+                c.applicationInfo.splitSourceDirs.isNullOrEmpty()
+    }
 
     sealed interface CheckResult {
         data class Available(val release: Release) : CheckResult
@@ -120,6 +138,11 @@ internal object MoonAppUpdate {
         val url = ch.optString("url").trim()
         val uri = Uri.parse(url)
         require(uri.scheme == "https" && uri.host in ALLOWED_HOSTS) { "下载地址不合规" }
+        val delta = ch.optJSONObject("delta")
+        val patchUrl = delta?.optString("patchUrl")?.trim().orEmpty()
+        val patchUri = Uri.parse(patchUrl)
+        val patchOk = patchUrl.isNotBlank() &&
+            patchUri.scheme == "https" && patchUri.host in ALLOWED_HOSTS
         Release(
             versionCode = ch.optLong("versionCode", 0),
             versionName = ch.optString("versionName").trim(),
@@ -128,6 +151,13 @@ internal object MoonAppUpdate {
             sha256 = ch.optString("sha256").trim().lowercase(),
             sizeBytes = ch.optLong("sizeBytes", 0),
             force = ch.optBoolean("force", false),
+            deltaFromVersionCode = if (patchOk) delta?.optLong("fromVersionCode", 0) ?: 0 else 0,
+            deltaPatchUrl = if (patchOk) patchUrl else "",
+            deltaPatchSha256 = if (patchOk) delta?.optString("patchSha256")?.trim()?.lowercase().orEmpty() else "",
+            deltaPatchSizeBytes = if (patchOk) delta?.optLong("patchSizeBytes", 0) ?: 0 else 0,
+            deltaFromSha256 = if (patchOk) {
+                delta?.optString("fromSha256")?.trim()?.lowercase().orEmpty()
+            } else "",
         ).takeIf {
             it.versionCode > 0 && it.versionName.isNotBlank() &&
                 it.sha256.matches(Regex("[0-9a-f]{64}"))
@@ -204,9 +234,16 @@ internal object MoonAppUpdate {
     }
 
     fun showUpdateDialog(activity: Activity, release: Release) {
-        val sizeText = if (release.sizeBytes > 0) {
-            " · 约 ${"%.1f".format(release.sizeBytes / 1048576.0)} MB"
-        } else ""
+        val sizeText = when {
+            release.deltaApplicable(activity) ->
+                " · 增量更新约 ${"%.1f".format(release.deltaPatchSizeBytes / 1048576.0)} MB" +
+                    if (release.sizeBytes > 0) {
+                        "（全量 ${"%.1f".format(release.sizeBytes / 1048576.0)} MB）"
+                    } else ""
+            release.sizeBytes > 0 ->
+                " · 约 ${"%.1f".format(release.sizeBytes / 1048576.0)} MB"
+            else -> ""
+        }
         val message = buildString {
             append("当前 ${MoonAbout.versionName(activity)} → 新版 ${release.versionName}$sizeText")
             if (release.notes.isNotBlank()) append("\n\n").append(release.notes)
@@ -256,7 +293,7 @@ internal object MoonAppUpdate {
         downloadExecutor.execute {
             var speedStartAt = 0L
             var speedStartDone = -1L
-            val error = runCatching { download(activity, release) { done, total ->
+            val error = runCatching { downloadWithDelta(activity, release) { done, total ->
                 val now = System.currentTimeMillis()
                 if (speedStartDone < 0) { speedStartDone = done; speedStartAt = now }
                 val elapsedSec = (now - speedStartAt) / 1000.0
@@ -309,40 +346,111 @@ internal object MoonAppUpdate {
         }
     }
 
+    /**
+     * 增量优先：当前版本对得上补丁就只下补丁本地还原；
+     * 补丁下载/还原/校验任何一步失败（用户主动取消除外）自动回落全量。
+     */
+    private fun downloadWithDelta(c: Context, release: Release,
+                                  onProgress: (Long, Long) -> Unit) {
+        val target = apkFile(c, release)
+        if (target.isFile && sha256Of(target) == release.sha256) {
+            download(c, release, onProgress = onProgress)
+            return
+        }
+        if (release.deltaApplicable(c)) {
+            try {
+                downloadDelta(c, release, onProgress)
+                return
+            } catch (e: Exception) {
+                if (downloadCanceled) throw e
+                // 补丁这条路走不通就走全量，不让用户卡在增量上；
+                // 但回落原因必须可见（2026-12-24 静默回落，用户只看到
+                // 增量下完又跳全量，无从判断）：记错误日志 + 界面提示。
+                val reason = e.message ?: e.javaClass.simpleName
+                MoonErrorLog.record(c, "app-update-delta",
+                    "增量失败回落全量 ${release.versionName}: $reason")
+                Handler(Looper.getMainLooper()).post {
+                    Toast.makeText(c, "增量更新没走通（$reason），改为全量下载",
+                        Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        download(c, release, onProgress = onProgress)
+    }
+
+    /** 下补丁 → 已安装 APK + 补丁还原 → sha256 对上才算数。Throws on failure. */
+    private fun downloadDelta(c: Context, release: Release,
+                              onProgress: (Long, Long) -> Unit) {
+        val target = apkFile(c, release)
+        // 下补丁前先验基线：已装包与补丁基线逐字节不一致（测试包/重编包）
+        // 时补丁必然还原失败，别白下补丁，直接回落全量并说明原因。
+        if (release.deltaFromSha256.isNotEmpty()) {
+            val installed = File(c.applicationInfo.sourceDir)
+            require(installed.isFile) { "找不到已安装包" }
+            require(sha256Of(installed) == release.deltaFromSha256) {
+                "已装版本与增量基线不一致"
+            }
+        }
+        val patch = File(target.parentFile, "moon-cam-${release.versionCode}.patch")
+        downloadFile(c, release.deltaPatchUrl, release.deltaPatchSha256,
+            release.deltaPatchSizeBytes, patch, onProgress)
+        check(!downloadCanceled) { "已取消下载" }
+        val installed = File(c.applicationInfo.sourceDir)
+        require(installed.isFile) { "找不到已安装包" }
+        val restored = File(target.parentFile, target.name + ".restored")
+        try {
+            MoonBsPatch.apply(installed, patch, restored)
+            require(sha256Of(restored) == release.sha256) { "增量还原校验不通过" }
+        } catch (e: Exception) {
+            restored.delete()
+            throw e
+        }
+        if (target.exists()) target.delete()
+        check(restored.renameTo(target)) { "保存更新包失败" }
+        patch.delete()
+        verifyPackage(c, target)
+    }
+
     /** Blocking download with resume + integrity checks. Throws on failure. */
     private fun download(c: Context, release: Release, restarted: Boolean = false,
                          onProgress: (Long, Long) -> Unit) {
-        val target = apkFile(c, release)
+        downloadFile(c, release.url, release.sha256, release.sizeBytes,
+            apkFile(c, release), onProgress, restarted)
+        verifyPackage(c, apkFile(c, release))
+    }
+
+    /** 通用文件下载（全量 APK 与增量补丁共用）：断点续传+四段并行+sha256。 */
+    private fun downloadFile(c: Context, url: String, sha256: String, sizeBytes: Long,
+                             target: File, onProgress: (Long, Long) -> Unit,
+                             restarted: Boolean = false) {
         val part = File(target.parentFile, target.name + ".part")
         // 已下好且校验过的包直接复用。
-        if (target.isFile && sha256Of(target) == release.sha256) {
+        if (target.isFile && sha256Of(target) == sha256) {
             onProgress(target.length(), target.length())
-            verifyPackage(c, target)
             return
         }
         // 上次下完没来得及改名：整包已在 .part 且校验对得上，直接用。
-        if (release.sizeBytes > 0 && part.isFile && part.length() == release.sizeBytes &&
-            sha256Of(part) == release.sha256
+        if (sizeBytes > 0 && part.isFile && part.length() == sizeBytes &&
+            sha256Of(part) == sha256
         ) {
             if (target.exists()) target.delete()
             check(part.renameTo(target)) { "保存更新包失败" }
-            verifyPackage(c, target)
             return
         }
         // 包大小已知且够大：四段并行下载；服务器不支持 Range 时回落单线程。
-        if (release.sizeBytes >= PARALLEL_MIN_BYTES) {
+        if (sizeBytes >= PARALLEL_MIN_BYTES) {
             try {
-                downloadParallel(c, release, target, part, onProgress)
+                downloadParallel(c, url, sha256, sizeBytes, target, part, onProgress)
                 return
             } catch (e: RangeUnsupportedException) {
                 // 分段文件已在 downloadParallel 内清理，继续走下面的单线程路径。
             }
         }
         var existing = if (part.isFile) part.length() else 0L
-        if (release.sizeBytes > 0 && existing > release.sizeBytes) {
+        if (sizeBytes > 0 && existing > sizeBytes) {
             part.delete(); existing = 0
         }
-        val request = Request.Builder().url(release.url)
+        val request = Request.Builder().url(url)
             .header("User-Agent", "Moon-Cam/${MoonAbout.versionName(c)}")
             .apply { if (existing > 0) header("Range", "bytes=$existing-") }
             .build()
@@ -357,15 +465,14 @@ internal object MoonAppUpdate {
             if (response.code == 416 && existing > 0) {
                 // 断点已下满（上次下完没来得及改名）或服务端不认这个 Range：
                 // 校验对得上就直接用，对不上删掉从头下，绝不原地重试死循环。
-                if (part.isFile && sha256Of(part) == release.sha256) {
+                if (part.isFile && sha256Of(part) == sha256) {
                     if (target.exists()) target.delete()
                     check(part.renameTo(target)) { "保存更新包失败" }
-                    verifyPackage(c, target)
-                    return
+                            return
                 }
                 part.delete()
                 check(!restarted) { "服务器返回 416" }
-                download(c, release, restarted = true, onProgress = onProgress)
+                downloadFile(c, url, sha256, sizeBytes, target, onProgress, restarted = true)
                 return
             }
             require(response.isSuccessful) { "服务器返回 ${response.code}" }
@@ -374,7 +481,7 @@ internal object MoonAppUpdate {
             val append = existing > 0 && response.code == 206
             if (!append) existing = 0
             val total = when {
-                release.sizeBytes > 0 -> release.sizeBytes
+                sizeBytes > 0 -> sizeBytes
                 body.contentLength() > 0 -> existing + body.contentLength()
                 else -> -1L
             }
@@ -393,13 +500,12 @@ internal object MoonAppUpdate {
                 }
             }
         }
-        require(sha256Of(part) == release.sha256) {
+        require(sha256Of(part) == sha256) {
             part.delete()
             "下载包校验不通过，已删除，请重试"
         }
         if (target.exists()) target.delete()
         check(part.renameTo(target)) { "保存更新包失败" }
-        verifyPackage(c, target)
     }
 
 
@@ -410,9 +516,10 @@ internal object MoonAppUpdate {
      * 全部下完按序合并成 .part 再走同一套 sha256 + 包名 + 签名校验。
      * 旧版单线程留下的 .part 前缀会先切分进各段，不浪费已下载部分。
      */
-    private fun downloadParallel(c: Context, release: Release, target: File, part: File,
+    private fun downloadParallel(c: Context, url: String, sha256: String, sizeBytes: Long,
+                                 target: File, part: File,
                                  onProgress: (Long, Long) -> Unit) {
-        val total = release.sizeBytes
+        val total = sizeBytes
         val segSize = (total + PARALLEL_SEGMENTS - 1) / PARALLEL_SEGMENTS
         val ranges = (0 until PARALLEL_SEGMENTS).map { i ->
             val start = i * segSize
@@ -468,7 +575,7 @@ internal object MoonAppUpdate {
         try {
             val futures = ranges.mapIndexed { i, (start, end) ->
                 pool.submit(Callable {
-                    downloadSegment(c, release, sharedClient, segFiles[i], start, end) { n ->
+                    downloadSegment(c, url, sharedClient, segFiles[i], start, end) { n ->
                         doneTotal.addAndGet(n); report()
                     }
                 })
@@ -502,18 +609,17 @@ internal object MoonAppUpdate {
                 }
             }
         }
-        require(part.length() == total && sha256Of(part) == release.sha256) {
+        require(part.length() == total && sha256Of(part) == sha256) {
             part.delete(); segFiles.forEach { it.delete() }
             "下载包校验不通过，已删除，请重试"
         }
         segFiles.forEach { it.delete() }
         if (target.exists()) target.delete()
         check(part.renameTo(target)) { "保存更新包失败" }
-        verifyPackage(c, target)
     }
 
     /** 下一段 [start, end]，段文件已有长度即断点；网络抖动自动续传重试两次。 */
-    private fun downloadSegment(c: Context, release: Release, http: OkHttpClient,
+    private fun downloadSegment(c: Context, url: String, http: OkHttpClient,
                                 segFile: File, start: Long, end: Long,
                                 onBytes: (Long) -> Unit) {
         val segLen = end - start + 1
@@ -523,7 +629,7 @@ internal object MoonAppUpdate {
             val have = if (segFile.isFile) segFile.length() else 0L
             if (have >= segLen) return
             try {
-                val request = Request.Builder().url(release.url)
+                val request = Request.Builder().url(url)
                     .header("User-Agent", "Moon-Cam/${MoonAbout.versionName(c)}")
                     .header("Range", "bytes=${start + have}-$end")
                     .build()
