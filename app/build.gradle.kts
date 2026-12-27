@@ -32,13 +32,13 @@ android {
 
     defaultConfig {
         applicationId = "io.github.kinggoer2088.mooncam"
-        minSdk = 29
+        minSdk = 26
         targetSdk = 37
         if (providers.gradleProperty("moonQaAbi").orNull == "arm64-v8a") {
             ndk.abiFilters.add("arm64-v8a")
         }
-        versionCode = 223
-        versionName = "1.5.18"
+        versionCode = 233
+        versionName = "1.5.28"
     }
 
     sourceSets.named("main") {
@@ -72,7 +72,9 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
+    defaultConfig.buildConfigField("boolean", "PLAY_BUILD", "false")
 
     signingConfigs {
         if (moonSigningReady) {

@@ -14,7 +14,7 @@ internal enum class MoonLaunchMode(val label: String, private val fixedMode: Int
         const val INSTANCE_MODE = "moon_instance_camera_mode"
         fun fromName(name: String?): MoonLaunchMode = entries.firstOrNull { it.name == name } ?: PHOTO
         fun restore(instance: Int?, stored: String?, last: Int): Int =
-            instance?.takeIf { it in -1..1 } ?: fromName(stored).resolve(last)
+            instance?.takeIf { it in -1..2 } ?: fromName(stored).resolve(last)
         private fun valid(mode: Int): Int = mode.takeIf { it in -1..1 } ?: 0
     }
 }

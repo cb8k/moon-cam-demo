@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
+import io.github.mooncam.app.MoonImageDecoder as ImageDecoder
 import android.net.Uri
 import androidx.core.content.FileProvider
 import org.json.JSONObject

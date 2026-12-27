@@ -35,7 +35,7 @@ internal fun Activity.showMoonNotice(
     fun px(n: Int) = (n * d).roundToInt()
     val banner = TextView(this).apply {
         text = message
-        textSize = 14f
+        textSize = 13f
         gravity = Gravity.CENTER_VERTICAL
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         setTextColor(retro?.ink ?: getColor(R.color.chrome_fg))
@@ -60,7 +60,7 @@ internal fun Activity.showMoonNotice(
         val actionContainer = this
         addView(TextView(context).apply {
             text = actionLabel
-            textSize = 14f
+            textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(retro?.ink ?: getColor(R.color.chrome_fg))
             gravity = Gravity.CENTER
@@ -82,9 +82,10 @@ internal fun Activity.showMoonNotice(
         marginStart = px(16)
         marginEnd = px(16)
     })
-    val timeout = if (actionable) getSystemService(AccessibilityManager::class.java)
+    val timeout = if (actionable && android.os.Build.VERSION.SDK_INT >= 29) getSystemService(AccessibilityManager::class.java)
         ?.getRecommendedTimeoutMillis(8000, AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS)
         ?.toLong() ?: 8_000L
+    else if (actionable) 8_000L
     else if (duration == android.widget.Toast.LENGTH_LONG) 3600L else 2300L
     notice.postDelayed({
         if (notice.parent === root) root.removeView(notice)

@@ -476,7 +476,7 @@ internal object MoonDirectorSettingsDialog {
         layout.addView(p.label("摄影智能", 21).apply {
             gravity = Gravity.CENTER_VERTICAL
             minHeight = p.dp(50)
-            setAccessibilityHeading(true)
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
         })
         toggle("摄影导演", current.enabled) { publish(current.copy(enabled = it)) }
         toggle("显示站姿线", current.showGuide) { publish(current.copy(showGuide = it)) }

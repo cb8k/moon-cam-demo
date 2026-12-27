@@ -39,7 +39,8 @@ internal object MoonPromptPack {
         val subjects: Map<String, List<String>>,
         val subjectOrder: List<String>,
         val presets: List<GradePreset>,
-        val archive: MoonVisualArchive
+        val archive: MoonVisualArchive,
+        val authors: List<MoonAuthorPacks.AuthorInfo> = emptyList()
     )
 
     internal sealed interface FetchResult {
@@ -106,7 +107,12 @@ internal object MoonPromptPack {
             fetching = true
         }
         Thread {
-            val result = runCatching { fetchBlocking(app) }.getOrElse {
+            val result = runCatching {
+                fetchBlocking(app).also {
+                    // 主包检查后，已开启作者包跟随查更新（ETag，304 不动）。
+                    runCatching { MoonAuthorPacks.refreshEnabled(app) }
+                }
+            }.getOrElse {
                 android.util.Log.w("MoonPromptPack", "Prompt pack fetch failed: ${it.message}")
                 FetchResult.Failed
             }
@@ -210,7 +216,8 @@ internal object MoonPromptPack {
 
         val subjects = parseSubjects(root.optJSONObject("subjects"))
         val subjectOrder = parseSubjectOrder(root.optJSONArray("subject_order"))
-        return Pack(version, root.optString("updated_at"), guard, subjects, subjectOrder, presets, archive)
+        return Pack(version, root.optString("updated_at"), guard, subjects,
+            subjectOrder, presets, archive, parseAuthors(root.optJSONArray("authors")))
     }
 
     /** 分组名校验：新分类随包下发，名字要短、无控制字符、不与固定 tab 撞名。 */
@@ -226,6 +233,26 @@ internal object MoonPromptPack {
             .distinct()
             .take(MAX_GROUPS)
         return order.ifEmpty { MoonRecipeSubjects.builtinGroups }
+    }
+
+    /** 作者目录清单：代码三字母大写，名字短；坏条目逐条丢，不拖垮整包。 */
+    private fun parseAuthors(json: JSONArray?): List<MoonAuthorPacks.AuthorInfo> {
+        if (json == null) return emptyList()
+        return (0 until minOf(json.length(), 32)).mapNotNull { i ->
+            val item = json.optJSONObject(i) ?: return@mapNotNull null
+            val code = item.optString("code").trim().uppercase()
+            val name = item.optString("name").trim()
+            if (!Regex("^[A-Z]{3}$").matches(code) || name.length !in 1..32 ||
+                name.any(Char::isISOControl)) null
+            else MoonAuthorPacks.AuthorInfo(
+                code, name,
+                item.optInt("count", 0).coerceAtLeast(0),
+                item.optInt("version", 0).coerceAtLeast(0),
+                item.optLong("bytes", 0).coerceAtLeast(0),
+                item.optBoolean("available", false),
+                item.optBoolean("bundled", false)
+            )
+        }.distinctBy { it.code }
     }
 
     private fun categoryOf(item: JSONObject): PresetCategory? {

@@ -3,7 +3,7 @@ package io.github.mooncam.app
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
+import io.github.mooncam.app.MoonImageDecoder as ImageDecoder
 import android.net.Uri
 import android.text.method.LinkMovementMethod
 import androidx.core.text.HtmlCompat
@@ -122,13 +122,13 @@ internal fun AppCompatActivity.showFilmSelector(
     })
     val sourceNote = TextView(this).apply {
         text = sourceCaption()
-        textSize = 11f
+        textSize = 10.5f
         setTextColor(getColor(R.color.muted_white))
     }
     body.addView(sourceNote)
     val strengthNote = TextView(this).apply {
         text = "拍摄滤镜强度：$chosenStrength%"
-        textSize = 12f
+        textSize = 11.5f
         setTextColor(getColor(R.color.muted_white))
     }
     val slider = SeekBar(this).apply {
@@ -168,7 +168,7 @@ internal fun AppCompatActivity.showFilmSelector(
         categories.forEachIndexed { position, category ->
             tabs.addView(TextView(this).apply {
                 text = category.label
-                textSize = 14f
+                textSize = 13f
                 minHeight = filmDp(48)
                 gravity = Gravity.CENTER
                 setPadding(filmDp(10), 0, filmDp(10), 0)
@@ -243,7 +243,7 @@ internal fun AppCompatActivity.showFilmSelector(
         FilmSampleScene.entries.forEach { choice ->
             sceneBar.addView(TextView(this).apply {
                 text = choice.label
-                textSize = 13f
+                textSize = 12f
                 minHeight = filmDp(48)
                 gravity = Gravity.CENTER
                 setPadding(filmDp(9), 0, filmDp(9), 0)
@@ -263,7 +263,7 @@ internal fun AppCompatActivity.showFilmSelector(
         }
         sceneBar.addView(TextView(this).apply {
             text = "样片来源"
-            textSize = 11f
+            textSize = 10.5f
             minHeight = filmDp(48)
             gravity = Gravity.CENTER
             setPadding(filmDp(6), 0, filmDp(6), 0)
@@ -320,9 +320,9 @@ internal class FilmChoiceRow(context: Context, expanded: Boolean = false) : Line
         val inset = context.filmDp(2)
         setPadding(inset, inset, inset, inset)
     }
-    private val name = TextView(context).apply { textSize = 16f; setTextColor(context.getColor(R.color.chrome_fg)) }
-    private val hint = TextView(context).apply { textSize = 12f; setTextColor(context.getColor(R.color.chrome_fg)) }
-    private val note = TextView(context).apply { textSize = 12f; setTextColor(context.getColor(R.color.muted_white)) }
+    private val name = TextView(context).apply { textSize = 15f; setTextColor(context.getColor(R.color.chrome_fg)) }
+    private val hint = TextView(context).apply { textSize = 11.5f; setTextColor(context.getColor(R.color.chrome_fg)) }
+    private val note = TextView(context).apply { textSize = 11.5f; setTextColor(context.getColor(R.color.muted_white)) }
     init {
         gravity = Gravity.CENTER_VERTICAL
         orientation = HORIZONTAL

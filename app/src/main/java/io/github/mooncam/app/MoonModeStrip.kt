@@ -50,7 +50,8 @@ class MoonModeStrip @JvmOverloads constructor(context: Context, attrs: Attribute
     private val children by lazy {
         mapOf(-1 to findViewById<TextView>(R.id.colorLookButton),
             0 to findViewById<TextView>(R.id.blackAndWhiteLookButton),
-            1 to findViewById<TextView>(R.id.portraitLookButton))
+            1 to findViewById<TextView>(R.id.portraitLookButton),
+            2 to findViewById<TextView>(R.id.toolsLookButton))
     }
 
     init { setWillNotDraw(false);clipChildren=true }
@@ -83,7 +84,7 @@ class MoonModeStrip @JvmOverloads constructor(context: Context, attrs: Attribute
     }
 
     internal fun setMode(next:Int, animate:Boolean) {
-        val target=next.coerceIn(-1,1)
+        val target=next.coerceIn(-1,2)
         selected=target
         dragBase=null
         children.forEach { (mode,label) ->

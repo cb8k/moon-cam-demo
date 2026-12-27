@@ -7,7 +7,7 @@ internal data class MoonCameraModeTransition(
 ) {
     companion object {
         fun resolve(from: Int, to: Int, directorEnabled: Boolean): MoonCameraModeTransition {
-            require(from in -1..1 && to in -1..1)
+            require(from in -1..2 && to in -1..2)
             val analyzerWasActive = directorEnabled && from == 0
             val analyzerWillBeActive = directorEnabled && to == 0
             val recorderChanged = (from == -1) != (to == -1)

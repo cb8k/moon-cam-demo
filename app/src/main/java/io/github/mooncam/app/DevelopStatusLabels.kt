@@ -1,5 +1,7 @@
 package io.github.mooncam.app
 
+internal fun jobServiceLabel(job: PendingGeneration): String = job.provider.displayName
+
 internal fun GenerationStatus.label() = when (this) {
     GenerationStatus.QUEUED -> "已排队"
     GenerationStatus.PROCESSING -> "冲洗中"
@@ -21,5 +23,5 @@ internal fun queueSummary(jobs: List<PendingGeneration>): String {
 internal fun PendingGeneration.statusLabelWithElapsed(nowMs: Long = System.currentTimeMillis()): String =
     if (status == GenerationStatus.PROCESSING) {
         val sec = ((nowMs - createdAt) / 1000).coerceAtLeast(0)
-        "冲洗中 · 已等待 ${sec} 秒"
+        if (sec > 120) "上游较慢，还在冲洗 · 已等待 ${sec} 秒" else "冲洗中 · 已等待 ${sec} 秒"
     } else status.label()

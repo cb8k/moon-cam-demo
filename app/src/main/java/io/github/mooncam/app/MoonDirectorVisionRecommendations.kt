@@ -51,9 +51,11 @@ internal object MoonDirectorVisionRecommendations {
     internal fun catalog(presets: List<GradePreset>): List<Candidate> {
         val rows = presets.asSequence().filterNot { it.custom || it.imported }
             .filter { it.id.matches(simpleId) }
+            // 分类开关关掉的方案不进看图推荐候选。
+            .filter { MoonRecipeSubjects.visibleInAll(it.id) }
             .map {
                 Candidate(it.id, clean(it.recipe.title, 42), it.recipe.category.label,
-                    MoonRecipeSubjects.groups.filter { group -> MoonRecipeSubjects.supports(it.id, group) },
+                    MoonRecipeSubjects.enabledGroups.filter { group -> MoonRecipeSubjects.supports(it.id, group) },
                     MoonRecipeSubjects.subjectTags(it.id, "人物"))
             }
             .filter { it.title.isNotBlank() && it.title !in setOf("原片","跟随相机","跟随相机影调") }
@@ -89,7 +91,7 @@ internal object MoonDirectorVisionRecommendations {
         val roster = JSONArray()
         catalogue.forEach { entry ->
             roster.put(JSONObject().put("id",entry.id).put("title",entry.title).put("category",entry.category)
-                .put("source_subjects", JSONArray(entry.subjects.filter { it in MoonRecipeSubjects.groups }.distinct()))
+                .put("source_subjects", JSONArray(entry.subjects.filter { it in MoonRecipeSubjects.enabledGroups }.distinct()))
                 .put("portrait_types", JSONArray(entry.portraitTypes.filter { it == "单人" || it == "群像" }.distinct())))
         }
         val rosterText = JSONObject().put("supplied_recipes",roster).toString()

@@ -70,9 +70,15 @@ data class PendingGeneration(
 
 class GenerationStore(context: Context) {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    // 1.5.26 卡顿专项：list() 每次全量 JSON 解码，按原文缓存。
+    private var decodeCacheRaw: String? = null
+    private var decodeCache: List<PendingGeneration>? = null
 
     fun list(): List<PendingGeneration> = synchronized(LOCK) {
-        val jobs = decode(preferences.getString(KEY_JOBS, null))
+        val raw = preferences.getString(KEY_JOBS, null)
+        val jobs = decodeCache?.takeIf { decodeCacheRaw == raw } ?: decode(raw).also {
+            decodeCacheRaw = raw; decodeCache = it
+        }
         val now = System.currentTimeMillis()
         // Terminal error records (nothing left to retry) clear themselves after
         // 7 days so stale failures do not hang around forever. Actionable
@@ -161,6 +167,28 @@ class GenerationStore(context: Context) {
             it.copy(id = newId, reservation = reservation, status = GenerationStatus.QUEUED,
                 lastError = null, pauseEvidence = null)
         }
+
+    /** 一键全部重试：未发送重新排队、本地保存重试，其余跳过并说明。 */
+    fun prepareRetryAllPaused(): Pair<Int, Map<String, Int>> = synchronized(LOCK) {
+        val before = preferences.getString(KEY_JOBS, null)
+        val jobs = decode(before).toMutableList()
+        var queued = 0; val skipped = mutableMapOf<String, Int>()
+        for (i in jobs.indices) {
+            val job = jobs[i]
+            if (job.status != GenerationStatus.PAUSED) continue
+            when (job.pausedAction) {
+                GenerationPausedAction.RETRY_UNSENT -> {
+                    jobs[i] = job.copy(status = GenerationStatus.QUEUED, lastError = null, pauseEvidence = null); queued++
+                }
+                GenerationPausedAction.RETRY_LOCAL_SAVE -> {
+                    jobs[i] = job.copy(status = GenerationStatus.READY_TO_SAVE, localSaveFailures = 0, lastError = null, pauseEvidence = null); queued++
+                }
+                else -> skipped.merge("需手动核对", 1, Int::plus)
+            }
+        }
+        if (queued > 0 && !commitOrRestore(jobs, before)) return@synchronized 0 to skipped
+        queued to skipped
+    }
 
     internal fun retryLocalSave(id: String): Boolean = updatePaused(id, GenerationPausedAction.RETRY_LOCAL_SAVE) {
         it.copy(status = GenerationStatus.READY_TO_SAVE, localSaveFailures = 0, lastError = null, pauseEvidence = null)

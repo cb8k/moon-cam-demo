@@ -1,7 +1,7 @@
 package io.github.mooncam.app
 
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
+import io.github.mooncam.app.MoonImageDecoder as ImageDecoder
 import androidx.exifinterface.media.ExifInterface
 import java.nio.ByteBuffer
 import kotlin.math.max

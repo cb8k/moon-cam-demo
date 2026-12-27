@@ -25,6 +25,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
 import kotlin.math.abs
 
+private val WHITESPACE = Regex("\\s+")
+
 internal data class GradePickerState(var category: Int = 0, var query: String = "", var hasOpened: Boolean = false,
     var favoriteOnly: Boolean = false, var mineOnly: Boolean = false, var first: Int = 0,
     var offset: Int = 0, var focusId: String? = null, var subsection: String = "")
@@ -69,24 +71,24 @@ internal fun AppCompatActivity.showPresetLibrary(
     val groups = MoonRecipeSubjects.browseTabs()
     var category = state.category.coerceIn(groups.indices)
     if (captureSheet && !state.hasOpened) category = groups.indexOf("收藏")
-    var subjectSubcategories = groups.associateWith {
-        runCatching { archive.browseTags(all, it, favorites) }.getOrDefault(emptyList())
-    }
-    fun subcategories(tab: String) = subjectSubcategories[tab].orEmpty()
+    // 1.5.21 回归修复：两级封顶后标签子分类行恒隐藏，旧代码打开面板时
+    // 仍对每个分类 tab 全量 browseTags（每 tab 扫 800 条+逐条算标签），
+    // 是上滑/点击卡顿的主线程热点。改为不预计算，需要时再懒算。
+    fun subcategories(tab: String): List<String> = emptyList()
     state.subsection = "" // 分类最多两级（Otto 2026-12-23）：不再有标签子分类层
     var draft: GradePreset? = null
     val body = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(14), dp(6), dp(14), 0)
     }
-    val close = if (captureSheet) TextView(this).apply {
+    val close = TextView(this).apply {
         text = "×"
         textSize = 21f
         gravity = Gravity.CENTER
         minWidth = dp(48)
         contentDescription = recipeCopy("关闭 AI 方案")
         setTextColor(ink)
-    } else null
+    }
     val expandCue = if (captureSheet) TextView(this).apply {
         gravity = Gravity.CENTER
         textSize = 11.5f
@@ -95,20 +97,22 @@ internal fun AppCompatActivity.showPresetLibrary(
         compoundDrawablePadding = dp(2)
         setTextColor(ink)
     } else null
-    val heading = if (captureSheet) {
-        LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(TextView(context).apply {
-                text = title
-                textSize = 18f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ink)
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(expandCue, LinearLayout.LayoutParams(-2, dp(48)))
-            addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
-            body.addView(this)
-        }
-    } else null
+    // 相册/封面/快捷选方案与相机上滑同一排版（Otto 2026-12-23）：
+    // 标题+关闭在面板内，不再用系统弹窗标题+底部按钮。
+    val heading = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(TextView(context).apply {
+            text = title
+            textSize = 18f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ink)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        if (expandCue != null) addView(expandCue, LinearLayout.LayoutParams(-2, dp(48)))
+        addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
+        body.addView(this)
+    }
 
     // 双格开关常驻：面板/当前卡/详情共用同一状态，Otto 反馈找不到就不再藏。
     MoonDiptych.load(this)
@@ -133,12 +137,13 @@ internal fun AppCompatActivity.showPresetLibrary(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(8))
             if (hasCover) addView(cover, LinearLayout.LayoutParams(-1, dp(320)))
-            addView(detailSwitch, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-            if (isEntry && !supported) addView(TextView(context).apply {
-                text = recipeCopy("这条是整幅构图，没有单格版，按原文冲洗。")
-                textSize = 11.5f; setTextColor(quietInk)
-                setPadding(0, dp(4), 0, 0)
-            })
+            // 只有双格且支持单格切分时才出现模式切换（Otto 2026-12-23）。
+            if (isEntry && supported) addView(detailSwitch, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            if (isEntry && !supported && MoonDiptych.mode == MoonDiptych.Mode.SINGLE)
+                addView(TextView(context).apply {
+                    text = recipeCopy("这条双格提示词不支持单格切分，将按双格原样冲洗")
+                    textSize = 12f; setTextColor(quietInk); setPadding(0, dp(10), 0, 0)
+                })
             addView(TextView(context).apply {
                 text = MoonRecipePresentation.promptDetail(this@showPresetLibrary, shown) +
                     if (extra.isNotBlank()) "\n\n" + extra else ""
@@ -152,100 +157,22 @@ internal fun AppCompatActivity.showPresetLibrary(
             .setPositiveButton(recipeCopy("返回"), null)
             .showMoonConfirmation(this)
     }
-    // AI 直出上滑面板顶部：当前正在用的提示词方案名+内容预览，点开看全文；下方列表切换。
+    // 已选定的当前提示词不在面板重复呈现（Otto 2026-12-23）：
+    // 选中态只在列表行上标「当前/待使用」，面板顶部不再挂当前卡。
     var updateCurrentCard: () -> Unit = {}
-    if (captureSheet) {
-        val active = all.firstOrNull { it.id == activeId }
-        val cardTitle = TextView(this).apply {
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ink)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        val cardPreview = TextView(this).apply {
-            textSize = 11.5f
-            setTextColor(quietInk)
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        }
-        val cardWords = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(cardTitle)
-            addView(cardPreview, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
-        }
-        val cardCover = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = recipeCopy("当前方案参考图")
-        }
-        val cardTop = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(cardCover, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginEnd = dp(10) })
-            addView(cardWords, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(TextView(context).apply {
-                text = "›"
-                textSize = 16.5f
-                setTextColor(quietInk)
-                setPadding(dp(8), 0, 0, 0)
-            })
-        }
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
-                setColor(raised)
-            }
-            addView(cardTop, LinearLayout.LayoutParams(-1, -2))
-            // AI直出当前方案处（上滑呈现）直接带单格开关，不用再去列表里找。
-            addView(diptychSwitch(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-            isFocusable = true
-            setOnClickListener {
-                val shown = draft ?: active
-                if (shown != null) showPresetDetail(shown,
-                    recipeCopy("切换方案：在下方列表选一个，点「使用方案」生效。编辑自定义提示词在设置 · 方案库。"))
-            }
-        }
-        updateCurrentCard = {
-            val shown = draft ?: active
-            val hasCover = shown != null &&
-                (bindActualPreview?.invoke(cardCover, shown) == true ||
-                    MoonRecipeCoverFallback.bind(this, cardCover, shown.id, archive.find(shown)?.coverUrl))
-            cardCover.visibility = if (hasCover) View.VISIBLE else View.GONE
-            when {
-                shown == null || shown.recipe.direction.isBlank() -> {
-                    cardTitle.text = recipeCopy("当前提示词 · 还没选方案")
-                    cardPreview.text = recipeCopy("在下方列表选一个方案，点「使用方案」后，拍摄就按这个提示词冲洗。")
-                    card.contentDescription = recipeCopy("当前没有提示词方案，在下方列表选择")
-                }
-                draft != null && draft?.id != active?.id -> {
-                    cardTitle.text = recipeCopy("待使用") + " · " + recipeTitle(shown, archive)
-                    cardPreview.text = (MoonRecipePresentation.summary(this, shown)
-                        ?: shown.recipe.direction).replace(Regex("\\s+"), " ")
-                    card.contentDescription = recipeCopy("待使用提示词") + "：" + recipeTitle(shown, archive) + recipeCopy("，点开看全文")
-                }
-                else -> {
-                    cardTitle.text = recipeCopy("当前提示词") + " · " + recipeTitle(shown, archive)
-                    cardPreview.text = (MoonRecipePresentation.summary(this, shown)
-                        ?: shown.recipe.direction).replace(Regex("\\s+"), " ")
-                    card.contentDescription = recipeCopy("当前提示词") + "：" + recipeTitle(shown, archive) + recipeCopy("，点开看全文")
-                }
-            }
-        }
-        updateCurrentCard()
-        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(4); bottomMargin = dp(8)
-        })
+    var statusLineView: TextView? = null
+    run {
         // 扣点/服务状态只在选方案面板说清，拍摄页不挂长句。
+        // 正常状态行全展开时隐藏；未配置这类可操作状态常驻可见。
         if (statusLine != null) {
-            body.addView(TextView(this).apply {
+            statusLineView = TextView(this).apply {
                 text = statusLine
                 textSize = 11.5f
                 gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setTextColor(quietInk)
-                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setPadding(dp(12), dp(5), dp(12), dp(5))
                 background = android.graphics.drawable.GradientDrawable().apply {
                     cornerRadius = dp(10).toFloat()
                     setColor(raised)
@@ -255,11 +182,12 @@ internal fun AppCompatActivity.showPresetLibrary(
                     isFocusable = true
                     setOnClickListener { onStatusAction() }
                 }
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            }
+            body.addView(statusLineView, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         }
     }
     val search = EditText(this).apply {
-        hint = if (captureSheet) recipeCopy("搜索方案") else recipeCopy("搜索名称、英文、标签或提示词")
+        hint = recipeCopy("搜索方案")
         contentDescription = recipeCopy("搜索方案")
         setSingleLine(true)
         inputType = InputType.TYPE_CLASS_TEXT
@@ -268,7 +196,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         setHintTextColor(quietInk)
         typeface = optical.type
         if (retro == null) background = optical.surface(optical.surface, 22)
-        if (captureSheet) {
+        run {
             textSize = 13f
             minHeight = dp(44)
             setPadding(dp(12), 0, dp(12), 0)
@@ -325,12 +253,11 @@ internal fun AppCompatActivity.showPresetLibrary(
         if (onMore != null) addView(chip("···") { onMore() }.apply { contentDescription = recipeCopy("导入或导出方案包") })
         body.addView(this)
     } else null
-    val searchRow = if (captureSheet) LinearLayout(this).apply {
+    val searchRow = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
         addView(search, LinearLayout.LayoutParams(0, -2, 1f))
         body.addView(this)
-    } else null
-    if (searchRow == null) body.addView(search)
+    }
     body.addView(topTabs)
     body.addView(tabs)
     val subChips = LinearLayout(this)
@@ -352,10 +279,8 @@ internal fun AppCompatActivity.showPresetLibrary(
     } else null
     val noUpload = TextView(this).apply {
         text = recipeCopy("只选方案，不上传、不扣费")
-        if (captureSheet) {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        }
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
         textSize = 11.5f
         setTextColor(ink)
     }
@@ -368,7 +293,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         showPresetDetail(chosen)
     }.apply { visibility = View.GONE; textSize = 11.5f }
     selectionLine.addView(detailsButton)
-    val useButton = if (captureSheet) chip(recipeCopy("使用方案")) {}.apply {
+    val useButton = chip(recipeCopy("使用方案")) {}.apply {
         setTypeface(null, Typeface.BOLD)
         textSize = 13f
         isEnabled = false
@@ -377,11 +302,10 @@ internal fun AppCompatActivity.showPresetLibrary(
             setColor(raised)
         }
         alpha = .40f
-    } else null
-    if (useButton != null) selectionLine.addView(useButton, LinearLayout.LayoutParams(-2, dp(48)).apply {
+    }
+    selectionLine.addView(useButton, LinearLayout.LayoutParams(-2, dp(48)).apply {
         marginStart = dp(2)
     })
-    if (!captureSheet) body.addView(selectionLine)
     val empty = TextView(this).apply {
         gravity = Gravity.CENTER
         textSize = 12f
@@ -389,40 +313,13 @@ internal fun AppCompatActivity.showPresetLibrary(
         setPadding(dp(12), dp(4), dp(12), dp(4))
         visibility = View.GONE
     }
-    if (captureSheet) body.addView(empty)
+    body.addView(empty)
 
-    // 双格单格切换常驻列表上方（所有分类都可见，Otto 两次反馈找不到）；
-    // 不支持切分的双格条目置灰+说明，其余时候可预先切模式。
-    val diptychNote = TextView(this).apply {
-        textSize = 11.5f
-        setTextColor(quietInk)
-        visibility = View.GONE
-        setPadding(dp(4), 0, dp(4), dp(2))
-    }
-    updateDiptychRow = {
-        val shown = draft ?: all.firstOrNull { it.id == activeId }
-        val section = shown?.let { archive.find(it.id)?.section }
-        val isEntry = shown != null && MoonDiptych.isDiptychEntry(section, shown.recipe.direction)
-        val supported = shown != null && MoonDiptych.supports(shown.recipe.direction)
-        val enabled = !(isEntry && !supported)
-        diptychSwitches.forEach { it.refresh(enabled) }
-        diptychNote.visibility = if (!enabled) View.VISIBLE else View.GONE
-        if (!enabled) diptychNote.text = recipeCopy("这条是整幅构图，没有单格版，按原文冲洗。")
-    }
-    // 模式开关不是分类层级：与计数同行紧凑呈现，不单独占一整行。
-    body.addView(LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(diptychSwitch(), LinearLayout.LayoutParams(0, -2, 1f))
-        if (!captureSheet) addView(count, LinearLayout.LayoutParams(-2, -2).apply {
-            marginStart = dp(8)
-        })
-    }, LinearLayout.LayoutParams(-1, -2).apply {
-        setMargins(dp(4), dp(2), dp(4), dp(2))
-    })
-    body.addView(diptychNote)
+    // 双格模式不常驻（Otto 2026-12-23）：面板列表区不挂切换行；
+    // 只在点开双格条目详情 / 确认使用方案时出现，单格条目永不出现。
+    updateDiptychRow = { diptychSwitches.forEach { it.refresh(true) } }
     body.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
-    if (captureSheet) body.addView(selectionLine)
+    body.addView(selectionLine)
     body.isFocusableInTouchMode = true
     body.requestFocus()
     var confirmAction: TextView? = useButton
@@ -456,7 +353,7 @@ internal fun AppCompatActivity.showPresetLibrary(
                 when (p.id) { draft?.id -> recipeCopy("✓ 待使用"); activeId -> recipeCopy("当前"); else -> null },
                 recipeCopy("★ 已收藏").takeIf { p.id in favorites }
             ).joinToString(" · ")
-            row.bind(p, recipeTitle(p, archive), mark, archive.discoveryTags(p, groups[category]).map { recipeCopy(it) }.joinToString(" · ").ifBlank { label(p.recipe.category) }, p.id == draft?.id, bindActualPreview, archive.find(p)?.coverUrl)
+            row.bind(p, recipeTitle(p, archive), mark, p.recipe.direction.replace(WHITESPACE, " ").trim().take(30).ifBlank { label(p.recipe.category) }, p.id == draft?.id, bindActualPreview, archive.find(p.id)?.coverUrl)
             return row
         }
     }
@@ -470,16 +367,25 @@ internal fun AppCompatActivity.showPresetLibrary(
             }
         }
     })
+    // 卡顿专项（1.5.26）：同 tab/同搜索词/同收藏集的 refresh 直接复用
+    // 上次结果（切回分类、长按收藏后刷新、搜索防抖命中都不再全量过滤）；
+    // 耗时打 MoonPerf 日志，真机可 adb logcat 核主线程开销。
+    var rowsCacheKey: String? = null
+    var rowsCache: List<GradePreset>? = null
     fun refresh(resetBatch: Boolean = true) {
         if (resetBatch) shownCount = 60
+        val startedAt = android.os.SystemClock.uptimeMillis()
         val q = search.text.toString().trim()
         val tab = groups[category]
+        val cacheKey = "$tab|$q|${favorites.hashCode()}|${System.identityHashCode(all)}|" +
+            "${System.identityHashCode(archive)}|${MoonRecipeSubjects.enabledGroups.hashCode()}"
+        val cachedRows = rowsCache?.takeIf { rowsCacheKey == cacheKey }
         // 两级封顶：非双格大类没有二级，选中即合并该大类全部细分类；
         // 双格二级按作者选（tab 为「双格」或作者代码），特殊一级原样。
         val top = MoonRecipeSubjects.topOf(tab)
         val merged = if (top !in listOf(mine, "全部", "收藏", "双格"))
             MoonRecipeSubjects.childrenOf(top) else emptyList()
-        rows = try {
+        rows = cachedRows ?: try {
             (if (merged.size > 1) merged.flatMap {
                 archive.browseRecipes(all, it, "", "", favorites)
             }.distinctBy { it.id }.sortedBy { archive.discoveryOrder(it) }
@@ -491,7 +397,9 @@ internal fun AppCompatActivity.showPresetLibrary(
         } catch (t: Throwable) {
             MoonErrorLog.record(this, "preset-picker", "browse: ${t.javaClass.simpleName}: ${t.message}")
             all.filter { p -> !p.custom || tab == mine }
-        }
+        }.also { if (cachedRows == null) { rowsCacheKey = cacheKey; rowsCache = it } }
+        android.util.Log.i("MoonPerf", "picker refresh tab=$tab q=${q.length} rows=${rows.size} " +
+            "cached=${cachedRows != null} ${android.os.SystemClock.uptimeMillis() - startedAt}ms")
         if (draft != null && rows.none { it.id == draft?.id }) {
             draft = null
             updateCurrentCard()
@@ -501,7 +409,7 @@ internal fun AppCompatActivity.showPresetLibrary(
             useButton?.alpha = .40f
             updateDiptychRow()
         }
-        if (captureSheet) {
+        run {
             empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
             empty.text = when {
                 q.isBlank() && tab == "收藏" -> recipeCopy("还没有收藏 · 去分类里长按方案即可收藏")
@@ -633,7 +541,15 @@ internal fun AppCompatActivity.showPresetLibrary(
             })
         }
     }
-    search.doAfterTextChanged { updateSubVisibility(); refresh() }
+    // 卡顿专项（1.5.26）：搜索逐字全量过滤改 180ms 防抖，连续输入只跑最后一轮。
+    var searchDebounce: Runnable? = null
+    search.doAfterTextChanged {
+        updateSubVisibility()
+        searchDebounce?.let { search.removeCallbacks(it) }
+        val task = Runnable { refresh() }
+        searchDebounce = task
+        search.postDelayed(task, 180L)
+    }
     // 小刷新入口：拉云端提示词包，成功后原地刷新列表（上滑面板挂搜索行，其余挂操作行）。
     val refreshPackChip = chip(recipeCopy("刷新提示词库")) { view ->
         view.isEnabled = false
@@ -646,9 +562,6 @@ internal fun AppCompatActivity.showPresetLibrary(
                 is MoonPromptPack.FetchResult.Updated -> {
                     all = runCatching { store.all() }.getOrDefault(all)
                     archive = store.archive
-                    subjectSubcategories = groups.associateWith {
-                        runCatching { archive.browseTags(all, it, favorites) }.getOrDefault(emptyList())
-                    }
                     state.subsection = ""
                     renderTopChips()
                     renderChildChips()
@@ -663,26 +576,21 @@ internal fun AppCompatActivity.showPresetLibrary(
             }
         }
     }.apply { textSize = 11.5f; minWidth = dp(44) }
-    when {
-        searchRow != null -> searchRow.addView(refreshPackChip)
-        extraRow != null -> extraRow.addView(refreshPackChip)
-        else -> selectionLine.addView(refreshPackChip)
-    }
+    searchRow.addView(refreshPackChip)
     if (retro == null) {
         val drawable = optical.art().drawable.mutate()
         if (drawable is android.graphics.drawable.BitmapDrawable) drawable.gravity = Gravity.FILL
-        drawable.alpha = if (captureSheet) 112 else 184
+        drawable.alpha = 112
         body.background = android.graphics.drawable.LayerDrawable(arrayOf(
             android.graphics.drawable.ColorDrawable(fill), drawable
         ))
         body.setPadding(dp(14), dp(6), dp(14), 0)
     }
     val builder = AlertDialog.Builder(this).setView(body)
-    if (!captureSheet) builder.setTitle(title).setNegativeButton(recipeCopy("关闭"), null).setPositiveButton(recipeCopy("使用方案"), null)
     val dialog = builder.create()
     val visibleFrame = android.graphics.Rect()
     fun adaptCaptureViewport() {
-        if (!captureSheet || body.height <= 0) return
+        if (body.height <= 0) return
         body.getWindowVisibleDisplayFrame(visibleFrame)
         val available = minOf(body.height, visibleFrame.height().takeIf { it > 0 } ?: body.height)
         usableHeight = (available / resources.displayMetrics.density).toInt()
@@ -691,9 +599,9 @@ internal fun AppCompatActivity.showPresetLibrary(
         if (shortViewport != compact) {
             shortViewport = compact
             expandCue?.visibility = if (compact) View.GONE else View.VISIBLE
-            heading?.visibility = if (compact) View.GONE else View.VISIBLE
+            heading.visibility = if (compact) View.GONE else View.VISIBLE
             val destination = if (compact) searchRow else heading
-            if (destination != null && close != null && close.parent !== destination) {
+            if (close.parent !== destination) {
                 (close.parent as? ViewGroup)?.removeView(close)
                 destination.addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
             }
@@ -710,11 +618,11 @@ internal fun AppCompatActivity.showPresetLibrary(
         updateSubVisibility()
     }
     val viewportListener = android.view.ViewTreeObserver.OnGlobalLayoutListener { adaptCaptureViewport() }
-    if (captureSheet) search.setOnFocusChangeListener { _, _ -> adaptCaptureViewport() }
+    search.setOnFocusChangeListener { _, _ -> adaptCaptureViewport() }
     if (onExtra != null) (body.getChildAt(0) as? LinearLayout)?.getChildAt(0)?.setOnClickListener {
         remember(); dialog.dismiss(); onExtra()
     }
-    close?.setOnClickListener { dialog.dismiss() }
+    close.setOnClickListener { dialog.dismiss() }
     dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
         WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
     list.setOnItemClickListener { _, _, index, _ ->
@@ -722,13 +630,13 @@ internal fun AppCompatActivity.showPresetLibrary(
         draft = p
         updateCurrentCard()
         updateDiptychRow()
-        noUpload.text = if (captureSheet) recipeCopy("已选 · 未上传") else getString(R.string.moon_recipe_chosen, recipeTitle(p, archive))
+        noUpload.text = recipeCopy("已选 · 未上传")
         detailsButton.visibility = View.VISIBLE
-        (useButton ?: dialog.getButton(AlertDialog.BUTTON_POSITIVE))?.apply {
+        useButton.apply {
             isEnabled = true
             alpha = 1f
         }
-        if (captureSheet && shortViewport && search.hasFocus()) {
+        if (shortViewport && search.hasFocus()) {
             getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                 ?.hideSoftInputFromWindow(search.windowToken, 0)
             body.requestFocus()
@@ -748,21 +656,35 @@ internal fun AppCompatActivity.showPresetLibrary(
         true
     }
     dialog.setOnDismissListener {
-        if (captureSheet) body.viewTreeObserver.takeIf { it.isAlive }?.removeOnGlobalLayoutListener(viewportListener)
+        body.viewTreeObserver.takeIf { it.isAlive }?.removeOnGlobalLayoutListener(viewportListener)
         remember()
         onClosed?.invoke()
     }
     dialog.show()
-    if (captureSheet) body.viewTreeObserver.addOnGlobalLayoutListener(viewportListener)
+    body.viewTreeObserver.addOnGlobalLayoutListener(viewportListener)
     var expanded = false
-    fun resizeCaptureSheet(value: Boolean) {
-        val window = dialog.window ?: return
+    var sheetAnimator: android.animation.ValueAnimator? = null
+    fun sheetHeightDp(value: Boolean): Int {
         val availableDp = resources.configuration.screenHeightDp.takeIf { it > 0 } ?: 600
-        // Short and landscape screens start roomier for readable controls.
         val fraction = if (value || availableDp < 420) .94f else if (availableDp < 500) .84f else .61f
+        return (availableDp * fraction).toInt()
+    }
+    fun setSheetHeightPx(px: Int) {
+        val window = dialog.window ?: return
+        val attrs = window.attributes
+        attrs.width = ViewGroup.LayoutParams.MATCH_PARENT
+        attrs.height = px
+        window.attributes = attrs
+    }
+    fun resizeCaptureSheet(value: Boolean, animate: Boolean = true) {
+        val window = dialog.window ?: return
         val row = list.firstVisiblePosition
         val offset = list.getChildAt(0)?.top ?: 0
         expanded = value
+        // 状态行不常驻：半展开显示，
+        // 上拉展开选方案时隐藏让空间给搜索+分类+列表，收回再出现。
+        statusLineView?.visibility =
+            if (value && onStatusAction == null) View.GONE else View.VISIBLE
         expandCue?.apply {
             text = if (value) recipeCopy("下拉收回") else recipeCopy("上拉展开")
             contentDescription = if (value) recipeCopy("收起 AI 方案") else recipeCopy("展开 AI 方案")
@@ -770,39 +692,63 @@ internal fun AppCompatActivity.showPresetLibrary(
                 if (value) R.drawable.ic_chevron_down else R.drawable.ic_chevron_up, 0, 0, 0
             )
         }
-        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, dp((availableDp * fraction).toInt()))
+        // 上拉联动（Otto 2026-12-23）：整块面板高度动画，搜索框+分类+
+        // 列表一起上移展开，列表可视区随之最大化，不钉死上半部分。
+        val target = dp(sheetHeightDp(value))
+        sheetAnimator?.cancel()
+        val from = window.attributes.height.takeIf { it > 0 } ?: target
+        if (animate && from != target && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            sheetAnimator = android.animation.ValueAnimator.ofInt(from, target).apply {
+                duration = 260
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { setSheetHeightPx(it.animatedValue as Int) }
+                start()
+            }
+        } else setSheetHeightPx(target)
         if (list.childCount > 0) list.setSelectionFromTop(row, offset)
     }
     dialog.window?.let { window ->
-        if (captureSheet) {
-            window.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
-                val radius = dp(22).toFloat()
-                cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
-                setColor(fill)
-            })
-            window.setGravity(Gravity.BOTTOM)
-            window.setDimAmount(.08f)
-            resizeCaptureSheet(false)
-            expandCue?.setOnClickListener { resizeCaptureSheet(!expanded) }
-            expandCue?.installVerticalExpandCue(
-                onExpand = { if (!expanded) resizeCaptureSheet(true) },
-                onCollapse = { if (expanded) resizeCaptureSheet(false) else dialog.dismiss() }
-            )
-        } else {
-            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(fill))
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        }
+        window.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+            val radius = dp(22).toFloat()
+            cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+            setColor(fill)
+        })
+        window.setGravity(Gravity.BOTTOM)
+        window.setDimAmount(if (captureSheet) .08f else .32f)
+        resizeCaptureSheet(true, animate = false) // 打开直接全展开，无半展开中间态
+        expandCue?.setOnClickListener { dialog.dismiss() }
+        expandCue?.installVerticalExpandCue(
+            onExpand = { if (!expanded) resizeCaptureSheet(true) },
+            onCollapse = { dialog.dismiss() }
+        )
     }
-    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(ink)
-    confirmAction = useButton ?: dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-    confirmAction?.apply {
+    confirmAction = useButton
+    confirmAction.apply {
         if (retro != null) setTextColor(ink)
         isEnabled = false
         setOnClickListener {
             val p = draft?.takeIf { chosen -> rows.any { it.id == chosen.id } } ?: return@setOnClickListener
-            remember()
-            dialog.dismiss()
-            onSelect(p)
+            val section = archive.find(p.id)?.section
+            val needsModeChoice = MoonDiptych.isDiptychEntry(section, p.recipe.direction) &&
+                MoonDiptych.supports(p.recipe.direction)
+            if (!needsModeChoice) {
+                remember(); dialog.dismiss(); onSelect(p); return@setOnClickListener
+            }
+            // 确认使用双格方案的这一刻才出现双格/单格选择，默认记住上次。
+            val switch = diptychSwitch().also { it.refresh(true) }
+            val content = LinearLayout(this@showPresetLibrary).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                addView(switch, LinearLayout.LayoutParams(-1, -2))
+            }
+            AlertDialog.Builder(this@showPresetLibrary)
+                .setTitle(recipeTitle(p, archive))
+                .setView(content)
+                .setNegativeButton(recipeCopy("取消"), null)
+                .setPositiveButton(recipeCopy("使用方案")) { _, _ ->
+                    remember(); dialog.dismiss(); onSelect(p)
+                }
+                .showMoonConfirmation(this@showPresetLibrary)
         }
     }
     val savedFirst = state.first
@@ -824,15 +770,17 @@ internal fun AppCompatActivity.showPresetLibrary(
     return dialog
 }
 
+private val noteCache = mutableMapOf<String, String>()
+
 private class GradePresetRow(context: Context, private val compact: Boolean, private val retro: MoonRetroPalette?) : LinearLayout(context) {
     private fun dp(px: Int) = (px * resources.displayMetrics.density + 0.5f).toInt()
     private val artwork = androidx.appcompat.widget.AppCompatImageView(context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
     }
     private val title = TextView(context).apply {
-        textSize = 15f
+        textSize = 14.5f
         setTypeface(null, Typeface.BOLD)
-        maxLines = 2
+        maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setTextColor(retro?.ink ?: context.getColor(R.color.chrome_fg))
     }
@@ -853,25 +801,27 @@ private class GradePresetRow(context: Context, private val compact: Boolean, pri
     private val tile: FrameLayout
 
     init {
-        // 上下滑大图卡片：参考图整幅呈现，标题/标签在图下（Otto 2026-12-22）。
-        orientation = VERTICAL
-        setPadding(dp(4), dp(6), dp(4), dp(10))
+        // 左图右文（Otto 2026-12-23）：左侧参考图缩略，右侧标题/标签/
+        // 摘要两行，一屏呈现 5-6 条；详情仍可看大图。
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(4), dp(6), dp(4), dp(6))
         tile = FrameLayout(context).apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            setPadding(dp(2), dp(2), dp(2), dp(2))
+            setPadding(dp(1), dp(1), dp(1), dp(1))
             background = retro?.let { MoonRetroMaterial.plate(dp(8).toFloat(), palette = it) } ?: context.moonPickerOutline()
             addView(artwork, FrameLayout.LayoutParams(-1, -1))
         }
-        addView(tile, LayoutParams(-1, dp(if (compact) 200 else 260)))
+        addView(tile, LayoutParams(dp(80), dp(80)))
         val meta = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(8), dp(2), 0)
+            setPadding(dp(10), 0, dp(2), 0)
             addView(title)
-            addView(details, LayoutParams(-1, -2).apply { topMargin = dp(3) })
-            addView(note, LayoutParams(-1, -2).apply { topMargin = dp(4) })
-            addView(marker, LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            addView(details, LayoutParams(-1, -2).apply { topMargin = dp(2) })
+            addView(note, LayoutParams(-1, -2).apply { topMargin = dp(3) })
+            addView(marker, LayoutParams(-1, -2).apply { topMargin = dp(3) })
         }
-        addView(meta, LayoutParams(-1, -2))
+        addView(meta, LayoutParams(0, -2, 1f))
     }
 
     fun bind(preset: GradePreset, localizedTitle: String, mark: String, category: String, chosen: Boolean,
@@ -881,13 +831,17 @@ private class GradePresetRow(context: Context, private val compact: Boolean, pri
 
         val bound = bindHistory?.invoke(artwork, preset) == true
         val actual = bound || MoonRecipeCoverFallback.bind(context, artwork, preset.id, coverUrl)
-        tile.visibility = if (actual) View.VISIBLE else View.GONE
+        tile.visibility = View.VISIBLE // 无图也保留图位，行高不跳变
         tile.background = retro?.let { MoonRetroMaterial.plate(dp(6).toFloat(), chosen, it) } ?: context.moonPickerOutline(chosen)
+        background = if (chosen) context.moonPickerOutline(true) else null
         title.text = localizedTitle
         details.text = category + (if (preset.custom) context.recipeCopy(" · 自定义") else "") +
-            (if (actual) context.recipeCopy(" · 效果示意") else if (preset.id.startsWith("ml-")) { if (compact) context.recipeCopy(" · 无参考图") else context.recipeCopy(" · 待制图") } else "")
+            (if (actual) context.recipeCopy(" · 效果示意") else if (preset.id.startsWith("ml-")) context.recipeCopy(" · 无参考图") else "")
         note.text = MoonRecipePresentation.summary(context, preset) ?: if (preset.custom || MoonRecipePresentation.isChinese(context))
-            preset.recipe.direction.substringAfterLast("\n\n").replace(Regex("\\s+"), " ")
+            noteCache.getOrPut(preset.id) {
+                if (noteCache.size > 1200) noteCache.clear()
+                preset.recipe.direction.substringAfterLast("\n\n").replace(WHITESPACE, " ")
+            }
         else ""
         marker.text = mark
         marker.visibility = if (mark.isEmpty()) View.GONE else View.VISIBLE
@@ -954,24 +908,47 @@ internal object MoonRecipeCoverFallback {
             context.assets.list("recipe_art").orEmpty().toHashSet()
         }.getOrDefault(emptySet<String>()).also { files = it }
         val filename = "$presetId.webp"
-        if (filename in names) {
-            val bitmap = decodeSampled {
-                runCatching { context.assets.open("recipe_art/$filename") }.getOrNull()
-            }?.also { cache.put(presetId, it) }
-            show(view, bitmap)
-            if (bitmap != null) return true
-        }
-        // 磁盘缓存（之前懒加载下载的封面），离线可用。
+        // 性能（2026-12-24）：本地封面此前在主线程同步解码（720px），
+        // 列表滚动逐行卡顿。改为后台解码+占位，tag 校验防复用错图，
+        // 与下载路径共用 pending 合并同 id 的重复请求。
         val safeId = presetId.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,64}")) }
         val diskFile = safeId?.let {
             java.io.File(java.io.File(context.applicationContext.filesDir, "recipe_covers"), "$it.webp")
         }
-        if (diskFile != null && diskFile.isFile && diskFile.length() > 0) {
-            val bitmap = decodeSampled {
-                runCatching { java.io.FileInputStream(diskFile) }.getOrNull()
-            }?.also { cache.put(presetId, it) }
-            if (bitmap != null) { show(view, bitmap); return true }
-            runCatching { diskFile.delete() }
+        val localSource: (() -> java.io.InputStream?)? = when {
+            filename in names -> {
+                val assets = context.applicationContext.assets
+                ({ runCatching { assets.open("recipe_art/$filename") }.getOrNull() })
+            }
+            diskFile != null && diskFile.isFile && diskFile.length() > 0 ->
+                ({ runCatching { java.io.FileInputStream(diskFile) }.getOrNull() })
+            else -> null
+        }
+        if (localSource != null) {
+            synchronized(lock) {
+                val waiters = pending[presetId]
+                if (waiters != null) {
+                    waiters += java.lang.ref.WeakReference(view)
+                    show(view, null)
+                    return true
+                }
+                pending[presetId] = mutableListOf(java.lang.ref.WeakReference(view))
+            }
+            show(view, null)
+            executor.execute {
+                val bitmap = decodeSampled(localSource)?.also { cache.put(presetId, it) }
+                if (bitmap == null && filename !in names && diskFile != null) {
+                    runCatching { diskFile.delete() }
+                }
+                val waiters = synchronized(lock) { pending.remove(presetId).orEmpty() }
+                if (bitmap != null) mainHandler.post {
+                    waiters.forEach { ref ->
+                        val target = ref.get()
+                        if (target != null && target.tag == presetId) show(target, bitmap)
+                    }
+                }
+            }
+            return true
         }
         val url = validCoverUrl(coverUrl)
         if (url == null || diskFile == null) { show(view, null); return false }

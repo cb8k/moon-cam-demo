@@ -123,4 +123,8 @@
     <string name="moon_source_missing_description">原图不可用，查看原因</string>
     <string name="moon_nav_about">关于</string>
     <string name="moon_import_preview_description">待处理原片</string>
+    <string name="moon_camera_tools">小工具</string>
+    <string name="moon_nav_shooting">拍摄与录像</string>
+    <string name="moon_nav_support">帮助与关于</string>
+    <string name="moon_nav_categories">方案分类</string>
 </resources>

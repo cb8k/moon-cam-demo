@@ -6,7 +6,7 @@ import android.graphics.BlendMode
 import android.graphics.Color
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
+import io.github.mooncam.app.MoonImageDecoder as ImageDecoder
 import android.graphics.PixelFormat
 import android.net.Uri
 import android.provider.MediaStore
@@ -43,7 +43,7 @@ internal object MoonAi4kExport {
                 decoder.memorySizePolicy = ImageDecoder.MEMORY_POLICY_LOW_RAM
                 decoder.setTargetSize(target.width, target.height)
                 decoder.setPostProcessor { canvas ->
-                    canvas.drawColor(Color.WHITE, BlendMode.DST_OVER)
+                    if (android.os.Build.VERSION.SDK_INT >= 29) canvas.drawColor(Color.WHITE, BlendMode.DST_OVER) else canvas.drawColor(Color.WHITE, android.graphics.PorterDuff.Mode.DST_OVER)
                     PixelFormat.OPAQUE
                 }
             }

@@ -90,16 +90,21 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
         recipes: List<GradePreset>, tab: String, tag: String, query: String, favorites: Set<String>
     ): List<GradePreset> {
         if (tab !in MoonRecipeSubjects.browseTabs()) return emptyList()
+        // 卡顿专项（1.5.26）：tab 级判定（是否细分类/是否开启）只算一次，
+        // 不再逐条访问 groups/enabledGroups。
+        val tabIsGroup = tab in MoonRecipeSubjects.groups
+        val tabEnabled = !tabIsGroup || MoonRecipeSubjects.isGroupEnabled(tab)
         // 逐项隔离：一条坏数据（旧导入/同步脏字段）只跳过它自己，不整页崩。
         val candidates = recipes.distinctBy { it.id }.filter { preset ->
             try {
                 (tab != MoonRecipeSubjects.personalTab || preset.custom) &&
-                    matchesDiscovery(preset, tab, tag, query, favorites)
+                    matchesDiscovery(preset, tab, tag, query, favorites, tabIsGroup, tabEnabled)
             } catch (t: Throwable) { false }
         }
         return when {
             tab == MoonRecipeSubjects.personalTab -> candidates.asReversed()
-            tab in MoonRecipeSubjects.groups && query.isBlank() -> candidates.sortedBy(::discoveryOrder)
+            tabIsGroup && query.isBlank() ->
+                candidates.map { it to discoveryOrder(it) }.sortedBy { it.second }.map { it.first }
             else -> candidates
         }
     }
@@ -114,13 +119,22 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
         return featured.filter { it in tags } + (tags - featured.toSet()).sorted()
     }
 
-    fun matchesDiscovery(preset: GradePreset, tab: String, tag: String, query: String, favorites: Set<String>): Boolean {
+    fun matchesDiscovery(preset: GradePreset, tab: String, tag: String, query: String, favorites: Set<String>): Boolean =
+        matchesDiscovery(preset, tab, tag, query, favorites,
+            tab in MoonRecipeSubjects.groups,
+            tab !in MoonRecipeSubjects.groups || MoonRecipeSubjects.isGroupEnabled(tab))
+
+    private fun matchesDiscovery(preset: GradePreset, tab: String, tag: String, query: String,
+                                 favorites: Set<String>, tabIsGroup: Boolean, tabEnabled: Boolean): Boolean {
         // 分类开关：已关闭分类的 tab 不出方案；「全部」不混入只属于已关闭
         // 分类的方案。收藏/我的提示词是用户自己的清单，不受开关影响。
-        if (tab in MoonRecipeSubjects.groups && !MoonRecipeSubjects.isGroupEnabled(tab)) return false
+        if (tabIsGroup && !tabEnabled) return false
+        // 作者门：关掉的作者条目不出现在选择/库/全部；收藏/我的不受影响。
+        if (tab != "收藏" && tab != MoonRecipeSubjects.personalTab && !preset.custom &&
+            !MoonRecipeSubjects.authorVisible(canonical(preset))) return false
         if (tab == "全部" && !preset.custom &&
             !MoonRecipeSubjects.visibleInAll(canonical(preset))) return false
-        if (tab in MoonRecipeSubjects.groups && !belongsToSubject(preset, tab)) return false
+        if (tabIsGroup && !belongsToSubject(preset, tab)) return false
         val tags = discoveryTags(preset, tab)
         if (tag.isNotEmpty() && tag !in tags) return false
         if (!canBrowse(preset, tab, favorites, query) || (tab == "收藏" && preset.id !in favorites)) return false
@@ -128,6 +142,13 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
     }
 
     companion object {
+        /** 主包条目 + 已载入作者包条目合并（同 id 主包优先）。 */
+        fun merged(base: MoonVisualArchive, extra: List<Entry>): MoonVisualArchive {
+            if (extra.isEmpty()) return base
+            val ids = base.entries.mapTo(hashSetOf()) { it.preset.id }
+            return MoonVisualArchive(base.entries + extra.filter { it.preset.id !in ids })
+        }
+
         // Prompt-level review found matching mechanics, not identical outputs. Keep each
         // specialized variant searchable; the first-time list favors the general counterpart.
         private val variantsOutsideDefault = mapOf(

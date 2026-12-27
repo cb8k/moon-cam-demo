@@ -53,7 +53,7 @@ internal fun AppCompatActivity.showLocalFilm(
     val thumbs = linkedMapOf<LocalFilmRecipe?, ImageView>()
     val cards = linkedMapOf<LocalFilmRecipe?, Pair<LinearLayout, TextView>>()
     val thumbBitmaps = mutableListOf<Bitmap>()
-    val caption = TextView(this).apply { textSize = 12f; gravity = Gravity.CENTER }
+    val caption = TextView(this).apply { textSize = 11.5f; gravity = Gravity.CENTER }
     body.addView(caption)
     val slider = SeekBar(this).apply {
         max = 100
@@ -63,19 +63,19 @@ internal fun AppCompatActivity.showLocalFilm(
     body.addView(slider)
     val compare = TextView(this).apply {
         text = "点按预览图切换原片／滤镜"
-        textSize = 11f
+        textSize = 10.5f
         gravity = Gravity.CENTER
     }
     body.addView(compare)
     val outputNote = TextView(this).apply {
         text = "正在读取副本尺寸…"
-        textSize = 11f
+        textSize = 10.5f
         gravity = Gravity.CENTER
         setPadding(0, dp(8), 0, 0)
     }
     body.addView(outputNote)
     val feedback = TextView(this).apply {
-        textSize = 12f
+        textSize = 11.5f
         gravity = Gravity.CENTER
         accessibilityLiveRegion = android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
@@ -189,7 +189,7 @@ internal fun AppCompatActivity.showLocalFilm(
         }
         val preview = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         val name = TextView(this).apply {
-            textSize = 11f
+            textSize = 10.5f
             maxLines = 2
             gravity = Gravity.CENTER
             setTextColor(getColor(R.color.chrome_fg))

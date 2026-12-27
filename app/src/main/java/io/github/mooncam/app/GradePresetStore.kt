@@ -15,6 +15,7 @@ class GradePresetStore(context: Context) {
         // 云端提示词包单例缓存：建 store 时把磁盘缓存载入，之后每次现取，
         // 刷新成功后所有 store 实例立刻看到新包，不用重建。
         MoonPromptPack.ensureLoaded(appContext)
+        MoonAuthorPacks.ensureLoaded(appContext)
     }
 
     private val bundledArchive by lazy {
@@ -22,22 +23,75 @@ class GradePresetStore(context: Context) {
             .getOrElse { android.util.Log.e("MoonArchive", "Bundled recipe catalog could not be read", it); MoonVisualArchive.empty }
     }
 
+    // 性能（2026-12-24）：archive/builtIns 此前每次访问都重建 800 条的
+    // associateBy/groupBy 映射，列表逐行 coverId() 都会触发。按
+    // (云端包实例, 作者条目数+首尾 id) 缓存，包刷新/作者开关变化自动失效。
+    private var archiveCacheKey: String? = null
+    private var archiveCache: MoonVisualArchive? = null
+    private var builtInsCacheKey: String? = null
+    private var builtInsCache: List<GradePreset>? = null
+    private var allCacheKey: String? = null
+    private var allCache: List<GradePreset>? = null
+
+    // 卡顿专项（1.5.26）：缓存键用作者包指纹，不再为算键 flatMap 全部条目。
+    private fun cacheKey(): String {
+        val pack = MoonPromptPack.current(appContext)
+        val packKey = pack?.let { "${it.version}:${System.identityHashCode(it)}" } ?: "bundled"
+        return "$packKey|${MoonAuthorPacks.loadedStamp()}"
+    }
+
     /** 云端包优先，无包回退内置资产。 */
     internal val archive: MoonVisualArchive
-        get() = MoonPromptPack.current(appContext)?.archive ?: bundledArchive
+        get() {
+            val key = cacheKey()
+            archiveCache?.takeIf { archiveCacheKey == key }?.let { return it }
+            val merged = MoonVisualArchive.merged(
+                MoonPromptPack.current(appContext)?.archive ?: bundledArchive,
+                MoonAuthorPacks.loadedEntries())
+            archiveCacheKey = key; archiveCache = merged
+            return merged
+        }
 
     private val builtIns: List<GradePreset>
         get() {
+            val key = cacheKey()
+            builtInsCache?.takeIf { builtInsCacheKey == key }?.let { return it }
+            val built = buildBuiltIns()
+            builtInsCacheKey = key; builtInsCache = built
+            return built
+        }
+
+    private fun buildBuiltIns(): List<GradePreset> {
             val pack = MoonPromptPack.current(appContext)
-            if (pack == null) return BUILT_INS + bundledArchive.entries.map { it.preset }
+            if (pack == null) {
+                val bundledIds = bundledArchive.entries.mapTo(hashSetOf()) { it.preset.id }
+                return BUILT_INS + bundledArchive.entries.map { it.preset } +
+                    MoonAuthorPacks.loadedEntries().map { it.preset }
+                        .filter { it.id !in bundledIds }
+            }
             // 云端 presets 整体替换内置；只兜底补回功能性的基础五套
             // （跟随相机影调等被 selected()/resolve() 依赖），云端没带也不消失。
             val cloudIds = pack.presets.mapTo(hashSetOf()) { it.id }
             val base = BUILT_INS.take(BASE_COUNT).filter { it.id !in cloudIds }
-            return base + pack.presets + pack.archive.entries.map { it.preset }
+            val mainIds = (base + pack.presets + pack.archive.entries.map { it.preset })
+                .mapTo(hashSetOf()) { it.id }
+            return base + pack.presets + pack.archive.entries.map { it.preset } +
+                MoonAuthorPacks.loadedEntries().map { it.preset }
+                    .filter { it.id !in mainIds }
         }
 
     fun all(): List<GradePreset> {
+        // 1.5.21: all() 被每次点击/选中/标签刷新反复调用，800 条合并+
+        // 自定义 JSON 解析全在主线程。按包版本+自定义原文缓存，变更自动失效。
+        val key = cacheKey() + "|" +
+            (preferences.getString("presets", "[]") ?: "[]").hashCode()
+        allCache?.takeIf { allCacheKey == key }?.let { return it }
+        val result = computeAll()
+        allCacheKey = key; allCache = result
+        return result
+    }
+
+    private fun computeAll(): List<GradePreset> {
         val custom = customPresets()
         if (custom.isEmpty()) return builtIns
         // Update only exact earlier imports; retain their IDs and never overwrite a user's saved text.
@@ -84,6 +138,7 @@ class GradePresetStore(context: Context) {
 
     fun favoriteIds(): Set<String> = preferences.getStringSet("favorite_ids", emptySet()).orEmpty().toSet()
 
+    /** 用户收藏变更：落盘后触发账号同步（未登录时 scheduleSync 自行忽略）。 */
     fun setFavorites(ids: Set<String>): Boolean =
         preferences.edit().putStringSet("favorite_ids", ids.toSet()).commit()
 

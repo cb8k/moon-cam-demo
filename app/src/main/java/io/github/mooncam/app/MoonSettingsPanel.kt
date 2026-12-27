@@ -29,7 +29,7 @@ import kotlin.math.roundToInt
 /** A single settings overlay with real subpages; the camera stays suspended between them. */
 internal class MoonSettingsPanel(private val c: Context, private val host: FrameLayout) {
     // 三级层级（Otto 2026-12-23）：HOME 首页；SHOOTING/DEVELOP/STORAGE/
-    // APPEARANCE/SUPPORT 为五大类二级页（开源版无账号与点数）；其余为
+    // APPEARANCE/SUPPORT 为五大类二级页（开源版）；其余为
     // 三级页，parentPage 指向所属大类。SHOOT/VIDEO/USAGE 为旧页保留。
     enum class Page(val title: Int, val parentPage: String? = null) {
         HOME(R.string.moon_nav_settings),
@@ -51,20 +51,32 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     private val fg = optical.ink
     private val muted = optical.quiet
     private val edge = optical.edge
+    // Unified visual tokens (dashboard + all subpages): monochrome
+    // black/white/grey only, for a restrained premium feel. Dark theme
+    // accent is pure white (white fill, black ink when selected); light
+    // theme inverts. Accent is used sparingly: selection, heading ticks,
+    // primary buttons — never large fills.
     private val accent = if (optical.day) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
     private val accentInk = if (optical.day) 0xFFFFFFFF.toInt() else 0xFF0A0A0A.toInt()
-    private fun rounded(fill: Int, radius: Int) = GradientDrawable().apply { setColor(fill); cornerRadius = n(radius).toFloat() }
+    private val violet = if (optical.day) 0xFF111111.toInt() else 0xFF3A3A3A.toInt()
+    private val accentSoft = if (optical.day) 0x14000000 else 0x1FFFFFFF
+    private val cardStroke = if (optical.day) 0x1F000000 else 0x26FFFFFF
+    private fun rounded(fill: Int, radius: Int, stroke: Int? = null) =
+        GradientDrawable().apply {
+            cornerRadius = n(radius).toFloat(); setColor(fill)
+            if (stroke != null) setStroke(n(1).coerceAtLeast(1), stroke)
+        }
     private fun n(v: Int) = (v * c.resources.displayMetrics.density).roundToInt()
     private fun line(icon: String, ink: Int = fg) = MoonLineIcon(icon, ink)
     private fun column() = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
     private fun text(value: String, size: Float = 14f, secondary: Boolean = false) = TextView(c).apply {
         text = value; textSize = size; typeface = optical.type; setTextColor(if (secondary) muted else fg)
     }
-    private fun panel() = optical.surface()
+    private fun panel() = optical.surface(optical.surface, 18, cardStroke)
     
     private inner class Segments(labels: List<String>, private val onSelect: (Int) -> Unit) : FrameLayout(c) {
         private val thumb = View(c).apply {
-            background = optical.surface(accent, 14, optical.edge)
+            background = rounded(accent, 14)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         private var index = 0
@@ -81,7 +93,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             }
         }
         init {
-            background = optical.surface(optical.track, 14, optical.edge)
+            background = optical.surface(optical.track, 14, cardStroke)
             addView(thumb, LayoutParams(0, n(48), Gravity.TOP or Gravity.START))
             addView(row, LayoutParams(-1, -2))
             buttons.forEach { row.addView(it, LinearLayout.LayoutParams(0, -1, 1f)) }
@@ -118,16 +130,18 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     }
 
     inner class Row(name: String, private val icon: String, trailing: String? = "next", secondary: String? = null) : LinearLayout(c) {
-        private val value = text("", 13f, true)
-        private val note = text(secondary.orEmpty(), 13f, true)
+        private val value = text("", 12.5f, true)
+        private val note = text(secondary.orEmpty(), 12f, true)
         private val endIcon = ImageView(c)
-        private val nameLabel = text(name)
+        private val nameLabel = text(name, 14f).apply { typeface = optical.heading }
         private val leading = ImageView(c).apply { setImageDrawable(line(icon)); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
         init {
             orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = n(52)
-            setPadding(n(13), n(9), n(11), n(9))
-            addView(leading, LayoutParams(n(22), n(22)).also { it.marginEnd = n(12) })
+            minimumHeight = n(54)
+            setPadding(n(12), n(9), n(11), n(9))
+            leading.setPadding(n(5), n(5), n(5), n(5))
+            leading.background = rounded(accentSoft, 9)
+            addView(leading, LayoutParams(n(30), n(30)).also { it.marginEnd = n(11) })
             val words = column()
             words.addView(nameLabel)
             words.addView(note)
@@ -169,10 +183,12 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         fun note(s: String) { note.text = s; note.visibility = if (s.isBlank()) GONE else VISIBLE }
         fun mark(s: String?) {
             endIcon.visibility = if (s == null) GONE else VISIBLE
-            endIcon.setImageDrawable(s?.let { line(it) })
+            endIcon.setImageDrawable(s?.let { line(it, if (it == "radio_on") accent else muted) })
         }
         fun selectionState(active: Boolean, missing: Boolean = false) {
             isSelected = active
+            foreground = if (active) rounded(accentSoft, 0) else null
+            nameLabel.setTextColor(if (active) accent else fg)
             androidx.core.view.ViewCompat.setStateDescription(
                 this, when {
                     missing -> "需要重新授权"
@@ -230,7 +246,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         .apply { setOnClickListener { privacyBackPage = page; show(Page.PRIVACY) } }
 
     // 设置三级重构（Otto 2026-12-23）：首页只留日夜切换+五大类（开源版
-    // 无账号/点数，自备 API 在冲洗与配方内），原二级页降三级。
+    // 自备 API 在冲洗与配方内），原二级页降三级。
     private val catShooting = Row("拍摄与录像", "camera", secondary = "画质、构图线、导演、录像")
         .apply { setOnClickListener { show(Page.SHOOTING) } }
     private val catDevelop = Row("冲洗与配方", "drop", secondary = "自备 API、方案库、分类、签名")
@@ -267,17 +283,57 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
 
     val look = Row("默认影调", "gradient")
     val quality = Row("原片画质", "lens")
+    /** RAW 双存开关（默认关）：JPEG 原片照常先存，DNG 只是额外存档。 */
+    var onRawDualChanged: (() -> Unit)? = null
+    /** 夜景扩展强度变更：MainActivity 把新值下发给已绑定的夜景扩展。 */
+    var onNightStrengthChanged: ((Int) -> Unit)? = null
+    val rawDual = Row("RAW 双存", "detail",
+        secondary = "默认关。开启后单张拍摄同时存一份 DNG 原始文件供后期，原片 JPEG 不受影响；机型不支持时自动只存 JPEG")
+        .apply { setOnClickListener {
+            MoonCaptureQuality.setRawDualEnabled(c, !MoonCaptureQuality.rawDualEnabled(c))
+            refreshCaptureQualityRows()
+            onRawDualChanged?.invoke()
+        } }
+    val nightStrength = Row("夜景强度", "moon",
+        secondary = "弱光与自动夜景的系统夜景效果强度，点击切换弱/中/强；机型不支持调节时不生效")
+        .apply { setOnClickListener {
+            val next = MoonCaptureQuality.cycleNightStrength(c)
+            refreshCaptureQualityRows()
+            onNightStrengthChanged?.invoke(next)
+        } }
+
+    private fun refreshCaptureQualityRows() {
+        rawDual.value(if (MoonCaptureQuality.rawDualEnabled(c)) "开启" else "关闭")
+        val strength = MoonCaptureQuality.nightStrength(c)
+        nightStrength.value(MoonCaptureQuality.nightStrengthLabel(strength))
+    }
     val grid = Row(c.getString(R.string.moon_composition_grid), "grid")
     val film = Row("本地滤镜", "film")
     val device = Row("机型适配", "device")
     val ultra = Row("2 亿像素", "detail").apply { visibility = View.GONE }
 
-    val mode = Row("冲洗时机", "clock")
     val aiDirectResolution = Row(c.getString(R.string.moon_ai_direct_resolution_title), "resize", "down",
         secondary = c.getString(R.string.moon_ai_direct_resolution_note))
     val presets = Row(c.getString(R.string.moon_settings_ai_recipes), "layers")
     val categorySwitches = Row("方案分类", "tags", secondary = "选择要显示的冲洗分类，关掉的不再出现")
         .apply { setOnClickListener { show(Page.CATEGORIES) } }
+    // 双格默认呈现（Otto 2026-12-24）：设置里常驻可见，不必点开双格条目找。
+    // 与详情内双格/单格开关共用同一持久化（MoonDiptych.mode），任一处改
+    // 全局生效；仅影响双格条目，单格条目永不受影响，不支持切分的双格
+    // 条目自动按双格原样冲洗并在详情里提示。
+    val diptychDefault = Row("双格提示词默认呈现", "diptych",
+        secondary = "仅适用于双格照片的提示词：双格原样，或只取重构那一半做成单幅。单格方案不受影响")
+        .apply { setOnClickListener {
+            MoonDiptych.load(c)
+            MoonDiptych.save(c, if (MoonDiptych.mode == MoonDiptych.Mode.SINGLE)
+                MoonDiptych.Mode.BOTH else MoonDiptych.Mode.SINGLE)
+            refreshDiptychRow()
+        } }
+
+    private fun refreshDiptychRow() {
+        MoonDiptych.load(c)
+        diptychDefault.value(if (MoonDiptych.mode == MoonDiptych.Mode.SINGLE) "单格" else "双格")
+    }
     val watermark = Row("成片签名", "signature", secondary = "开启后 AI 成片提示词自动带签名，融入画面风格；本地滤镜与原片不动")
         .apply { setOnClickListener {
             MoonWatermark.setEnabled(c, !MoonWatermark.enabled(c))
@@ -354,11 +410,16 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
      */
     private fun renderCategories() {
         MoonRecipeSubjects.load(c)
-        add(text("关掉不需要的分类，方案库和选方案时就不再出现，「全部」里也不会混进来。收藏和我的提示词不受影响，正在用的方案也不会被换掉。提示词库更新带来的新分类默认开启。", 13f, true), 10)
+        MoonAuthorPacks.ensureLoaded(c)
+        add(text("关掉不需要的分类，方案库和选方案时就不再出现，「全部」里也不会混进来。收藏和我的提示词不受影响，正在用的方案也不会被换掉。新分类默认开启；双格作者默认只开 Vaeen，其他作者开启后才下载他的提示词包，不开不占流量和空间。", 13f, true), 10)
         if (MoonRecipeSubjects.enabledGroups.size < MoonRecipeSubjects.groups.size) {
             group(null, Row("全部开启", "check_all", secondary = "恢复显示所有分类").apply {
                 setOnClickListener {
                     MoonRecipeSubjects.enableAllGroups(c)
+                    // 全部开启含作者：未下载的作者包随即下载。
+                    MoonAuthorPacks.catalog()
+                        .filter { !it.bundled && it.available && !MoonAuthorPacks.isLoaded(it.code) }
+                        .forEach { MoonAuthorPacks.download(c, it.code) { show(Page.CATEGORIES) } }
                     show(Page.CATEGORIES)
                 }
             })
@@ -378,26 +439,109 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 selectionState(onCount == children.size)
                 setOnClickListener {
                     val target = onCount < children.size
-                    if (!MoonRecipeSubjects.setGroupsEnabled(c, children, target))
+                    // 整组开启时未上线作者不跟着开（包还没导入，开了也下不了）；
+                    // 已上线未下载的作者随即下载。
+                    val targets = if (target) children.filter { child ->
+                        !MoonRecipeSubjects.isAuthorCode(child) ||
+                            MoonAuthorPacks.info(child)?.available == true
+                    } else children
+                    if (!MoonRecipeSubjects.setGroupsEnabled(c, targets, target))
                         Toast.makeText(c, "至少保留一个分类，不然方案库就空了", Toast.LENGTH_SHORT).show()
+                    else if (target) targets
+                        .filter { MoonRecipeSubjects.isAuthorCode(it) &&
+                            MoonAuthorPacks.info(it)?.bundled != true &&
+                            !MoonAuthorPacks.isLoaded(it) }
+                        .forEach { MoonAuthorPacks.download(c, it) { show(Page.CATEGORIES) } }
                     show(Page.CATEGORIES)
                 }
             }
             val rows = children.map { child ->
-                val on = MoonRecipeSubjects.isGroupEnabled(child)
-                Row(child, categoryIcon(child), "radio").apply {
-                    value(if (on) "开启" else "关闭")
-                    mark(if (on) "radio_on" else "radio")
-                    selectionState(on)
-                    alpha = if (on) 1f else .55f
-                    setOnClickListener {
-                        if (!MoonRecipeSubjects.setGroupEnabled(c, child, !on))
-                            Toast.makeText(c, "至少保留一个分类，不然方案库就空了", Toast.LENGTH_SHORT).show()
-                        show(Page.CATEGORIES)
+                if (MoonRecipeSubjects.isAuthorCode(child)) authorRow(child)
+                else {
+                    val on = MoonRecipeSubjects.isGroupEnabled(child)
+                    Row(child, categoryIcon(child), "radio").apply {
+                        value(if (on) "开启" else "关闭")
+                        mark(if (on) "radio_on" else "radio")
+                        selectionState(on)
+                        alpha = if (on) 1f else .55f
+                        setOnClickListener {
+                            if (!MoonRecipeSubjects.setGroupEnabled(c, child, !on))
+                                Toast.makeText(c, "至少保留一个分类，不然方案库就空了", Toast.LENGTH_SHORT).show()
+                            show(Page.CATEGORIES)
+                        }
                     }
                 }
             }
             group(top, head, *rows.toTypedArray())
+        }
+        if (MoonAuthorPacks.hasDisabledCache(c)) {
+            group(null, Row("清理作者包缓存", "trash",
+                secondary = "删掉已关闭作者下载的提示词包，再开需重新下载").apply {
+                setOnClickListener {
+                    val cleared = MoonAuthorPacks.clearDisabledCache(c)
+                    Toast.makeText(c, "已清理 $cleared 个作者包缓存", Toast.LENGTH_SHORT).show()
+                    show(Page.CATEGORIES)
+                }
+            })
+        }
+    }
+
+    /**
+     * 双格作者开关行（Otto 2026-12-23）：作者名+代码+条数+下载状态。
+     * 开启未下载作者即下载作者包；下载中/失败可重试；关闭保留缓存。
+     * 未上线作者（包还没导入）标注待上线，开关不可开、零下载。
+     */
+    private fun authorRow(code: String): Row {
+        val author = MoonAuthorPacks.info(code)
+        val on = MoonRecipeSubjects.isGroupEnabled(code)
+        val state = MoonAuthorPacks.state(c, code)
+        val countText = when {
+            author == null || author.count <= 0 -> ""
+            else -> " · ${author.count} 条"
+        }
+        val stateText = when (state) {
+            MoonAuthorPacks.State.READY -> if (author?.bundled == true) "随主包" else "已下载"
+            MoonAuthorPacks.State.DOWNLOADING -> "下载中…"
+            MoonAuthorPacks.State.FAILED -> "下载失败，点按重试"
+            MoonAuthorPacks.State.NOT_DOWNLOADED -> "未下载，开启后下载"
+            MoonAuthorPacks.State.UNAVAILABLE -> "待上线"
+        }
+        return Row("${author?.name ?: code} $code", "person", "radio",
+            secondary = "双格作者$countText · $stateText").apply {
+            value(if (on) "开启" else "关闭")
+            mark(if (on) "radio_on" else "radio")
+            selectionState(on)
+            alpha = if (on) 1f else .55f
+            setOnClickListener {
+                when {
+                    state == MoonAuthorPacks.State.UNAVAILABLE ->
+                        Toast.makeText(c, "这个作者的提示词包还没上线", Toast.LENGTH_SHORT).show()
+                    state == MoonAuthorPacks.State.DOWNLOADING -> Unit
+                    state == MoonAuthorPacks.State.FAILED && on -> {
+                        MoonAuthorPacks.download(c, code) { ok ->
+                            if (!ok) Toast.makeText(c, "下载失败，检查网络后重试",
+                                Toast.LENGTH_SHORT).show()
+                            show(Page.CATEGORIES)
+                        }
+                        show(Page.CATEGORIES)
+                    }
+                    else -> {
+                        val target = !on
+                        if (!MoonRecipeSubjects.setGroupEnabled(c, code, target)) {
+                            Toast.makeText(c, "至少保留一个分类，不然方案库就空了",
+                                Toast.LENGTH_SHORT).show()
+                        } else if (target && author?.bundled != true &&
+                            !MoonAuthorPacks.isLoaded(code)) {
+                            MoonAuthorPacks.download(c, code) { ok ->
+                                if (!ok) Toast.makeText(c, "下载失败，检查网络后重试",
+                                    Toast.LENGTH_SHORT).show()
+                                show(Page.CATEGORIES)
+                            }
+                        }
+                        show(Page.CATEGORIES)
+                    }
+                }
+            }
         }
     }
 
@@ -481,6 +625,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         providerConnection.value(if (verifying) c.getString(R.string.moon_profile_verifying) else connectionLabel())
         verifyProfile.isEnabled = !verifying
         verifyProfile.alpha = if (verifying) .62f else 1f
+        verifyProfile.note(if (verifying) "核对中，稍候" else "")
         providerVision.value(label(status.vision))
         providerImageEdit.value(label(status.imageEdit))
         providerImageEdit.note(if (status.imageEdit == MoonServiceCapabilityStatus.Status.PAST_CONFIG_SUCCEEDED)
@@ -549,7 +694,6 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             }
         )
     }
-    val album = Row("在相册查看", "album_view")
     val apiKey = EditText(c).apply {
         setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
@@ -626,20 +770,18 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     private fun settingSection(label: String, control: View, narrow: Boolean) {
         // The cached control stays inside its old wrapper after the page is cleared.
         (control.parent as? ViewGroup)?.removeView(control)
-        add(text(label, 16.5f).apply {
-            typeface = optical.heading
-            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
-        }, 23)
+        heading(label)
         add(LinearLayout(c).apply {
             addView(control, LinearLayout.LayoutParams(0, -2, if (narrow) 2f else 3f))
             if (narrow) addView(View(c), LinearLayout.LayoutParams(0, 1, 1f))
         }, 10)
     }
-    private fun opticalRows(vararg rows: Row, gap: Int = 10) {
-        val frame = column()
+    private fun opticalRows(vararg rows: Row, gap: Int = 8) {
+        val frame = column().apply { background = panel(); clipToOutline = true }
         rows.forEachIndexed { index, row ->
             (row.parent as? ViewGroup)?.removeView(row)
-            if (index > 0) frame.addView(View(c).apply { setBackgroundColor(edge) }, LinearLayout.LayoutParams(-1, 1))
+            if (index > 0) frame.addView(View(c).apply { setBackgroundColor(cardStroke) },
+                LinearLayout.LayoutParams(-1, 1).also { it.marginStart = n(53); it.marginEnd = n(12) })
             frame.addView(row, LinearLayout.LayoutParams(-1, -2))
         }
         add(frame, gap)
@@ -696,8 +838,8 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         }
         rows.forEachIndexed { index, row ->
             (row.parent as? LinearLayout)?.removeView(row)
-            if (index > 0 && row !== ultra) frame.addView(View(c).apply { setBackgroundColor(edge) },
-                LinearLayout.LayoutParams(-1, 1).also { it.marginStart = n(47); it.marginEnd = n(12) })
+            if (index > 0 && row !== ultra) frame.addView(View(c).apply { setBackgroundColor(cardStroke) },
+                LinearLayout.LayoutParams(-1, 1).also { it.marginStart = n(53); it.marginEnd = n(12) })
             frame.addView(row, LinearLayout.LayoutParams(-1, -2))
         }
         add(frame, gap)
@@ -753,7 +895,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         Topic("filters", R.string.moon_help2_group_shoot, R.string.moon_help2_filters_q, R.string.moon_help2_filters_a, "离线 滤镜 联网 上传 offline filter", setOf("滤镜", "原片", "隐私")),
         Topic("video", R.string.moon_help2_group_shoot, R.string.moon_help2_video_q, R.string.moon_help2_video_a, "录像 视频 帧率 清晰度 防抖 麦克风 没声音 无声 video sound", setOf("拍摄", "录像")),
         Topic("shutter", R.string.moon_help2_group_shoot, R.string.moon_help2_shutter_q, R.string.moon_help2_shutter_a, "快门 黑屏 镜头 权限 存储 倍率 变焦 分辨率 shutter zoom", setOf("拍摄", "故障")),
-        Topic("develop", R.string.moon_help2_group_develop, R.string.moon_help2_develop_q, R.string.moon_help2_develop_a, "冲洗 官方   发送 确认 Agent 回传 归档 外部 develop", setOf("冲洗", "原片"), deepLink = Page.SERVICE),
+        Topic("develop", R.string.moon_help2_group_develop, R.string.moon_help2_develop_q, R.string.moon_help2_develop_a, "冲洗 官方   发送 确认 Agent 回传 归档 外部 develop", setOf("冲洗", "原片"), deepLink = Page.DEVELOP),
         Topic("results", R.string.moon_help2_group_develop, R.string.moon_help2_results_q, R.string.moon_help2_results_a, "成片 结果 找不到 排队 暂停 对比 results compare", setOf("成片", "原片")),
         Topic("edit", R.string.moon_help2_group_develop, R.string.moon_help2_edit_q, R.string.moon_help2_edit_a, "继续改 二次生成 原图换方案 改当前成片 edit result", setOf("成片", "原片", "方案")),
         Topic("library_find", R.string.moon_help2_group_library, R.string.moon_help2_library_find_q, R.string.moon_help2_library_find_a, "方案库 分类 搜索 刷新 提示词库 library search refresh", setOf("方案")),
@@ -947,7 +1089,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 background = GradientDrawable().apply {
                     cornerRadius = n(4).toFloat()
-                    setColor(optical.selection)
+                    setColor(violet)
                 }
             })
             eyebrow.addView(text(c.getString(R.string.moon_help_instructions), 12f).apply {
@@ -1012,7 +1154,9 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         if (next == Page.USAGE) onUsagePageShown?.invoke()
         title.setText(next.title)
         refreshWatermarkRows()
+        refreshCaptureQualityRows()
         refreshCategoryRow()
+        refreshDiptychRow()
         body.removeAllViews()
         when (next) {
             Page.HOME -> {
@@ -1021,7 +1165,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 group(null, catShooting, catDevelop, catStorage, catAppearance, catSupport)
             }
             Page.SHOOTING -> {
-                group("拍照默认", look, quality, film)
+                group("拍照默认", look, quality, rawDual, nightStrength, film)
                 group("设备", device, ultra)
                 heading("取景")
                 launchMode.mark("down"); grid.mark("down")
@@ -1043,12 +1187,12 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             }
             Page.RETRO_BODY -> { group("预设",*retroBodyRows.values.toTypedArray()) }
             Page.SHOOT -> {
-                group("拍照默认", look, quality, film)
+                group("拍照默认", look, quality, rawDual, nightStrength, film)
                 group("设备", device, ultra)
             }
             Page.DEVELOP -> {
                 group("生成方式", service)
-                group("配方", presets, categorySwitches)
+                group("配方", presets, categorySwitches, diptychDefault)
                 group("成片签名", watermark, watermarkText, watermarkCorner, watermarkLocal)
             }
             Page.APPEARANCE -> {

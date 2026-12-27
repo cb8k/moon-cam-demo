@@ -3,7 +3,7 @@ package io.github.mooncam.app
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
+import io.github.mooncam.app.MoonImageDecoder as ImageDecoder
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size
@@ -89,7 +89,7 @@ internal class PhotoPreviewLoader(context: Context) {
 
     private fun decode(key: Key): Bitmap? {
         if (key.thumbnail && !key.topSquare && key.uri.scheme == ContentResolver.SCHEME_CONTENT) {
-            try { resolver.loadThumbnail(key.uri, Size(key.edge, key.edge), null) }
+            try { if (android.os.Build.VERSION.SDK_INT >= 29) resolver.loadThumbnail(key.uri, Size(key.edge, key.edge), null) else null }
                 catch (t: Throwable) { null }?.let { return it }
         }
         return try {

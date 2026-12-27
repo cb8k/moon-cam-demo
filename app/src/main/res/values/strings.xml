@@ -31,7 +31,6 @@
     <string name="moon_nav_settings">设置</string>
     <string name="moon_nav_shoot">拍摄</string>
     <string name="moon_nav_shooting">拍摄与录像</string>
-    <string name="moon_nav_account">账号与点数</string>
     <string name="moon_nav_support">帮助与关于</string>
     <string name="moon_nav_develop">冲洗与配方</string>
     <string name="moon_nav_appearance">外观与语言</string>
@@ -129,4 +128,5 @@
     <string name="moon_source_current_description">用文字改当前成片，另存新版本</string>
     <string name="moon_source_missing_description">原图不可用，查看原因</string>
     <string name="moon_import_preview_description">待处理原片</string>
+    <string name="moon_camera_tools">小工具</string>
 </resources>

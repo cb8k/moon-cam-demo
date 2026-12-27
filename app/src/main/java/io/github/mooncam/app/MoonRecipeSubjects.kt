@@ -10,6 +10,7 @@ import android.content.Context
 internal object MoonRecipeSubjects {
     const val personalTab = "我的提示词"
     private const val KEY_DISABLED_GROUPS = "moon_disabled_recipe_groups"
+    private const val KEY_AUTHOR_CHOICES = "moon_author_choices"
     val builtinGroups = listOf("人物", "美食", "近景", "远景", "DIY发散")
 
     /**
@@ -17,14 +18,29 @@ internal object MoonRecipeSubjects {
      * 按包内 subject_order 排序（没给顺序的排后面、按名称），新分类
      * 随包更新自动出现，不用发版。无云端包（离线且无缓存）回退内置五组。
      */
+    // 卡顿专项（1.5.26）：groups 此前每次访问都 flatten 全部 subjects
+    // （800 条）建集合+排序，而 browse 逐条 `tab in groups` 触发——打开
+    // 配方库等于 800 次整表 flatten，主线程卡顿主因。按
+    // (云端包实例, 作者包指纹) 缓存，包刷新/作者开关变化自动失效。
+    @Volatile private var groupsCacheKey: String? = null
+    @Volatile private var groupsCache: List<String>? = null
+
     val groups: List<String>
         get() {
             val pack = MoonPromptPack.currentOrNull() ?: return builtinGroups
-            val present = pack.subjects.values.flatten().toSet()
-            if (present.isEmpty()) return builtinGroups
-            val ordered = pack.subjectOrder.filter { it in present }
-            val rest = (present - ordered.toSet()).sorted()
-            return (ordered + rest).ifEmpty { builtinGroups }
+            val key = "${System.identityHashCode(pack)}|${MoonAuthorPacks.loadedStamp()}"
+            groupsCache?.takeIf { groupsCacheKey == key }?.let { return it }
+            // 已下载载入的作者包 subjects 并入；未开启/未下载的作者代码不在场，
+            // 选择面板与方案库不会出现空作者 tab。
+            val present = MoonAuthorPacks.mergedSubjects(pack.subjects)
+                .values.flatten().toSet()
+            val result = if (present.isEmpty()) builtinGroups else {
+                val ordered = pack.subjectOrder.filter { it in present }
+                val rest = (present - ordered.toSet()).sorted()
+                (ordered + rest).ifEmpty { builtinGroups }
+            }
+            groupsCacheKey = key; groupsCache = result
+            return result
         }
 
     /**
@@ -35,14 +51,38 @@ internal object MoonRecipeSubjects {
      */
     @Volatile private var disabledGroups: Set<String> = emptySet()
 
+    /**
+     * 双格作者开关（Otto 2026-12-23）：逐个作者独立开关，手动选择单独存
+     * 「CODE=1/0」，包更新不覆盖。默认：三位作者（VAE/XQB/XXD）全部关（Otto 2026-12-27），
+     * 用户在设置手动开启后才显示/下载；已手动开启过的用户保持开启。
+     */
+    @Volatile private var authorChoices: Map<String, Boolean> = emptyMap()
+
     fun load(context: Context) {
+        val prefs = context.getSharedPreferences(
+            MoonUpgradeCompat.CAMERA_PREFS, Context.MODE_PRIVATE)
         disabledGroups = runCatching {
-            context.getSharedPreferences(MoonUpgradeCompat.CAMERA_PREFS, Context.MODE_PRIVATE)
-                .getStringSet(KEY_DISABLED_GROUPS, emptySet()).orEmpty().toSet()
+            prefs.getStringSet(KEY_DISABLED_GROUPS, emptySet()).orEmpty().toSet()
         }.getOrDefault(emptySet())
+        authorChoices = runCatching {
+            prefs.getStringSet(KEY_AUTHOR_CHOICES, emptySet()).orEmpty()
+                .mapNotNull { entry ->
+                    val code = entry.substringBefore('=')
+                    val value = entry.substringAfter('=', "")
+                    if (isAuthorCode(code) && value in listOf("0", "1"))
+                        code to (value == "1") else null
+                }.toMap()
+        }.getOrDefault(emptyMap())
     }
 
-    fun isGroupEnabled(group: String): Boolean = group !in disabledGroups
+    private fun enabledWith(group: String, disabled: Set<String>,
+                            choices: Map<String, Boolean>): Boolean =
+        if (isAuthorCode(group)) {
+            choices[group] ?: false
+        } else group !in disabled
+
+    fun isGroupEnabled(group: String): Boolean =
+        enabledWith(group, disabledGroups, authorChoices)
 
     /** 当前包里实际存在且已开启的细分类。 */
     val enabledGroups: List<String> get() = groups.filter(::isGroupEnabled)
@@ -52,22 +92,56 @@ internal object MoonRecipeSubjects {
      * 会关到全空时返回 false 且不落盘，由设置页提示。
      */
     fun setGroupsEnabled(context: Context, targets: Collection<String>, enabled: Boolean): Boolean {
-        val next = if (enabled) disabledGroups - targets.toSet() else disabledGroups + targets
-        if (groups.none { it !in next }) return false
-        disabledGroups = next
+        val authors = targets.filter(::isAuthorCode)
+        val others = targets.filterNot(::isAuthorCode)
+        val nextDisabled = (if (enabled) disabledGroups - others.toSet()
+            else disabledGroups + others) - authors.toSet()
+        val nextChoices = authorChoices + authors.associateWith { enabled }
+        // 至少保留一个开启的在场分类（未下载作者不算在场，防方案库空壳）。
+        if (groups.none { enabledWith(it, nextDisabled, nextChoices) }) return false
+        disabledGroups = nextDisabled
+        authorChoices = nextChoices
         context.getSharedPreferences(MoonUpgradeCompat.CAMERA_PREFS, Context.MODE_PRIVATE)
-            .edit().putStringSet(KEY_DISABLED_GROUPS, next).apply()
+            .edit()
+            .putStringSet(KEY_DISABLED_GROUPS, nextDisabled)
+            .putStringSet(KEY_AUTHOR_CHOICES,
+                nextChoices.map { (code, on) -> "$code=${if (on) 1 else 0}" }.toSet())
+            .apply()
         return true
     }
 
     fun setGroupEnabled(context: Context, group: String, enabled: Boolean): Boolean =
         setGroupsEnabled(context, listOf(group), enabled)
 
-    /** 全部重新开启（清掉关闭记录，新分类仍默认开启）。 */
+    /**
+     * 全部重新开启：普通分类清掉关闭记录（新分类仍默认开启）；
+     * 作者全部记为手动开启（下载由设置页触发，未上线的作者包开不了）。
+     */
     fun enableAllGroups(context: Context) {
         disabledGroups = emptySet()
+        authorChoices = MoonAuthorPacks.catalog()
+            .filter { it.available }.associate { it.code to true }
         context.getSharedPreferences(MoonUpgradeCompat.CAMERA_PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_DISABLED_GROUPS).apply()
+            .edit().remove(KEY_DISABLED_GROUPS)
+            .putStringSet(KEY_AUTHOR_CHOICES,
+                authorChoices.map { (code, on) -> "$code=${if (on) 1 else 0}" }.toSet())
+            .apply()
+    }
+
+    /** 条目所属作者代码（无作者归属返回空）。 */
+    fun authorsOf(id: String): List<String> {
+        val pack = MoonPromptPack.currentOrNull() ?: return emptyList()
+        return MoonAuthorPacks.mergedSubjects(pack.subjects)[id]
+            .orEmpty().filter(::isAuthorCode)
+    }
+
+    /**
+     * 作者门：关掉某作者后其条目不出现在选择/库/全部（收藏/我的/当前
+     * 不走这里，不受影响）。无作者归属的条目照常。
+     */
+    fun authorVisible(id: String): Boolean {
+        val authors = authorsOf(id)
+        return authors.isEmpty() || authors.any(::isGroupEnabled)
     }
 
     /**
@@ -76,7 +150,11 @@ internal object MoonRecipeSubjects {
      * 免得关一个分类误伤没标注的方案。没关任何分类时全露面。
      */
     fun visibleInAll(id: String): Boolean {
+        if (!authorVisible(id)) return false
         if (disabledGroups.isEmpty()) return true
+        // 作者条目只认作者开关：「双格」行关掉只收起全部 chip，
+        // 已开启作者的条目在「全部」里照常出现。
+        if (authorsOf(id).isNotEmpty()) return true
         val mine = groups.filter { supports(id, it) }
         return mine.isEmpty() || mine.any(::isGroupEnabled)
     }
@@ -115,16 +193,22 @@ internal object MoonRecipeSubjects {
         val known = topGroups.flatMap { it.second }.toSet()
         val mapped = topGroups.firstOrNull { it.first == top }?.second.orEmpty()
         val children = mapped.filter { it in present }.toMutableList()
-        // 双格二级：作者代码排在「双格」之后（按代码排序）；设置页开关
-        // 走 allChildrenOf，作者代码可单独开关，整组开关一并覆盖。
-        if (top == "双格") children += present.filter(::isAuthorCode).sorted()
+        // 双格二级：作者目录全列（设置页逐个开关，未下载也列）；
+        // 浏览侧 childrenOf 再按开启+已载入过滤，不出现空作者。
+        if (top == "双格") children += MoonAuthorPacks.catalog().map { it.code }
         if (top == "风格实验") children += (present - known)
             .filterNot(::isAuthorCode).sorted()
         return children
     }
 
-    /** 某一级下已开启的二级细分类（浏览入口用）；特殊一级返回空。 */
-    fun childrenOf(top: String): List<String> = allChildrenOf(top).filter(::isGroupEnabled)
+    /**
+     * 某一级下已开启的二级细分类（浏览入口用）；特殊一级返回空。
+     * 作者代码还须已下载载入（VAE 随主包恒载入），全关/未下载时
+     * 双格大类随之不出现，不留空分类。
+     */
+    fun childrenOf(top: String): List<String> = allChildrenOf(top).filter { child ->
+        isGroupEnabled(child) && (!isAuthorCode(child) || MoonAuthorPacks.isLoaded(child))
+    }
 
     /** 细分类所属一级；特殊 tab 返回自身，作者代码归「双格」，未知分组落「风格实验」。 */
     fun topOf(tab: String): String {
@@ -221,7 +305,9 @@ internal object MoonRecipeSubjects {
     fun supports(id: String, group: String): Boolean {
         // 云端新分类（证件照/宠物/修复等）只在 subjects 里有，内置 routes 没有：
         // 先查云端映射命中，再回退内置五组的 mask。
-        if (MoonPromptPack.currentOrNull()?.subjects?.get(id)?.contains(group) == true) return true
+        val pack = MoonPromptPack.currentOrNull()
+        if (pack != null &&
+            MoonAuthorPacks.mergedSubjects(pack.subjects)[id]?.contains(group) == true) return true
         val bit = when (group) {
             "人物" -> PERSON; "美食" -> FOOD; "近景" -> CLOSE; "远景" -> FAR; "DIY发散" -> DIY
             else -> 0

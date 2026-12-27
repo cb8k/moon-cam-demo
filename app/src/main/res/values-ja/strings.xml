@@ -123,4 +123,8 @@
     <string name="moon_source_missing_description">元画像を利用できない理由を見る</string>
     <string name="moon_nav_about">アプリについて</string>
     <string name="moon_import_preview_description">現像待ちの写真</string>
+    <string name="moon_camera_tools">ツール</string>
+    <string name="moon_nav_shooting">撮影と動画</string>
+    <string name="moon_nav_support">ヘルプと概要</string>
+    <string name="moon_nav_categories">レシピ分類</string>
 </resources>

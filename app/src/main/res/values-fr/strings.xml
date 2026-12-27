@@ -124,4 +124,8 @@
     <string name="moon_source_missing_description">Original indisponible. Afficher la raison</string>
     <string name="moon_nav_about">À propos</string>
     <string name="moon_import_preview_description">Photo en attente de développement</string>
+    <string name="moon_camera_tools">Outils</string>
+    <string name="moon_nav_shooting">Photo et vidéo</string>
+    <string name="moon_nav_support">Aide et à propos</string>
+    <string name="moon_nav_categories">Catégories</string>
 </resources>

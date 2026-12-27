@@ -1,7 +1,7 @@
 package io.github.mooncam.app
 
 import android.content.ContentResolver
-import android.graphics.ImageDecoder
+import io.github.mooncam.app.MoonImageDecoder as ImageDecoder
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import kotlin.math.roundToInt

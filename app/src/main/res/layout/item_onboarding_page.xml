@@ -60,7 +60,7 @@
                         android:maxLines="1"
                         android:ellipsize="end"
                         android:textColor="#DDC1C3"
-                        android:textSize="11sp"
+                        android:textSize="10.5sp"
                         app:layout_constraintEnd_toStartOf="@id/pageSkip"
                         app:layout_constraintStart_toStartOf="parent"
                         app:layout_constraintTop_toTopOf="parent" />
@@ -76,7 +76,7 @@
                         android:gravity="center"
                         android:text="@string/moon_short_skip"
                         android:textColor="#F3E8E5"
-                        android:textSize="14sp"
+                        android:textSize="13sp"
                         app:layout_constraintEnd_toEndOf="parent"
                         app:layout_constraintTop_toTopOf="parent" />
 
@@ -116,7 +116,7 @@
                     android:fontFamily="sans-serif"
                     android:lineSpacingExtra="3dp"
                     android:textColor="#DDC1C3"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
                     />
 
                 <io.github.mooncam.app.OnboardingArtworkView
@@ -133,7 +133,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/moon_intro_illustration"
                     android:textColor="#DDC1C3"
-                    android:textSize="11sp" />
+                    android:textSize="10.5sp" />
             </LinearLayout>
         </ScrollView>
 
@@ -171,7 +171,7 @@
                 android:stateListAnimator="@animator/expressive_press"
                 android:text="@string/moon_short_continue"
                 android:textColor="#FFFFFF"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -190,7 +190,7 @@
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
                 android:textColor="#F3E8E5"
-                android:textSize="13sp" />
+                android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/pageCounter"
@@ -203,7 +203,7 @@
                 android:letterSpacing="0.1"
                 android:text="01 / 04"
                 android:textColor="#DDC1C3"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -92,6 +92,21 @@ object GallerySaver {
         }
     }
 
+    /**
+     * RAW dual-save archive copy (DNG). Extra file only: callers save the
+     * JPEG original first and treat a DNG failure as a notice, never as a
+     * failed photo.
+     */
+    fun saveDngFile(context: Context, source: File, displayName: String): Uri {
+        check(source.isFile && source.length() > 0) { "No RAW data was captured" }
+        val expected = source.length()
+        return save(context, displayName, "image/x-adobe-dng") { output ->
+            check(source.inputStream().use { it.copyTo(output) } == expected) {
+                "RAW data became unavailable"
+            }
+        }
+    }
+
     fun saveImportedOriginal(context: Context, source: File): Uri {
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeFile(source.absolutePath, bounds)
@@ -296,14 +311,13 @@ object GallerySaver {
             if (!exists) return DeleteResult.Deleted
             return consentRequest(context, uri)
                 ?: DeleteResult.Failed("系统拒绝删除这张照片，且无法请求授权。")
-        } catch (e: android.app.RecoverableSecurityException) {
-            val sender = runCatching { e.userAction.actionIntent.intentSender }.getOrNull()
+        } catch (e: SecurityException) {
+            val sender = if (android.os.Build.VERSION.SDK_INT >= 29)
+                runCatching { (e as android.app.RecoverableSecurityException).userAction.actionIntent.intentSender }.getOrNull()
+            else null
             return if (sender != null) DeleteResult.NeedsConsent(sender)
             else consentRequest(context, uri)
                 ?: DeleteResult.Failed("系统要求授权删除，但授权入口不可用。")
-        } catch (e: SecurityException) {
-            return consentRequest(context, uri)
-                ?: DeleteResult.Failed("没有删除这张照片的权限。")
         } catch (e: Exception) {
             return DeleteResult.Failed("删除出错：${e.message ?: e.javaClass.simpleName}")
         }
@@ -338,8 +352,6 @@ object GallerySaver {
                 if (resolver.delete(uri, null, null) > 0) deleted += uri
                 else if (!stillExists(context, uri)) deleted += uri
                 else consent += uri
-            } catch (e: android.app.RecoverableSecurityException) {
-                consent += uri
             } catch (e: SecurityException) {
                 consent += uri
             } catch (e: Exception) {

@@ -4,7 +4,7 @@ import android.app.Dialog
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Color
-import android.graphics.ImageDecoder
+import io.github.mooncam.app.MoonImageDecoder as ImageDecoder
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -175,7 +175,7 @@ internal object MoonDirectorPhotoRecommendations {
             setOnClickListener { dialog.dismiss() }
         })
         shell.addView(label("冲洗推荐",21f,ink).apply {
-            setAccessibilityHeading(true)
+            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             setTypeface(typeface,android.graphics.Typeface.BOLD)
         })
         shell.addView(label(noteOverride ?: "按原片明暗、色彩和画幅离线推荐。卡片为配方示意。",13f,quiet).apply {

@@ -17,15 +17,15 @@ internal fun Context.retroPaletteOrNull(): MoonRetroPalette? = null
 internal fun AlertDialog.Builder.showMoonConfirmation(context: Context, destructive: Boolean = false, forceModern: Boolean = false): AlertDialog {
     val dialog = show()
     val retro = if (forceModern) null else context.retroPaletteOrNull()
-    val ink = retro?.ink ?: context.getColor(R.color.chrome_fg)
-    val muted = retro?.muted ?: context.getColor(R.color.muted_white)
-    val surface = retro?.panel ?: context.getColor(R.color.chrome_bg)
+    val ink = retro?.ink ?: 0xffffffff.toInt()
+    val muted = retro?.muted ?: 0xffb8b8c0.toInt()
+    val surface = retro?.panel ?: 0xff141416.toInt()
     val dip = context.resources.displayMetrics.density
     fun dp(value: Int) = (value * dip).roundToInt()
     dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
         cornerRadius = dp(20).toFloat()
         setColor(surface)
-        setStroke(dp(1), retro?.outline ?: context.getColor(R.color.chrome_line))
+        setStroke(dp(1), retro?.outline ?: 0x33ffffff)
     })
     dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
         textSize = 18f

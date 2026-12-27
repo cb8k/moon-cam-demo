@@ -61,8 +61,10 @@ internal object MoonAppUpdate {
     @Volatile private var downloadCanceled = false
 
     // 分段并行下载：跨境直连单连接常被限速，四条 Range 连接并行能快数倍。
+    // 门槛压到 512KB：增量补丁约 2MB 也要走并行（2026-12-26 实测单连接
+    // 直连新加坡约 32KB/s，59 秒没下完 2MB 补丁就断）。
     private const val PARALLEL_SEGMENTS = 4
-    private const val PARALLEL_MIN_BYTES = 4L * 1024 * 1024
+    private const val PARALLEL_MIN_BYTES = 512L * 1024
 
     data class Release(
         val versionCode: Long,
@@ -102,6 +104,9 @@ internal object MoonAppUpdate {
     private fun client(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        // 下载强制 HTTP/1.1：HTTP/2 会把四段并行复用到同一条 TCP 连接，
+        // 跨境单连接限速时并行等于没并行；H1 每段独立连接才能叠带宽。
+        .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
         .build()
 
     /** Blocking; call off the main thread. */
@@ -419,10 +424,36 @@ internal object MoonAppUpdate {
         verifyPackage(c, apkFile(c, release))
     }
 
-    /** 通用文件下载（全量 APK 与增量补丁共用）：断点续传+四段并行+sha256。 */
+    /**
+     * 通用文件下载（全量 APK 与增量补丁共用）：断点续传+四段并行+sha256。
+     * 整文件层自动续传重试 2 次（退避 1s/2s）：跨境链路连接中途断是常态，
+     * 已下部分都在 .part/.segN 里，重试只补缺口（Range）；增量补丁下失败
+     * 先在这里重试完，仍失败才由 downloadWithDelta 回落全量；全量四段同理。
+     * 用户主动取消不重试。
+     */
     private fun downloadFile(c: Context, url: String, sha256: String, sizeBytes: Long,
                              target: File, onProgress: (Long, Long) -> Unit,
                              restarted: Boolean = false) {
+        var attempt = 0
+        while (true) {
+            try {
+                downloadFileOnce(c, url, sha256, sizeBytes, target, onProgress, restarted)
+                return
+            } catch (e: Exception) {
+                if (downloadCanceled) throw e
+                if (++attempt > 2) throw e
+                MoonErrorLog.record(c, "app-update-download",
+                    "下载失败自动续传重试 $attempt/2 ${target.name}: " +
+                        (e.message ?: e.javaClass.simpleName))
+                Thread.sleep(1000L * attempt)
+                check(!downloadCanceled) { "已取消下载" }
+            }
+        }
+    }
+
+    private fun downloadFileOnce(c: Context, url: String, sha256: String, sizeBytes: Long,
+                                 target: File, onProgress: (Long, Long) -> Unit,
+                                 restarted: Boolean = false) {
         val part = File(target.parentFile, target.name + ".part")
         // 已下好且校验过的包直接复用。
         if (target.isFile && sha256Of(target) == sha256) {
@@ -472,7 +503,7 @@ internal object MoonAppUpdate {
                 }
                 part.delete()
                 check(!restarted) { "服务器返回 416" }
-                downloadFile(c, url, sha256, sizeBytes, target, onProgress, restarted = true)
+                downloadFileOnce(c, url, sha256, sizeBytes, target, onProgress, restarted = true)
                 return
             }
             require(response.isSuccessful) { "服务器返回 ${response.code}" }
@@ -688,14 +719,16 @@ internal object MoonAppUpdate {
     /** 包名 + 签名必须与当前 App 一致，否则删包报错，绝不拉起安装。 */
     private fun verifyPackage(c: Context, apk: File) {
         val pm = c.packageManager
-        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        val flags = if (android.os.Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
         val archive = pm.getPackageArchiveInfo(apk.absolutePath, flags)
             ?: run { apk.delete(); error("更新包无法解析，已删除") }
         if (archive.packageName != c.packageName) {
             apk.delete(); error("更新包与当前 App 不匹配，已删除")
         }
         fun signerDigests(info: android.content.pm.PackageInfo): Set<String> {
-            val signers = info.signingInfo?.apkContentsSigners ?: return emptySet()
+            val signers = if (android.os.Build.VERSION.SDK_INT >= 28)
+                info.signingInfo?.apkContentsSigners ?: return emptySet()
+            else @Suppress("DEPRECATION") info.signatures ?: return emptySet()
             return signers.map {
                 MessageDigest.getInstance("SHA-256").digest(it.toByteArray())
                     .joinToString("") { b -> "%02x".format(b) }

@@ -1,5 +1,7 @@
 package io.github.mooncam.app
 
+import io.github.mooncam.app.MoonImageDecoder as ImageDecoder
+
 import android.Manifest
 import android.animation.AnimatorInflater
 import android.content.BroadcastReceiver
@@ -199,6 +201,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private val preparingManualKeys = mutableSetOf<String>()
     private var directCapture = false
     private var videoMode = false
+    private var toolsMode = false
+    private var toolsPanel: MoonToolsPanel? = null
+    private var fillLightView: MoonFillLightView? = null
+    private var savedBrightness = -2f
     private var videoCapture: androidx.camera.video.VideoCapture<androidx.camera.video.Recorder>? = null
     private var videoEffect: MoonVideoEffect? = null
     private var recording: androidx.camera.video.Recording? = null
@@ -340,7 +346,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         captureFilmPreviewStrength = null
         framePrefs.edit().putString("moon_retro_body", body.name).apply()
         updateStillFraming()
-        settingsUi.selectedRetroBody(body)
+        if (settingsUiBuilt) settingsUi.selectedRetroBody(body)
         renderCameraChrome()
         if (rebindRetroAspect) resumeCameraSession(rebind = true)
         else if (retroChrome && !videoMode && isCameraViewVisible()) scheduleStillViewportUpdate()
@@ -685,6 +691,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var forceStandardCamera = false
     private var logicalUltraUsesStandard = false
     private var activeExtensionMode = ExtensionMode.NONE
+    // Short-term quality fill-in (2026-12-24): what the bound pipeline
+    // actually got, after capability + compat gating in bindCamera.
+    @Volatile private var activeZsl = false
+    @Volatile private var activeRawJpeg = false
     private var nightExtensionRequested = false
     private var pendingNightExtension: Boolean? = null
     private var lastNightExtensionSwitchMs = 0L
@@ -736,7 +746,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var isFoldLayout = false
     private var viewerOpenedFromTimeline = false
     private var settingsOpen = false
-    private lateinit var settingsUi: MoonSettingsPanel
+    private var settingsUiBuilt = false
+    // 设置面板懒构建（1.5.27）：首次打开设置才建，启动不构建百余行 Row。
+    private val settingsUi: MoonSettingsPanel by lazy {
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        MoonSettingsPanel(this, binding.settingsOverlay).also { panel ->
+            panel.onCameraStyleSelected = ::setCameraStyle
+            panel.onReplayIntro = {
+                onboardingLauncher.launch(Intent(this, OnboardingActivity::class.java)
+                    .putExtra(OnboardingActivity.EXTRA_REPLAY, true))
+            }
+            wireSettingsUi(panel)
+            panel.cameraStyle(retroChrome)
+            panel.selectedRetroBody(retroBody)
+            settingsUiBuilt = true
+            android.util.Log.i("MoonPerf", "settings build ${android.os.SystemClock.elapsedRealtime() - t0}ms")
+        }
+    }
     private var importingSource = false
     private var importTicket = 0L
     private var displayedPhotoUri: Uri? = null
@@ -1134,7 +1160,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (uri != null) {
             val configured = runCatching { MoonPhotoDestination.selectCustom(this, uri) }.isSuccess
             showMoonNotice(if (configured) "已更新照片保存位置" else "请选择内部存储中 DCIM 或 Pictures 的子文件夹", Toast.LENGTH_LONG)
-            if (::settingsUi.isInitialized) settingsUi.refreshPhotoDestination()
+            if (settingsUiBuilt) settingsUi.refreshPhotoDestination()
         }
     }
 
@@ -1249,6 +1275,144 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         super.attachBaseContext(MoonAppearance.withPalette(newBase))
     }
 
+    private fun wireSettingsUi(panel: MoonSettingsPanel) {
+        panel.back.setOnClickListener {
+            playHaptic(HapticCue.TAP)
+            settingsBack()
+        }
+        panel.save.setOnClickListener { saveSettings() }
+        panel.look.setOnClickListener {
+            val looks = PhotoLook.entries
+            AlertDialog.Builder(this).setTitle("默认影调")
+                .setSingleChoiceItems(arrayOf("彩色", "黑白", "人像"), looks.indexOf(photoLook)) { dialog, index ->
+                    dialog.dismiss()
+                    setPhotoLook(looks[index], hapticCue = HapticCue.SELECT)
+                    refreshCameraSettingLabels()
+                }.setNegativeButton("关闭", null).show()
+        }
+        panel.launchMode.setOnClickListener { showLaunchModeOptions() }
+        panel.quality.setOnClickListener { showOriginalCaptureOptions() }
+        panel.onRawDualChanged = {
+            // RAW_JPEG is a bind-time output format: rebind to apply.
+            if (!videoMode && isCameraViewVisible()) bindCamera()
+        }
+        panel.onNightStrengthChanged = { strength -> applyNightExtensionStrength(strength) }
+        panel.aiDirectResolution.setOnClickListener { showAiDirectResolutionOptions() }
+        panel.device.setOnClickListener { showDeviceTuning() }
+        panel.ultra.setOnClickListener { show200Options() }
+        panel.film.setOnClickListener { showCaptureFilmPicker() }
+        panel.grid.setOnClickListener {
+            showGridOptions()
+            refreshCameraSettingLabels()
+        }
+        panel.photoDestination.setOnClickListener {
+            panel.showPhotoDestinationOptions { photoFolderLauncher.launch(null) }
+        }
+        panel.provider.setOnClickListener { showImageProviders() }
+        panel.presets.setOnClickListener {
+            gradeDialogs.open(gradePresets.selected().id, temporary = false) { refreshGradeLabels() }
+        }
+        binding.resultProcessingText.setOnClickListener {
+            val job = (currentViewerItem() as? ViewerItem.Pending)?.generation
+            if (job?.status == GenerationStatus.PAUSED) showPausedJob(job)
+        }
+        panel.clear.setOnClickListener { removeImageProfile() }
+        panel.model.setOnClickListener { chooseProfileModel() }
+        panel.newProfile.setOnClickListener { showImageProviders(add = true) }
+        panel.verifyProfile.setOnClickListener { verifyImageProfile() }
+        panel.activateProfile.setOnClickListener { activateImageProfile(settingsProfile) }
+        panel.visionProfile.setOnClickListener { showVisionProfiles() }
+        panel.useLocal.setOnClickListener { activateImageProfile(null) }
+        panel.help.setOnClickListener {
+            playHaptic(HapticCue.TAP)
+            panel.show(MoonSettingsPanel.Page.HELP)
+        }
+        panel.state.isClickable = false
+        panel.modern.setOnClickListener { setCameraStyle(false) }
+        panel.retro.setOnClickListener { setCameraStyle(true) }
+        panel.shoot.setOnClickListener { panel.show(MoonSettingsPanel.Page.SHOOT) }
+        panel.develop.setOnClickListener { panel.show(MoonSettingsPanel.Page.DEVELOP) }
+        panel.appearance.setOnClickListener { panel.show(MoonSettingsPanel.Page.APPEARANCE) }
+        panel.usage.setOnClickListener { updateCostSummary(); panel.show(MoonSettingsPanel.Page.USAGE) }
+        panel.service.setOnClickListener { panel.show(MoonSettingsPanel.Page.SERVICE) }
+        panel.privacyShortcut.setOnClickListener { panel.show(MoonSettingsPanel.Page.STORAGE) }
+        panel.videoPage.setOnClickListener { panel.show(MoonSettingsPanel.Page.VIDEO) }
+        panel.retroSound.setOnClickListener {
+            val next = !retroSoundsEnabled()
+            framePrefs.edit().putBoolean("moon_retro_sounds", next).apply()
+            panel.retroSound.value(if (next) "开启" else "关闭")
+        }
+        panel.retroBodyPage.setOnClickListener {
+            panel.selectedRetroBody(retroBody)
+            panel.show(MoonSettingsPanel.Page.RETRO_BODY)
+        }
+        panel.retroBodyRows.forEach { (model, row) -> row.setOnClickListener { chooseRetroBody(model) } }
+        panel.videoQuality.setOnClickListener { showVideoQuality() }
+        panel.videoMic.setOnClickListener {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package",packageName,null))) }
+                .onFailure { showError("无法打开系统设置","请在系统应用设置中检查 Moon 的麦克风权限。") }
+        }
+        panel.recoverOriginals.setOnClickListener { retryRecoveredOriginals() }
+        panel.github.setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/cb8k"))) }
+                .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
+        }
+        panel.about.setOnClickListener { panel.show(MoonSettingsPanel.Page.ABOUT) }
+        panel.feedback.setOnClickListener {
+            runCatching { startActivity(MoonAbout.feedbackIntent(this)) }
+                .onFailure { showMoonNotice("未找到邮件应用，可直接写信到 ${MoonAbout.FEEDBACK_EMAIL}", Toast.LENGTH_LONG) }
+        }
+        panel.issues.setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MoonAbout.ISSUES_URL))) }
+                .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
+        }
+        panel.notices.setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MoonAbout.NOTICES_URL))) }
+                .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
+        }
+        panel.errorReport.setOnClickListener {
+            val intent = MoonAbout.feedbackIntent(this).apply {
+                putExtra(Intent.EXTRA_SUBJECT, "Moon-Cam 错误报告 ${MoonAbout.versionName(this@MainActivity)}")
+                putExtra(Intent.EXTRA_TEXT, MoonErrorLog.reportText(this@MainActivity))
+            }
+            runCatching { startActivity(intent) }
+                .onFailure { showMoonNotice("未找到邮件应用，可直接写信到 ${MoonAbout.FEEDBACK_EMAIL}", Toast.LENGTH_LONG) }
+        }
+        panel.remoteReport.setOnClickListener {
+            val next = !MoonErrorLog.remoteOptIn(this)
+            MoonErrorLog.setRemoteOptIn(this, next)
+            panel.remoteReport.value(if (next) "开启" else "关闭")
+            // 开：立刻发累积；关：清掉未发送的累积，之后不再记录/发送。
+            if (next) MoonTelemetry.flush(this) else MoonTelemetry.clearPending(this)
+            showMoonNotice(if (next) "已开启匿名上报（错误类型与方案计数，不含照片与提示词）" else "已关闭匿名上报，不再发送", Toast.LENGTH_SHORT)
+        }
+        panel.diagReport.setOnClickListener {
+            val next = !MoonDiagUpload.enabled(this)
+            MoonDiagUpload.setEnabled(this, next)
+            panel.diagReport.value(if (next) "开启" else "关闭")
+            if (next) {
+                MoonDiagUpload.upload(this, "opt-in", force = true)
+                showMoonNotice("已开启远程诊断（14 天后自动关闭，只传拍摄打点与错误日志）", Toast.LENGTH_LONG)
+            } else showMoonNotice("已关闭远程诊断，不再上传诊断日志", Toast.LENGTH_SHORT)
+        }
+        panel.checkUpdate.setOnClickListener {
+            if (BuildConfig.PLAY_BUILD) {
+                panel.checkUpdate.note("Updates are delivered through Google Play.")
+                return@setOnClickListener
+            }
+            MoonAppUpdate.checkManually(this) { status ->
+                panel.checkUpdate.note(status)
+                val pending = MoonAppUpdate.cachedAvailable(this)
+                panel.checkUpdate.value(if (pending != null) "● 新版 ${pending.versionName}" else "")
+            }
+        }
+        panel.day.setOnClickListener { applyAppearance(MoonAppearance.Choice.DAY) }
+        panel.night.setOnClickListener { applyAppearance(MoonAppearance.Choice.NIGHT) }
+        panel.system.setOnClickListener { applyAppearance(MoonAppearance.Choice.SYSTEM) }
+        panel.director.setOnClickListener { directorSettings() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         simulateHangOnce = intent?.getBooleanExtra("moon_simulate_hang", false) == true
@@ -1269,10 +1433,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        settingsUi = MoonSettingsPanel(this, binding.settingsOverlay)
-        settingsUi.onUsagePageShown = { updateCostSummary() }
-        // App 内更新：启动静默检查（24 小时一次），有新版才弹窗。
-        MoonAppUpdate.autoCheck(this)
+        // 提示词包磁盘解析移后台与 inflate 并行，首帧不等 JSON。
+        Thread {
+            runCatching { MoonPromptPack.ensureLoaded(applicationContext) }
+            runCatching { MoonAuthorPacks.ensureLoaded(applicationContext) }
+        }.start()
+        // App 内更新等启动网络任务延后到取景器起来之后（见下方 postDelayed），
+        // 不与相机绑定抢主线程/网络栈初始化。
         baseViewConstraints = ConstraintSet().apply { clone(binding.root) }
 
         keyStore = SecureApiKeyStore(this)
@@ -1285,23 +1452,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         MoonDiptych.load(this)
         MoonRecipeSubjects.load(this)
         gradePresets = GradePresetStore(this)
-        // 提示词库云端实时更新：公开只读、不带 token，启动后台静默拉取；
-        // 有新版才提示，失败/离线继续用本地缓存或内置，不打扰。
-        MoonPromptPack.fetch(this) { result ->
-            if (result is MoonPromptPack.FetchResult.Updated) {
-                showMoonNotice("提示词库已更新", Toast.LENGTH_SHORT)
+        // 性能（2026-12-24）：启动网络任务延后 1.2 秒，冷启动先立取景器；
+        // 均为静默后台任务，延后不改变语义。
+        binding.root.postDelayed({
+            if (isDestroyed || isFinishing) return@postDelayed
+            MoonAppUpdate.autoCheck(this)
+            MoonPromptPack.fetch(this) { result ->
+                if (result is MoonPromptPack.FetchResult.Updated) {
+                    showMoonNotice("提示词库已更新", Toast.LENGTH_SHORT)
+                }
             }
-        }
-        // 构图导演线云端更新：同为公开只读，启动静默拉取，失败用缓存/内置。
-        MoonDirectorGuidePack.fetch(this) { result ->
-            if (result is MoonDirectorGuidePack.FetchResult.Updated) {
-                if (!isDestroyed) syncDirectorOverlay()
-                showMoonNotice("构图导演线已更新", Toast.LENGTH_SHORT)
+            MoonDirectorGuidePack.fetch(this) { result ->
+                if (result is MoonDirectorGuidePack.FetchResult.Updated) {
+                    if (!isDestroyed) syncDirectorOverlay()
+                    showMoonNotice("构图导演线已更新", Toast.LENGTH_SHORT)
+                }
             }
-        }
-        // 匿名错误+方案用量上报（默认开，设置 · 反馈可关）：启动时批量发累积，失败静默。
-        MoonTelemetry.flush(this)
-        MoonDiagUpload.upload(this, "launch")
+            MoonTelemetry.flush(this)
+            MoonDiagUpload.upload(this, "launch")
+        }, 1200)
         gradeDialogs = GradePresetDialogs(this, gradePresets).also {
             it.pickReverseReference = {
                 reversePhotoPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -1318,8 +1487,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         galleryExecutor = Executors.newSingleThreadExecutor()
         previews = PhotoPreviewLoader(this)
         pendingGenerations += generationStore.list()
-        // 进程被杀/重启后，未完成的冲洗任务自动恢复（同任务号幂等，不重复计费）。
-        if (pendingGenerations.any { it.status == GenerationStatus.QUEUED || it.status == GenerationStatus.PROCESSING }) {
+        // 进程被杀/重启后，未完成的冲洗任务自动恢复（云任务同任务号幂等，不重复扣点）。
+        if (pendingGenerations.any { it.status != GenerationStatus.PAUSED }) {
             runCatching { GenerationWorkScheduler.enqueue(this) }
         }
         // 启动清理可能扫很多文件，不能堵住第一张照片的保存队列。
@@ -1340,20 +1509,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         // Restoring UI mode must never start a capture or submit an AI job.
         videoMode = initialMode == -1
         directCapture = initialMode == 1
+        toolsMode = initialMode == 2
         configureGestures()
         configureResultGestures()
         // 复古机身入口已隐藏（Otto 2026-12-23）：固定默认外观，
         // 已选过复古的用户升级后回到默认，偏好值留着不读。
         retroChrome = false
         configureControls()
-        settingsUi.onCameraStyleSelected = ::setCameraStyle
-        settingsUi.onReplayIntro = {
-            onboardingLauncher.launch(Intent(this, OnboardingActivity::class.java)
-                .putExtra(OnboardingActivity.EXTRA_REPLAY, true))
-        }
-        settingsUi.cameraStyle(retroChrome)
         retroBody = RetroCameraBody.FILM_35
-        settingsUi.selectedRetroBody(retroBody)
         stillFrame = StillFrame.entries.firstOrNull { it.name == framePrefs.getString("moon_still_frame", null) } ?: StillFrame.FULL
         renderCameraChrome()
         configureBackNavigation()
@@ -1390,6 +1553,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         if (pendingGenerations.isNotEmpty()) GenerationWorkScheduler.enqueue(this)
 
+        android.util.Log.i("MoonPerf", "onCreate done")
         // 无密钥模式也允许正常拍摄。
         binding.root.post {
             if (promptDraft != null) openQuickPromptEditor(restored = promptDraft)
@@ -1566,6 +1730,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     override fun onPause() {
+        restoreFillBrightness()
         stopDirectorOneShot()
         directorSpeech?.stop()
         cancelCameraCountdown()
@@ -1622,15 +1787,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         // Backgrounds extend to the physical screen edges; camera and settings controls
         // still honor the actual display-cutout insets below.
-        window.attributes = window.attributes.apply {
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30)
                 android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
-        window.isStatusBarContrastEnforced = false
-        window.isNavigationBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val edges = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or
                 WindowInsetsCompat.Type.mandatorySystemGestures() or WindowInsetsCompat.Type.displayCutout())
@@ -2356,6 +2523,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         updateStillControlOrientation()
     }
 
+    // 横握时整套相机控件反向旋转保持正向可读：顶栏、镜头/模式、快门行、
+    // 相册入口、扣点状态行和各类提示都包括在内，拍照/录像/AI 直出一致。
     private val stillRotationControls by lazy {
         listOf(binding.flashButton, binding.promptQuickButton, binding.qualityButton, binding.gridButton,
             binding.settingsButton, binding.frontCameraButton, binding.shutterFlip, binding.shutterButton,
@@ -2773,7 +2942,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         )
         configureZoomRail()
         binding.gridButton.setOnClickListener { showCompositionPanel() }
-        settingsUi.director.setOnClickListener { directorSettings() }
+        // settingsUi.director 接线随面板懒构建。
         galleryExecutor.execute {
             val list = runCatching { directorReferences.list() }.getOrDefault(emptyList())
             val packs = runCatching { directorPackStore.guides() }.getOrDefault(emptyList())
@@ -2791,131 +2960,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             playHaptic(HapticCue.TAP)
             showSettings(firstRun = false)
         }
-        settingsUi.back.setOnClickListener {
-            playHaptic(HapticCue.TAP)
-            settingsBack()
-        }
-        settingsUi.save.setOnClickListener { saveSettings() }
-        settingsUi.look.setOnClickListener {
-            val looks = PhotoLook.entries
-            AlertDialog.Builder(this).setTitle("默认影调")
-                .setSingleChoiceItems(arrayOf("彩色", "黑白", "人像"), looks.indexOf(photoLook)) { dialog, index ->
-                    dialog.dismiss()
-                    setPhotoLook(looks[index], hapticCue = HapticCue.SELECT)
-                    refreshCameraSettingLabels()
-                }.setNegativeButton("关闭", null).show()
-        }
-        settingsUi.launchMode.setOnClickListener { showLaunchModeOptions() }
-        settingsUi.quality.setOnClickListener { showOriginalCaptureOptions() }
-        settingsUi.aiDirectResolution.setOnClickListener { showAiDirectResolutionOptions() }
-        settingsUi.device.setOnClickListener { showDeviceTuning() }
-        settingsUi.ultra.setOnClickListener { show200Options() }
-        settingsUi.film.setOnClickListener { showCaptureFilmPicker() }
-        settingsUi.grid.setOnClickListener {
-            showGridOptions()
-            refreshCameraSettingLabels()
-        }
-        settingsUi.photoDestination.setOnClickListener {
-            settingsUi.showPhotoDestinationOptions { photoFolderLauncher.launch(null) }
-        }
-        settingsUi.provider.setOnClickListener { showImageProviders() }
-        settingsUi.presets.setOnClickListener {
-            gradeDialogs.open(gradePresets.selected().id, temporary = false) { refreshGradeLabels() }
-        }
-        binding.resultProcessingText.setOnClickListener {
-            val job = (currentViewerItem() as? ViewerItem.Pending)?.generation
-            if (job?.status == GenerationStatus.PAUSED) showPausedJob(job)
-        }
-        settingsUi.clear.setOnClickListener { removeImageProfile() }
-        settingsUi.model.setOnClickListener { chooseProfileModel() }
-        settingsUi.newProfile.setOnClickListener { showImageProviders(add = true) }
-        settingsUi.verifyProfile.setOnClickListener { verifyImageProfile() }
-        settingsUi.activateProfile.setOnClickListener { activateImageProfile(settingsProfile) }
-        settingsUi.visionProfile.setOnClickListener { showVisionProfiles() }
-        settingsUi.useLocal.setOnClickListener { activateImageProfile(null) }
-        settingsUi.help.setOnClickListener {
-            playHaptic(HapticCue.TAP)
-            settingsUi.show(MoonSettingsPanel.Page.HELP)
-        }
-        settingsUi.state.isClickable = false
-        settingsUi.modern.setOnClickListener { setCameraStyle(false) }
-        settingsUi.retro.setOnClickListener { setCameraStyle(true) }
-        settingsUi.shoot.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.SHOOT) }
-        settingsUi.develop.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.DEVELOP) }
-        settingsUi.appearance.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.APPEARANCE) }
-        settingsUi.usage.setOnClickListener { updateCostSummary(); settingsUi.show(MoonSettingsPanel.Page.USAGE) }
-        settingsUi.service.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.SERVICE) }
-        settingsUi.privacyShortcut.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.STORAGE) }
-        settingsUi.videoPage.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.VIDEO) }
-        settingsUi.retroSound.setOnClickListener {
-            val next = !retroSoundsEnabled()
-            framePrefs.edit().putBoolean("moon_retro_sounds", next).apply()
-            settingsUi.retroSound.value(if (next) "开启" else "关闭")
-        }
-        settingsUi.retroBodyPage.setOnClickListener {
-            settingsUi.selectedRetroBody(retroBody)
-            settingsUi.show(MoonSettingsPanel.Page.RETRO_BODY)
-        }
-        settingsUi.retroBodyRows.forEach { (model, row) -> row.setOnClickListener { chooseRetroBody(model) } }
-        settingsUi.videoQuality.setOnClickListener { showVideoQuality() }
-        settingsUi.videoMic.setOnClickListener {
-            runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.fromParts("package",packageName,null))) }
-                .onFailure { showError("无法打开系统设置","请在系统应用设置中检查 Moon 的麦克风权限。") }
-        }
-        settingsUi.recoverOriginals.setOnClickListener { retryRecoveredOriginals() }
-        settingsUi.github.setOnClickListener {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/cb8k"))) }
-                .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
-        }
-        settingsUi.about.setOnClickListener { settingsUi.show(MoonSettingsPanel.Page.ABOUT) }
-        settingsUi.feedback.setOnClickListener {
-            runCatching { startActivity(MoonAbout.feedbackIntent(this)) }
-                .onFailure { showMoonNotice("未找到邮件应用，可直接写信到 ${MoonAbout.FEEDBACK_EMAIL}", Toast.LENGTH_LONG) }
-        }
-        settingsUi.issues.setOnClickListener {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MoonAbout.ISSUES_URL))) }
-                .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
-        }
-        settingsUi.notices.setOnClickListener {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MoonAbout.NOTICES_URL))) }
-                .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
-        }
-        settingsUi.errorReport.setOnClickListener {
-            val intent = MoonAbout.feedbackIntent(this).apply {
-                putExtra(Intent.EXTRA_SUBJECT, "Moon-Cam 错误报告 ${MoonAbout.versionName(this@MainActivity)}")
-                putExtra(Intent.EXTRA_TEXT, MoonErrorLog.reportText(this@MainActivity))
-            }
-            runCatching { startActivity(intent) }
-                .onFailure { showMoonNotice("未找到邮件应用，可直接写信到 ${MoonAbout.FEEDBACK_EMAIL}", Toast.LENGTH_LONG) }
-        }
-        settingsUi.remoteReport.setOnClickListener {
-            val next = !MoonErrorLog.remoteOptIn(this)
-            MoonErrorLog.setRemoteOptIn(this, next)
-            settingsUi.remoteReport.value(if (next) "开启" else "关闭")
-            // 开：立刻发累积；关：清掉未发送的累积，之后不再记录/发送。
-            if (next) MoonTelemetry.flush(this) else MoonTelemetry.clearPending(this)
-            showMoonNotice(if (next) "已开启匿名上报（错误类型与方案计数，不含照片与提示词）" else "已关闭匿名上报，不再发送", Toast.LENGTH_SHORT)
-        }
-        settingsUi.diagReport.setOnClickListener {
-            val next = !MoonDiagUpload.enabled(this)
-            MoonDiagUpload.setEnabled(this, next)
-            settingsUi.diagReport.value(if (next) "开启" else "关闭")
-            if (next) {
-                MoonDiagUpload.upload(this, "opt-in", force = true)
-                showMoonNotice("已开启远程诊断（14 天后自动关闭，只传拍摄打点与错误日志）", Toast.LENGTH_LONG)
-            } else showMoonNotice("已关闭远程诊断，不再上传诊断日志", Toast.LENGTH_SHORT)
-        }
-        settingsUi.checkUpdate.setOnClickListener {
-            MoonAppUpdate.checkManually(this) { status ->
-                settingsUi.checkUpdate.note(status)
-                val pending = MoonAppUpdate.cachedAvailable(this)
-                settingsUi.checkUpdate.value(if (pending != null) "● 新版 ${pending.versionName}" else "")
-            }
-        }
-        settingsUi.day.setOnClickListener { applyAppearance(MoonAppearance.Choice.DAY) }
-        settingsUi.night.setOnClickListener { applyAppearance(MoonAppearance.Choice.NIGHT) }
-        settingsUi.system.setOnClickListener { applyAppearance(MoonAppearance.Choice.SYSTEM) }
+        // 设置接线延后到首次打开设置（wireSettingsUi），启动不构建面板。
 
         binding.colorLookButton.setOnClickListener {
             setPhotoLook(PhotoLook.COLOR, hapticCue = HapticCue.SELECT)
@@ -3061,6 +3106,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.importDevelopButton.setOnClickListener { enqueueImportedPhoto() }
         binding.compareResultButton.setOnClickListener { toggleImportedComparison() }
         binding.timelineQueueButton.setOnClickListener { showQueueOverview() }
+        binding.queueStatusDot.setOnClickListener { showQueueOverview() }
         configureDirectorSwitch()
         timelineRecycler
         binding.timelineScroll.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
@@ -3249,6 +3295,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             constraints.constrainWidth(R.id.filterHandle, zoomLayoutPx(cueWidth))
             constraints.constrainHeight(R.id.filterHandle, zoomLayoutPx(48))
 
+            // 导演开关与变焦焦距行同线（Otto 2026-12-24）：下移贴齐 lensSelector 底边，
+            // 右侧靠在上拉箭头左侧，不压变焦档位与箭头。
+            constraints.clear(R.id.directorSwitchBar, bottom)
+            constraints.clear(R.id.directorSwitchBar, end)
+            constraints.connect(R.id.directorSwitchBar, bottom, R.id.lensSelector, bottom)
+            constraints.connect(R.id.directorSwitchBar, end, R.id.filterHandle, start, zoomLayoutPx(2))
             constraints.connect(R.id.zoomGestureHUD, bottom, R.id.lensSelector, top, zoomLayoutPx(4))
             constraints.connect(R.id.cameraDrawer, start, R.id.viewfinderContainer, start, cameraSafe.left + zoomLayoutPx(8))
             constraints.connect(R.id.cameraDrawer, end, R.id.viewfinderContainer, end, cameraSafe.right + zoomLayoutPx(8))
@@ -3963,7 +4015,34 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 info != null && ImageCapture.getImageCaptureCapabilities(info)
                     .supportedOutputFormats.contains(ImageCapture.OUTPUT_FORMAT_JPEG_ULTRA_HDR)
             }.getOrDefault(false)
-        var newCapture = config.capture(cameraTargetRotation, flashMode, withExtension = preferredMode != ExtensionMode.NONE, ultraHdr = ultraHdrSupported && preferredMode == ExtensionMode.NONE)
+        // ZSL / RAW_JPEG capability gates (2026-12-24): compat FULL only,
+        // single-frame profiles only, never stacked on an OEM extension.
+        // Unsupported or degraded devices keep the exact previous pipeline.
+        val boundInfo = runCatching {
+            baseSelector.filter(provider.availableCameraInfos).firstOrNull()
+        }.getOrNull()
+        val singleFrameProfile = captureProfile == OriginalCaptureProfile.AUTO ||
+            captureProfile == OriginalCaptureProfile.ACTION
+        val zslSupported = !activeUltraCameraX && singleFrameProfile &&
+            preferredMode == ExtensionMode.NONE &&
+            compatLevel == MoonCaptureCompat.LEVEL_FULL &&
+            flashMode == ImageCapture.FLASH_MODE_OFF &&
+            runCatching { boundInfo?.isZslSupported == true }.getOrDefault(false)
+        val rawJpegSupported = !activeUltraCameraX && singleFrameProfile &&
+            preferredMode == ExtensionMode.NONE &&
+            compatLevel == MoonCaptureCompat.LEVEL_FULL &&
+            MoonCaptureQuality.rawDualEnabled(this) && boundInfo != null &&
+            runCatching {
+                ImageCapture.getImageCaptureCapabilities(boundInfo)
+                    .supportedOutputFormats.contains(ImageCapture.OUTPUT_FORMAT_RAW_JPEG)
+            }.getOrDefault(false)
+        activeZsl = zslSupported && !rawJpegSupported
+        activeRawJpeg = rawJpegSupported
+        var newCapture = config.capture(cameraTargetRotation, flashMode,
+            withExtension = preferredMode != ExtensionMode.NONE,
+            ultraHdr = ultraHdrSupported && preferredMode == ExtensionMode.NONE && !rawJpegSupported,
+            zsl = activeZsl, rawJpeg = rawJpegSupported,
+            tuneQuality = compatLevel == MoonCaptureCompat.LEVEL_FULL)
 
         // SAFE/MINIMAL: plain two-stream bind, no ViewPort group and no
         // director analysis stream — stream-combination hangs are a
@@ -4030,15 +4109,29 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     activeExtensionMode = preferredMode
                 }
             } catch (extensionError: Exception) {
-                if (preferredMode == ExtensionMode.NONE) throw extensionError
+                if (preferredMode == ExtensionMode.NONE && !activeZsl && !activeRawJpeg) throw extensionError
+                if (preferredMode == ExtensionMode.NONE) {
+                    // ZSL/RAW bind rejected despite advertised support:
+                    // fall back to the plain pipeline instead of no camera.
+                    Log.w(CAMERA_LOG_TAG, "ZSL/RAW bind failed; using standard pipeline", extensionError)
+                    provider.unbindAll()
+                    activeZsl = false
+                    activeRawJpeg = false
+                    newCapture = config.capture(cameraTargetRotation, flashMode,
+                        withExtension = false, ultraHdr = ultraHdrSupported)
+                    bindStill(baseSelector, true).also { activeExtensionMode = ExtensionMode.NONE }
+                } else {
                 Log.w(
                     CAMERA_LOG_TAG,
                     "OEM ${extensionModeName(preferredMode)} bind failed; using standard pipeline",
                     extensionError
                 )
                 provider.unbindAll()
+                activeZsl = false
+                activeRawJpeg = false
                 newCapture = config.capture(cameraTargetRotation, flashMode, withExtension = false, ultraHdr = ultraHdrSupported)
                 bindStill(baseSelector, true).also { activeExtensionMode = ExtensionMode.NONE }
+                }
             }
             boundStillViewport = requestedStillViewport
             imageCapture = newCapture
@@ -4050,6 +4143,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         extensionModeName(activeExtensionMode)
                 )
                 configureExposure(boundCamera)
+                if (activeExtensionMode == ExtensionMode.NIGHT) {
+                    applyNightExtensionStrength(MoonCaptureQuality.nightStrength(this))
+                }
                 boundCamera.cameraInfo.cameraState.observe(this) { state ->
                     state.error?.takeIf { camera === boundCamera && previewUseCase === preview }?.let { error ->
                         schedulePreviewRecovery(
@@ -4181,10 +4277,32 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    /** Push night-extension strength to the bound camera if supported. */
+    private fun applyNightExtensionStrength(strength: Int) {
+        val bound = camera ?: return
+        val manager = extensionsManager ?: return
+        runCatching {
+            val info = manager.getCameraExtensionsInfo(bound.cameraInfo)
+            if (info.isExtensionStrengthAvailable) {
+                manager.getCameraExtensionsControl(bound.cameraControl)
+                    ?.setExtensionStrength(strength.coerceIn(0, 100))
+                MoonCaptureTrace.log(this, "night-strength", "value=" + strength)
+            }
+        }
+    }
+
     private fun resolveOemCameraSelector(
         baseSelector: CameraSelector
     ): Pair<CameraSelector, Int> {
-        if (ultraSelected || forceStandardCamera || suppressExtensionsForRecovery || !captureProfile.usesDeviceExtensions) {
+        // AUTO dim-light night extension (2026-12-24): trial only at
+        // compat FULL on non-Meizu20 hardware; a hang degrades the ladder
+        // to PLAIN, which bans extensions for this profile from then on.
+        val autoNightTrial = captureProfile == OriginalCaptureProfile.AUTO &&
+            nightExtensionRequested && !MoonCaptureCompat.isMeizu20() &&
+            MoonCaptureCompat.level(this, captureProfile, usingFrontCamera) ==
+                MoonCaptureCompat.LEVEL_FULL
+        if (ultraSelected || forceStandardCamera || suppressExtensionsForRecovery ||
+            (!captureProfile.usesDeviceExtensions && !autoNightTrial)) {
             return baseSelector to ExtensionMode.NONE
         }
         // A device whose extension hung once never gets it again for this
@@ -4295,10 +4413,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.lensUltraWideButton.contentDescription =
             if (ultraUsable) "超广角 ${binding.lensUltraWideButton.text}"
             else "超广角，系统未向第三方开放"
-        binding.lensUltraWideButton.visibility = View.VISIBLE
-        binding.lensUltraWideButton.isEnabled = true
+        // 焦段动态生成（1.5.25 审计）：无超广/长焦就不显示对应档，不留灰按钮误导。
+        binding.lensUltraWideButton.visibility = if (rearUltraWideAvailable) View.VISIBLE else View.GONE
+        binding.lensUltraWideButton.isEnabled = ultraUsable
         binding.lensUltraWideButton.alpha = if (ultraUsable) 1f else 0.35f
-        binding.lensUltraDivider.visibility = View.VISIBLE
+        binding.lensUltraDivider.visibility = binding.lensUltraWideButton.visibility
         binding.lensCropButton.visibility = if (rearDetailZoomAvailable) View.VISIBLE else View.GONE
         binding.lensThreeDivider.visibility = binding.lensCropButton.visibility
         binding.lensWideButton.contentDescription = "广角 1 倍"
@@ -4759,7 +4878,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         thumb.tag = current.uri
                         thumb.setImageDrawable(null)
                         galleryExecutor.execute {
-                            val cover = runCatching { contentResolver.loadThumbnail(current.uri,android.util.Size(240,240),null) }.getOrNull()
+                            val cover = if (Build.VERSION.SDK_INT >= 29) runCatching { contentResolver.loadThumbnail(current.uri,android.util.Size(240,240),null) }.getOrNull() else null
                             runOnUiThread {
                                 if (thumb.tag == current.uri && timelineMedia == "video") thumb.setImageBitmap(cover)
                                 else cover?.recycle()
@@ -4867,29 +4986,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         syncDirectorSwitch()
     }
 
-    private var syncingDirectorSwitch = false
-
     /** 取景页右下角导演开关：与 directorEnabled() 单一数据源双向同步。 */
     private fun syncDirectorSwitch() {
         val bar = binding.directorSwitchBar
         bar.visibility = if (normalPhotoMode() && !drawerOpen &&
             binding.rollTimelineOverlay.visibility != View.VISIBLE &&
             binding.resultOverlay.visibility != View.VISIBLE) View.VISIBLE else View.GONE
-        syncingDirectorSwitch = true
-        binding.directorSwitch.isChecked = directorEnabled()
-        syncingDirectorSwitch = false
+        binding.directorSwitch.setChecked(directorEnabled(), animate = false)
         binding.directorSwitch.contentDescription =
             if (directorEnabled()) "构图导演已开启，拨关关闭" else "构图导演已关闭，拨开开启并打开设置"
     }
 
     private fun configureDirectorSwitch() {
-        val sw = binding.directorSwitch
-        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-        sw.thumbTintList = ColorStateList(states, intArrayOf(Color.WHITE, Color.WHITE))
-        sw.trackTintList = ColorStateList(states,
-            intArrayOf(0xFF111111.toInt(), 0x66000000))
-        sw.setOnCheckedChangeListener { _, checked ->
-            if (syncingDirectorSwitch) return@setOnCheckedChangeListener
+        binding.directorSwitch.onToggle = { checked ->
             playHaptic(HapticCue.SELECT)
             if (checked) {
                 setDirectorFromCamera(true)
@@ -4977,8 +5086,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             updateFilterExpandCue()
         }
         if (open) {
-            if (!followedFinger) renderCameraDrawer()
             drawer.visibility = View.VISIBLE
+            // 先动画后填内容：渲染延后一帧，点击/上滑立即动起来。
+            if (!followedFinger) drawer.post { if (drawerOpen) renderCameraDrawer() }
             if (motionEnabled()) {
                 if (!followedFinger) {
                     drawer.alpha = if (opticalDirector) .82f else .78f
@@ -5054,14 +5164,142 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             "冲洗服务未配置 · 只存原片 ›"
         } else "自备服务 · 费用以服务商账单为准"
-        captureRecipeSheet = showPresetLibrary(gradePresets, recipeCopy("AI 冲洗"), gradePresets.selected().id, onSelect = { preset ->
-            if (gradePresets.select(preset.id)) refreshGradeLabels()
-            updateRetroControls()
-        }, bindActualPreview = ::bindRecipePreview, captureSheet = true, onClosed = {
-            drawerOpen = false
-            updateFilterExpandCue()
-            captureRecipeSheet = null
-        }, statusLine = statusLine, onStatusAction = statusAction)
+        // 快捷抽屉（1.5.24 UI）：约 1/3 屏，当前/收藏/最近快速切换；
+        // 完整库从「全部配方」进入。选中自动收起回取景。
+        fun openFullLibrary() {
+            captureRecipeSheet = showPresetLibrary(gradePresets, recipeCopy("AI 冲洗"), gradePresets.selected().id, onSelect = { preset ->
+                if (gradePresets.select(preset.id)) refreshGradeLabels()
+                updateRetroControls()
+            }, bindActualPreview = ::bindRecipePreview, captureSheet = true, onClosed = {
+                drawerOpen = false
+                updateFilterExpandCue()
+                captureRecipeSheet = null
+            }, statusLine = statusLine, onStatusAction = statusAction)
+        }
+        val all = runCatching { gradePresets.all() }.getOrDefault(emptyList())
+        val byId = all.associateBy { it.id }
+        val current = gradePresets.selected()
+        // 常用提示词优先（Otto 2026-12-26）：收藏 + 导入（自定义）在前，
+        // 其次最近使用；当前配方不在其中时置顶保留选中态可见。
+        val favoriteIds = gradePresets.favoriteIds()
+        val importedIds = all.filter { it.custom }.map { it.id }
+        val hasUsual = favoriteIds.isNotEmpty() || importedIds.isNotEmpty()
+        val quickIds = (favoriteIds + importedIds + gradePresets.recentIds()).distinct()
+        val quick = (listOf(current.id) + quickIds).distinct()
+            .mapNotNull { byId[it] }.take(12)
+            .ifEmpty { all.filterNot { it.custom }.take(8) }
+        val ink = getColor(R.color.chrome_fg)
+        val muted = getColor(R.color.muted_white)
+        fun px(n: Int) = dp(n.toFloat()).toInt()
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(16), px(10), px(16), px(14))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(getColor(R.color.chrome_bg)); cornerRadius = px(20).toFloat()
+            }
+        }
+        body.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(muted); cornerRadius = px(2).toFloat()
+            }
+        }, LinearLayout.LayoutParams(px(40), px(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = px(10) })
+        body.addView(TextView(this).apply {
+            text = "当前配方 · ${current.recipe.title}"; textSize = 15f; setTextColor(ink)
+            setTypeface(null, Typeface.BOLD); maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        body.addView(TextView(this).apply {
+            text = statusLine; textSize = 12f; setTextColor(muted); setPadding(0, px(4), 0, px(8))
+            if (statusAction != null) setOnClickListener { statusAction?.invoke() }
+        })
+        if (!hasUsual) body.addView(TextView(this).apply {
+            text = "收藏或导入的提示词会优先显示在这里 · 在全部配方里长按可收藏"
+            textSize = 11.5f; setTextColor(muted); setPadding(0, 0, 0, px(8))
+        })
+        // 单格/双格开关（1.5.25）：仅当前配方支持双格切分时显示，与完整库共用全局模式。
+        MoonDiptych.load(this)
+        if (MoonDiptych.isDiptychEntry(null, current.recipe.direction) &&
+            MoonDiptych.supports(current.recipe.direction)) {
+            val dipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            listOf("双格" to MoonDiptych.Mode.BOTH, "单格" to MoonDiptych.Mode.SINGLE).forEach { (label, mode) ->
+                dipRow.addView(TextView(this).apply {
+                    text = label; textSize = 13f; gravity = Gravity.CENTER; minHeight = px(40)
+                    val sel = MoonDiptych.mode == mode
+                    setTextColor(if (sel) Color.BLACK else ink)
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(if (sel) Color.WHITE else getColor(R.color.chrome_recess))
+                        cornerRadius = px(12).toFloat()
+                    }
+                    contentDescription = "呈现方式 $label" + if (sel) "，已选中" else ""
+                    setOnClickListener {
+                        MoonDiptych.save(this@MainActivity, mode)
+                        showMoonNotice("已切换为${label}呈现", Toast.LENGTH_SHORT)
+                        captureRecipeSheet?.dismiss(); openCaptureArchive()
+                    }
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8) })
+            }
+            body.addView(dipRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(8) })
+        }
+        val scroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        scroll.addView(row); body.addView(scroll)
+        quick.forEach { preset ->
+            val selected = preset.id == current.id
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                setPadding(px(8), px(8), px(8), px(8))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (selected) Color.WHITE else getColor(R.color.chrome_recess))
+                    cornerRadius = px(14).toFloat()
+                }
+                contentDescription = preset.recipe.title + if (selected) "，当前配方" else ""
+                setOnClickListener {
+                    if (gradePresets.select(preset.id)) refreshGradeLabels()
+                    updateRetroControls()
+                    captureRecipeSheet?.dismiss()
+                }
+            }
+            val cover = android.widget.ImageView(this).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(getColor(R.color.chrome_recess)); cornerRadius = px(10).toFloat()
+                }
+            }
+            bindRecipePreview(cover, preset)
+            card.addView(cover, LinearLayout.LayoutParams(px(64), px(64)))
+            card.addView(TextView(this).apply {
+                text = preset.recipe.title; textSize = 11f; maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER
+                setTextColor(if (selected) Color.BLACK else ink)
+            }, LinearLayout.LayoutParams(px(76), -2).apply { topMargin = px(6) })
+            row.addView(card, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(8) })
+        }
+        body.addView(TextView(this).apply {
+            text = "全部配方 › · 上滑展开，下滑收起"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(ink)
+            setTypeface(null, Typeface.BOLD); minHeight = px(48)
+            setOnClickListener { captureRecipeSheet?.dismiss(); openFullLibrary() }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
+        val dialog = AlertDialog.Builder(this).setView(body).create()
+        dialog.setOnDismissListener {
+            if (captureRecipeSheet === dialog) {
+                captureRecipeSheet = null; drawerOpen = false; updateFilterExpandCue()
+            }
+        }
+        // 抽屉手势（1.5.25）：顶部把手区上滑进完整库、下滑收起；横滑卡片区不受影响。
+        val expandDrawer = { dialog.dismiss(); openFullLibrary() }
+        val collapseDrawer = { dialog.dismiss() }
+        for (i in 0 until minOf(3, body.childCount)) {
+            body.getChildAt(i).installVerticalExpandCue(onExpand = expandDrawer, onCollapse = collapseDrawer)
+        }
+        captureRecipeSheet = dialog
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setGravity(Gravity.BOTTOM)
+            val third = (resources.displayMetrics.heightPixels / 3).coerceAtLeast(px(300))
+            setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, third)
+        }
     }
 
     private fun renderCameraDrawer() {
@@ -5293,14 +5531,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         colorFilter = android.graphics.ColorMatrixColorFilter(tone)
     }
 
-    private fun cameraMode() = if (videoMode) -1 else if (directCapture) 1 else 0
+    private fun cameraMode() = if (toolsMode) 2 else if (videoMode) -1 else if (directCapture) 1 else 0
 
     private fun canSlideCameraMode() = !drawerOpen && !shutterGate.busy &&
         recording == null && !recordingStopping && !cuePending && isCameraViewVisible()
 
     private fun setCameraMode(mode: Int) {
-        if (mode in -1..1 && mode != cameraMode() && recordingBlocks()) { settleModeStrip(); return }
-        if (mode !in -1..1 || shutterGate.busy || recording != null || recordingStopping || cuePending) { settleModeStrip(); return }
+        if (mode in -1..2 && mode != cameraMode() && recordingBlocks()) { settleModeStrip(); return }
+        if (mode !in -1..2 || shutterGate.busy || recording != null || recordingStopping || cuePending) { settleModeStrip(); return }
         val from = cameraMode()
         if (mode != from) {
             cancelCameraCountdown()
@@ -5311,14 +5549,67 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             clearPendingRecordingStart()
             videoMode = mode == -1
             directCapture = mode == 1
+            toolsMode = mode == 2
+            if (!toolsMode) closeFillLight()
+            syncToolsPanel()
             if (transition.clearDirectorBeforeRebind) resetDirectorAnalysis()
             syncZoomShortcuts()
             if (!videoMode) silentNextVideo = false
             framePrefs.edit().putInt(MoonLaunchMode.LAST_MODE, mode).apply()
             playHaptic(HapticCue.SELECT)
             renderCameraChrome()
+            android.util.Log.i("MoonPerf", "mode switch $from->$mode rebind=${transition.rebind || leavingUltra}")
             if (transition.rebind || leavingUltra) resumeCameraSession(rebind = true)
         } else settleModeStrip()
+    }
+
+    private fun syncToolsPanel() {
+        if (toolsMode && fillLightView?.visibility != View.VISIBLE) {
+            val panel = toolsPanel ?: MoonToolsPanel(this) { tool ->
+                if (tool.id == "fill_light") openFillLight()
+            }.also {
+                it.elevation = dp(9f)
+                binding.root.addView(it, android.widget.FrameLayout.LayoutParams(-1, -1))
+                toolsPanel = it
+            }
+            panel.visibility = View.VISIBLE
+        } else toolsPanel?.visibility = View.GONE
+    }
+
+    private fun openFillLight() {
+        if (!usingFrontCamera) toggleCameraFacing()
+        val view = fillLightView ?: MoonFillLightView(this,
+            onShutter = { runCameraShutter() },
+            onClose = { closeFillLight(); syncToolsPanel() },
+            onBrightness = { setFillBrightness(it) },
+        ).also {
+            it.elevation = dp(40f)
+            binding.root.addView(it, android.widget.FrameLayout.LayoutParams(-1, -1))
+            fillLightView = it
+        }
+        view.visibility = View.VISIBLE
+        toolsPanel?.visibility = View.GONE
+        if (savedBrightness == -2f) savedBrightness = window.attributes.screenBrightness
+        setFillBrightness(1f)
+    }
+
+    private fun setFillBrightness(value: Float) {
+        val attrs = window.attributes
+        attrs.screenBrightness = value.coerceIn(0.05f, 1f)
+        window.attributes = attrs
+    }
+
+    private fun restoreFillBrightness() {
+        if (savedBrightness == -2f) return
+        val attrs = window.attributes
+        attrs.screenBrightness = savedBrightness
+        window.attributes = attrs
+        savedBrightness = -2f
+    }
+
+    private fun closeFillLight() {
+        fillLightView?.visibility = View.GONE
+        restoreFillBrightness()
     }
 
     private fun setCameraStyle(retro: Boolean) {
@@ -5399,9 +5690,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.colorLookButton.setText(R.string.moon_camera_video)
         binding.blackAndWhiteLookButton.setText(R.string.moon_camera_photo)
         binding.portraitLookButton.setText(R.string.moon_camera_ai)
+        binding.toolsLookButton.setText(R.string.moon_camera_tools)
         binding.colorLookButton.setOnClickListener { setCameraMode(-1) }
         binding.blackAndWhiteLookButton.setOnClickListener { setCameraMode(0) }
         binding.portraitLookButton.setOnClickListener { setCameraMode(1) }
+        binding.toolsLookButton.setOnClickListener { setCameraMode(2) }
+        syncToolsPanel()
         binding.lookSelector.setPalette(if (retroChrome) MoonRetroMaterial.palette(this) else null)
         binding.lookSelector.setMode(cameraMode(), animate = motionEnabled())
         binding.quickPresetButton.visibility = View.GONE
@@ -5425,8 +5719,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             videoMode && recording != null -> "结束录像并保存"
             videoMode -> "开始本地录像"
             directCapture -> "拍摄并生成，先保存原片"
+            toolsMode -> "小工具"
             else -> "拍照，只保存到本机"
         }
+        updateDirectSummary()
     }
 
     private val recipeArtCache = object : android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024 * 1024) {
@@ -5952,21 +6248,42 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    private var lastZoomHudText: String? = null
+    private var lastZoomHudPostAt = 0L
+    private var lastZoomHudProgress = -1
     private fun showZoomGesture(active: Camera, requested: Float) {
         if (floatingDirectorZoom && (drawerOpen || binding.cameraDrawer.visibility == View.VISIBLE)) return
         val zoom = active.cameraInfo.zoomState.value ?: return
         val hud = binding.zoomGestureHUD
-        hud.removeCallbacks(hideZoomGesture)
-        hud.animate().cancel()
-        hud.alpha = 1f
-        hud.visibility = View.VISIBLE
+        // 1.5.21 变焦流畅：每帧只更新变化的文字/进度，不再每帧取消动画、
+        // 跑正则、重排隐藏回调（旧实现捏合每帧全做一遍，抢主线程帧预算）。
+        if (hud.visibility != View.VISIBLE || hud.alpha < 1f) {
+            hud.animate().cancel()
+            hud.alpha = 1f
+            hud.visibility = View.VISIBLE
+        }
         val intrinsic = activeAccessory?.intrinsic ?: 1f
         val effective = requested * intrinsic
-        binding.zoomGestureValue.text = String.format(Locale.US, "%.2f×", effective).replace(Regex("0+×$"), "×").replace(".×", "×")
+        val cleanText = String.format(Locale.US, "%.2f", effective)
+            .trimEnd('0').trimEnd('.') + "×"
+        if (cleanText != lastZoomHudText) {
+            lastZoomHudText = cleanText
+            binding.zoomGestureValue.text = cleanText
+        }
         val fraction = if (zoom.maxZoomRatio > zoom.minZoomRatio && zoom.minZoomRatio > 0f)
             kotlin.math.ln(requested / zoom.minZoomRatio) / kotlin.math.ln(zoom.maxZoomRatio / zoom.minZoomRatio) else 0f
-        binding.zoomGestureProgress.progress = (fraction.coerceIn(0f, 1f) * 1000f).roundToInt()
-        hud.postDelayed(hideZoomGesture, 850L)
+        val progress = (fraction.coerceIn(0f, 1f) * 1000f).roundToInt()
+        if (progress != lastZoomHudProgress) {
+            lastZoomHudProgress = progress
+            binding.zoomGestureProgress.progress = progress
+        }
+        // 卡顿专项（1.5.26）：捏合每帧 remove+post 回调改 250ms 节流。
+        val nowMs = android.os.SystemClock.uptimeMillis()
+        if (nowMs - lastZoomHudPostAt >= 250L) {
+            lastZoomHudPostAt = nowMs
+            hud.removeCallbacks(hideZoomGesture)
+            hud.postDelayed(hideZoomGesture, 850L)
+        }
     }
 
     private fun configureZoomRail() {
@@ -6469,6 +6786,74 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                                     }
                                 }
                             })
+                    } else if (activeRawJpeg && frameCount == 1) {
+                        // RAW_JPEG dual save: JPEG original first (finish as
+                        // soon as it lands), DNG archived after; a RAW-side
+                        // failure never fails the photo.
+                        val rawFile = File.createTempFile("capture_raw_", ".dng",
+                            File(filesDir, "pending").apply { mkdirs() })
+                        val jpegDone = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val rawDone = java.util.concurrent.atomic.AtomicBoolean(false)
+                        fun archiveRaw() {
+                            if (!rawDone.compareAndSet(false, true)) return
+                            Thread({
+                                val ok = rawFile.isFile && rawFile.length() > 0 && runCatching {
+                                    GallerySaver.saveDngFile(this@MainActivity, rawFile,
+                                        "MOONCAM_RAW_" + System.currentTimeMillis() + ".dng")
+                                }.isSuccess
+                                MoonCaptureTrace.log(this@MainActivity, "raw-dual-archive",
+                                    "ok=" + ok + " bytes=" + rawFile.length())
+                                rawFile.delete()
+                                if (!ok) runOnUiThread {
+                                    if (!isDestroyed) showMoonNotice(
+                                        "RAW 文件没存上，已保留 JPEG 原片", Toast.LENGTH_SHORT)
+                                }
+                            }, "moon-raw-archive").start()
+                        }
+                        capture.takePicture(
+                            ImageCapture.OutputFileOptions.Builder(rawFile).build(),
+                            ImageCapture.OutputFileOptions.Builder(frameFiles[frame]).build(),
+                            cameraExecutor,
+                            object : ImageCapture.OnImageSavedCallback {
+                                override fun onCaptureStarted() {
+                                    captureStage = "exposing"
+                                    logShutterTiming("exposure_start", shutterTappedAt, timingMode)
+                                    reportExposure()
+                                }
+                                override fun onCaptureProcessProgressed(progress: Int) {
+                                    captureStage = "processing"
+                                    MoonCaptureTrace.log(this@MainActivity,
+                                        "capture-progress", "value=" + progress)
+                                }
+                                override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                                    if (output.imageFormat == ImageCapture.OUTPUT_FORMAT_RAW) {
+                                        archiveRaw()
+                                        return
+                                    }
+                                    captureStage = "callback-saved"
+                                    MoonCaptureTrace.log(this@MainActivity, "callback-saved",
+                                        "frame=" + frame + " rawDual=true ms=" +
+                                            (SystemClock.elapsedRealtime() - shutterTappedAt))
+                                    reportExposure()
+                                    if (jpegDone.compareAndSet(false, true)) {
+                                        finishQualityCapture(frameFiles.toList())
+                                    }
+                                }
+                                override fun onError(exception: ImageCaptureException) {
+                                    if (jpegDone.get()) {
+                                        // JPEG already saved; only the RAW side failed.
+                                        archiveRaw()
+                                        return
+                                    }
+                                    captureStage = "callback-error"
+                                    MoonCaptureTrace.log(this@MainActivity, "callback-error",
+                                        "frame=" + frame + " code=" + exception.imageCaptureError +
+                                            " rawDual=true")
+                                    rawFile.delete()
+                                    if (watchdogSeq != shutterCaptureSeq) return
+                                    handleCaptureFailure(file, requested200, exception)
+                                }
+                            })
                     } else capture.takePicture(
                         ImageCapture.OutputFileOptions.Builder(frameFiles[frame]).build(),
                         // Callback off the main thread: a blocked main Looper
@@ -6479,6 +6864,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                                 captureStage = "exposing"
                                 logShutterTiming("exposure_start", shutterTappedAt, timingMode)
                                 reportExposure()
+                            }
+                            override fun onCaptureProcessProgressed(progress: Int) {
+                                // OEM night/HDR processing progress (0-100).
+                                captureStage = "processing"
+                                MoonCaptureTrace.log(this@MainActivity,
+                                    "capture-progress", "value=" + progress)
                             }
                             override fun onImageSaved(output: ImageCapture.OutputFileResults) {
                                 captureStage = "callback-saved"
@@ -6738,10 +7129,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 MoonPhotoDestination.activeGrantMissing(this)
         } == true
         val printBitmap = if (instantPrint) runCatching {
-            android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(captureSource)) { decoder, info, _ ->
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(captureSource)) { decoder, info, _ ->
                 val (width, height) = OriginalCaptureProfile.previewDimensions(info.size.width, info.size.height, 512)
                 decoder.setTargetSize(width, height)
-                decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
         }.getOrNull() else null
         val preview = if (provider != null && recipe == GradeRecipe.MONO) {
@@ -7295,15 +7686,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun openPhotoLibrary() {
-        if (!recoveryOffered && (recoveryDirectory().list()?.isNotEmpty() == true || recoveryFallback.isNotEmpty())) {
-            recoveryOffered = true
-            binding.root.post {
-                if (!isDestroyed && !isFinishing) AlertDialog.Builder(this).setTitle("有原片还没保存")
-                    .setMessage("这些原片还在 Moon。可以重试保存到相册，不会重新拍摄或上传。")
-                    .setPositiveButton("重试保存") { _, _ -> retryRecoveredOriginals() }
-                    .setNegativeButton("稍后", null).show()
-            }
-        }
+        val t0 = android.os.SystemClock.elapsedRealtime()
         if (recording != null) return
         setDrawer(false)
         if (deferCameraExit(::openPhotoLibrary)) return
@@ -7312,7 +7695,24 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.rollTimelineOverlay.visibility = View.VISIBLE
         syncScreenOrientation()
         binding.rollTimelineOverlay.bringToFront()
-        renderRollTimeline()
+        // 界面先行：时间线渲染与恢复目录扫描延后一帧/后台，点击立即有反馈。
+        binding.rollTimelineOverlay.post {
+            if (isDestroyed || isFinishing) return@post
+            renderRollTimeline()
+            android.util.Log.i("MoonPerf", "album open ${android.os.SystemClock.elapsedRealtime() - t0}ms")
+        }
+        if (!recoveryOffered) {
+            recoveryOffered = true
+            galleryExecutor.execute {
+                val has = recoveryDirectory().list()?.isNotEmpty() == true || recoveryFallback.isNotEmpty()
+                if (has) runOnUiThread {
+                    if (!isDestroyed && !isFinishing) AlertDialog.Builder(this).setTitle("有原片还没保存")
+                        .setMessage("这些原片还在 Moon。可以重试保存到相册，不会重新拍摄或上传。")
+                        .setPositiveButton("重试保存") { _, _ -> retryRecoveredOriginals() }
+                        .setNegativeButton("稍后", null).show()
+                }
+            }
+        }
         requestLegacyRollAccessIfNeeded()
         updateRotationSensorRegistration()
         updateProcessingIndicators()
@@ -7559,6 +7959,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.importDevelopButton.isEnabled = false
         binding.importFilmButton.isEnabled = false
         binding.importEditorCloseButton.isEnabled = false
+        binding.importFilmButton.alpha = .55f
+        binding.importEditorCloseButton.alpha = .55f
         binding.importDevelopButton.text = "正在导入…"
         galleryExecutor.execute {
             val saved = runCatching {
@@ -7571,6 +7973,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 binding.importDevelopButton.isEnabled = true
                 binding.importFilmButton.isEnabled = true
                 binding.importEditorCloseButton.isEnabled = true
+                binding.importFilmButton.alpha = 1f
+                binding.importEditorCloseButton.alpha = 1f
                 binding.importDevelopButton.text = "AI 冲洗"
                 saved.onSuccess { imported ->
                     cancelImportEditor()
@@ -7675,9 +8079,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             else -> null
         }
         val isAi = group.cover.role == RollEntry.Role.RESULT
-        val tag = if (isAi) "AI" else if (group.cover.role == RollEntry.Role.LOCAL)
-            resultDetails[group.cover.key]?.title?.takeIf { it.isNotBlank() } ?: "滤镜" else status
-        val description = if (isAi) "打开冲洗照片" else if (status != null) "打开照片，$status" else "打开照片"
+        val notYetDeveloped = !isAi && status == null && group.completed.isEmpty() &&
+            group.cover.role == RollEntry.Role.ORIGINAL
+        // 相册原图/成片区分（1.5.25）：每格都有明确标识，不靠猜。
+        val tag = if (isAi) "AI 成片" else if (group.cover.role == RollEntry.Role.LOCAL)
+            resultDetails[group.cover.key]?.title?.takeIf { it.isNotBlank() } ?: "本地滤镜"
+            else status ?: if (notYetDeveloped) "原片 · 尚未冲洗" else "原片"
+        val description = if (isAi) "打开 AI 成片" else if (status != null) "打开原片，$status"
+            else if (notYetDeveloped) "打开原片，尚未冲洗" else "打开原片"
         val uri = when (item) {
             is ViewerItem.Pending -> Uri.fromFile(File(item.generation.previewPath))
             is ViewerItem.Saved -> item.photo.uri
@@ -8031,8 +8440,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val showLocalFilm = (editablePhoto && !aiResult) ||
             (item as? ViewerItem.Pending)?.generation?.status == GenerationStatus.PAUSED
         binding.viewerFilmButton.visibility = if (showLocalFilm) View.VISIBLE else View.GONE
-        binding.viewerDevelopButton.text = "选方案"
-        binding.viewerDevelopButton.contentDescription = "选择 AI 冲洗方案，包含我的提示词"
+        val notYetDeveloped = item is ViewerItem.Saved && !aiResult &&
+            group?.completed.isNullOrEmpty() && (group?.pending ?: 0) == 0
+        binding.viewerDevelopButton.text = if (notYetDeveloped) "冲洗这张" else "选方案"
+        binding.viewerDevelopButton.contentDescription =
+            if (notYetDeveloped) "这张尚未冲洗，选择 AI 冲洗方案" else "选择 AI 冲洗方案，包含我的提示词"
         binding.viewerFilmButton.text = if (item is ViewerItem.Pending) "处理任务" else "滤镜"
         when (item) {
             is ViewerItem.Pending -> {
@@ -8054,7 +8466,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     updateResultActions(canShare = true, canDelete = false)
                 } else {
                     showingImportedOriginal = false
-                    showResultPreview(item.photo.uri, savedVersionLabel(item, group))
+                    val baseLabel = savedVersionLabel(item, group)
+                    showResultPreview(item.photo.uri,
+                        if (notYetDeveloped && baseLabel in setOf("原片", "照片")) "$baseLabel · 尚未冲洗"
+                        else baseLabel)
                     binding.compareResultButton.visibility = if (original != null) View.VISIBLE else View.GONE
                     binding.compareResultButton.text = "对比"
                     updateResultActions(canShare = true, canDelete = true)
@@ -8306,10 +8721,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val paused = pendingGenerations.size - active
         binding.timelineQueueButton.visibility = if (active + paused > 0) View.VISIBLE else View.GONE
         binding.timelineQueueButton.text = when {
-            active > 0 -> "冲洗中 $active"
-            paused > 0 -> "已暂停 $paused"
+            active > 0 -> "● 冲洗中 $active"
+            paused > 0 -> "● 已暂停 $paused"
             else -> "冲洗队列"
         }
+        // 相机页队列状态点（1.5.25）：不锁死拍摄，点进队列页；失败/暂停同属暂停态。
+        binding.queueStatusDot.visibility = if (active + paused > 0) View.VISIBLE else View.GONE
+        binding.queueStatusDot.text = when {
+            active > 0 && paused > 0 -> "● $active · ⏸ $paused"
+            active > 0 -> "● $active"
+            else -> "⏸ $paused"
+        }
+        binding.queueStatusDot.contentDescription =
+            "冲洗队列，" + queueSummary(pendingGenerations).ifBlank { "没有任务" }
         binding.timelineQueueButton.contentDescription =
             "冲洗队列，" + queueSummary(pendingGenerations).ifBlank { "没有任务" }
     }
@@ -8333,8 +8757,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 val isPaused = pending.status == GenerationStatus.PAUSED
                 binding.resultProcessingText.text = when (pending.status) {
                     GenerationStatus.PAUSED -> "冲洗已暂停 · 查看原因"
-                    GenerationStatus.QUEUED -> "等待联网或可用冲洗名额"
-                    GenerationStatus.PROCESSING -> "正在准备或等待服务商"
+                    GenerationStatus.QUEUED -> "等待联网或可用冲洗名额 · ${jobServiceLabel(pending)}"
+                    GenerationStatus.PROCESSING -> "正在处理 · ${jobServiceLabel(pending)}"
                     GenerationStatus.READY_TO_SAVE -> "正在保存成片"
                 }
                 if (isPaused) {
@@ -8438,6 +8862,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             )
         }
         binding.viewerSourceOriginalAction.isEnabled = checkingOriginalItem != item.stableId
+        binding.viewerSourceOriginalAction.alpha = if (checkingOriginalItem == item.stableId) .55f else 1f
         binding.viewerSourceCurrentAction.contentDescription = getString(R.string.moon_source_current_description)
         showOriginalState(original != null)
         if (original == null) previews.clear(binding.viewerSourceOriginalThumb)
@@ -8455,6 +8880,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (original == null) { unavailable(); return }
         checkingOriginalItem = item.stableId
         binding.viewerSourceOriginalAction.isEnabled = false
+        binding.viewerSourceOriginalAction.alpha = .55f
         galleryExecutor.execute {
             val readable = runCatching {
                 contentResolver.openInputStream(original)?.use { it.read() >= 0 } == true
@@ -8464,6 +8890,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (isDestroyed || isFinishing || viewerChromeHidden || showingImportedOriginal ||
                     currentViewerItem()?.stableId != item.stableId || binding.resultOverlay.visibility != View.VISIBLE) return@runOnUiThread
                 binding.viewerSourceOriginalAction.isEnabled = true
+                binding.viewerSourceOriginalAction.alpha = 1f
                 if (readable) showAgentPanel(original, project = original, fromOriginal = true, browseAll = true)
                 else unavailable()
             }
@@ -8576,9 +9003,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         fun activeJob() = matchingJobs().firstOrNull { it.status != GenerationStatus.PAUSED }
         fun pausedJob() = matchingJobs().firstOrNull { it.status == GenerationStatus.PAUSED }
         var chosen = preset
-        val choices = gradePresets.all()
-        val favoriteIds = gradePresets.favoriteIds()
-        val archive = gradePresets.archive
+        var choices = gradePresets.all()
+        var favoriteIds = gradePresets.favoriteIds()
+        var archive = gradePresets.archive
         val mine = MoonRecipeSubjects.personalTab
         val viewerAtOpen = currentViewerItem()?.takeIf { binding.resultOverlay.visibility == View.VISIBLE }
         val previewAtOpen = displayedPhotoUri
@@ -8626,13 +9053,24 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         ui.addView(reviewPaused, LinearLayout.LayoutParams(-1, -2))
         val recipeSearch = android.widget.EditText(this).apply {
-            hint = recipeCopy("搜索方案名称或提示词")
-            contentDescription = recipeCopy("搜索当前分类的方案")
+            hint = recipeCopy("搜索方案")
+            contentDescription = recipeCopy("搜索方案")
             setSingleLine(true)
             textSize = 13f
             minHeight = dp(48f).toInt()
         }
-        ui.addView(recipeSearch, LinearLayout.LayoutParams(-1, -2))
+        val refreshPack = label(recipeCopy("刷新提示词库"), 11.5f).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(48f).toInt()
+            minWidth = dp(44f).toInt()
+            setPadding(dp(8f).toInt(), 0, dp(8f).toInt(), 0)
+            isFocusable = true
+        }
+        ui.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(recipeSearch, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(refreshPack)
+        }, LinearLayout.LayoutParams(-1, -2))
         val tabs = LinearLayout(this)
         val tabScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }
         ui.addView(tabScroll)
@@ -8661,13 +9099,28 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         ui.addView(recommendationStatus, LinearLayout.LayoutParams(-1, -2))
         ui.addView(recommendationScroll, LinearLayout.LayoutParams(-1, -2))
         val cards = androidx.recyclerview.widget.RecyclerView(this).apply {
-            layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this@MainActivity, androidx.recyclerview.widget.RecyclerView.HORIZONTAL, false)
+            layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this@MainActivity)
         }
-        ui.addView(cards, LinearLayout.LayoutParams(-1, dp(132f).toInt()))
+        ui.addView(cards, LinearLayout.LayoutParams(-1, dp(368f).toInt()))
         val empty = label(recipeCopy("还没有收藏，可切换分类。"),12f,true).apply { setPadding(0,dp(8f).toInt(),0,dp(8f).toInt()) }
         ui.addView(empty)
         val note = label("", 12f, true).apply { setPadding(0, dp(6f).toInt(), 0, dp(6f).toInt()) }
         ui.addView(note)
+        // 双格/单格只在确认双格方案时出现（Otto 2026-12-23），列表区不常驻。
+        MoonDiptych.load(this)
+        val diptychSwitch = MoonDiptychSwitch(this, getColor(R.color.chrome_fg),
+            getColor(R.color.chrome_bg), getColor(R.color.muted_white)) {}.apply {
+            refresh(true)
+            visibility = View.GONE
+        }
+        ui.addView(diptychSwitch, LinearLayout.LayoutParams(-1, -2))
+        val viewPrompt = label(recipeCopy("查看提示词"), 12.5f).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(48f).toInt()
+            isFocusable = true
+            visibility = View.GONE
+        }
+        ui.addView(viewPrompt, LinearLayout.LayoutParams(-1, -2))
         val submit = androidx.appcompat.widget.AppCompatButton(this).apply { isAllCaps = false; minHeight = dp(48f).toInt() }
         ui.addView(submit, LinearLayout.LayoutParams(-1, -2))
         val backToList = androidx.appcompat.widget.AppCompatButton(this).apply {
@@ -8683,9 +9136,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         var subjectTag = ""
         val choicesByTab = MoonRecipeSubjects.browseTabs().associateWith { tab ->
             archive.browseRecipes(choices, tab, "", "", favoriteIds)
-        }
-        val browseTagsByTab = choicesByTab.keys.associateWith { tab ->
-            archive.browseTags(choices, tab, favoriteIds)
         }
         // Deep links from a photo may explicitly choose a recipe outside discovery.
         val startingCategory = preset?.id?.let { id ->
@@ -8704,8 +9154,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val query = recipeSearch.text.toString().trim()
             if (currentCategory == suppliedCategory) return selectableTabs[currentCategory].orEmpty()
                 .filter { archive.matches(it, "", "", query, favoriteIds) }
-            return archive.browseRecipes(choices, currentCategory, subjectTag, "", favoriteIds).filter {
-                MoonRecipePresentation.search(this, archive, it, currentCategory, subjectTag, query)
+            // 分类最多两级（Otto 2026-12-23）：非双格大类合并全部细分类，
+            // 双格按作者选；不再有标签第三层。
+            val top = MoonRecipeSubjects.topOf(currentCategory)
+            val merged = if (top !in listOf(mine, "全部", "收藏", "双格"))
+                MoonRecipeSubjects.childrenOf(top) else emptyList()
+            val base = if (merged.size > 1) merged.flatMap {
+                archive.browseRecipes(choices, it, "", "", favoriteIds)
+            }.distinctBy { it.id }.sortedBy { archive.discoveryOrder(it) }
+            else archive.browseRecipes(choices, merged.firstOrNull() ?: currentCategory, "", "", favoriteIds)
+            return base.filter {
+                MoonRecipePresentation.search(this, archive, it, currentCategory, "", query)
             }
         }
         var busy = false
@@ -8735,7 +9194,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             backToList.visibility = if (confirming) View.VISIBLE else View.GONE
             backToList.isEnabled = !busy
             crop.contentDescription = if (sourceReadable) target else getString(R.string.moon_recipe_unreadable, target)
-            detailScroll.visibility = if (selecting && browseTagsByTab[currentCategory].orEmpty().isNotEmpty()) View.VISIBLE else View.GONE
+            detailScroll.visibility = if (selecting &&
+                MoonRecipeSubjects.topOf(currentCategory) == "双格" &&
+                MoonRecipeSubjects.childrenOf("双格").size > 1) View.VISIBLE else View.GONE
+            val chosenPreset = chosen
+            diptychSwitch.visibility = if (confirming && chosenPreset != null &&
+                MoonDiptych.isDiptychEntry(archive.find(chosenPreset.id)?.section, chosenPreset.recipe.direction) &&
+                MoonDiptych.supports(chosenPreset.recipe.direction)) View.VISIBLE else View.GONE
+            if (diptychSwitch.visibility == View.VISIBLE) diptychSwitch.refresh(true)
+            viewPrompt.visibility = if (confirming && chosenPreset != null) View.VISIBLE else View.GONE
             empty.visibility = if (selecting && visibleRecipes().isEmpty()) View.VISIBLE else View.GONE
             empty.text = when {
                 recipeSearch.text.isNotBlank() -> recipeCopy("没有匹配的方案")
@@ -8813,7 +9280,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         else recipeCopy("按本次用图推荐 · 缩略图为方案示意")
                     results.forEach { result ->
                         val tile = LinearLayout(this).apply {
-                            orientation = LinearLayout.VERTICAL
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
                             val pad = dp(8f).toInt()
                             setPadding(pad, pad, pad, pad)
                             setBackgroundColor(getColor(R.color.surface_container_high))
@@ -8823,47 +9291,101 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                                 scaleType = ImageView.ScaleType.CENTER_CROP
                                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                             }
-                            if (bindRecipePreview(art, result.preset))
-                                addView(art, LinearLayout.LayoutParams(-1, dp(70f).toInt()))
-                            addView(label(recipeTitle(result.preset, archive), 14f))
-                            addView(label(result.reason, 12f, true))
+                            if (bindRecipePreview(art, result.preset) ||
+                                MoonRecipeCoverFallback.bind(this@MainActivity, art, result.preset.id,
+                                    archive.find(result.preset)?.coverUrl))
+                                addView(art, LinearLayout.LayoutParams(dp(64f).toInt(), dp(64f).toInt())
+                                    .apply { marginEnd = dp(10f).toInt() })
+                            addView(LinearLayout(this@MainActivity).apply {
+                                orientation = LinearLayout.VERTICAL
+                                addView(label(recipeTitle(result.preset, archive), 14f).apply {
+                                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                                })
+                                addView(label(result.reason, 12f, true).apply {
+                                    maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                                })
+                            }, LinearLayout.LayoutParams(0, -2, 1f))
                             setOnClickListener { showConfirmation(result.preset) }
                         }
-                        recommendationTiles.addView(tile, LinearLayout.LayoutParams(dp(156f).toInt(), -2)
+                        recommendationTiles.addView(tile, LinearLayout.LayoutParams(dp(248f).toInt(), -2)
                             .apply { marginEnd = dp(8f).toInt() })
                     }
                     refreshAction()
                 }
             }
         }
-        class RecipeCard(root: LinearLayout, val art: ImageView, val name: TextView) : androidx.recyclerview.widget.RecyclerView.ViewHolder(root)
+        class RecipeCard(root: LinearLayout, val art: ImageView, val name: TextView,
+                         val details: TextView, val summary: TextView, val marker: TextView) :
+            androidx.recyclerview.widget.RecyclerView.ViewHolder(root)
         fun renderRecipes() {
             val rows = visibleRecipes()
             cards.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<RecipeCard>() {
                 override fun getItemCount() = rows.size
                 override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecipeCard {
+                    // 与相机上滑同一左图右文（Otto 2026-12-23）：80dp 图 +
+                    // 标题单行/标签/摘要两行，行高约 92dp。
                     val art = ImageView(this@MainActivity).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-                    val name = label("", 12f).apply { gravity = Gravity.CENTER; maxLines = 2 }
-                    val card = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        isFocusable = true
-                        setPadding(dp(5f).toInt(), dp(4f).toInt(), dp(5f).toInt(), dp(3f).toInt())
-                        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(dp(108f).toInt(), -1).apply { marginEnd = dp(5f).toInt() }
-                        addView(art, LinearLayout.LayoutParams(-1, dp(94f).toInt()))
-                        addView(name, LinearLayout.LayoutParams(-1, 0, 1f))
+                    val name = label("", 14.5f).apply {
+                        setTypeface(null, android.graphics.Typeface.BOLD)
+                        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                     }
-                    return RecipeCard(card, art, name)
+                    val details = label("", 10.5f, true).apply {
+                        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                    }
+                    val summary = label("", 11.5f, true).apply {
+                        maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                    }
+                    val marker = label("", 11.5f)
+                    val card = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        isFocusable = true
+                        setPadding(dp(4f).toInt(), dp(6f).toInt(), dp(4f).toInt(), dp(6f).toInt())
+                        layoutParams = androidx.recyclerview.widget.RecyclerView.LayoutParams(-1, dp(92f).toInt())
+                        addView(art, LinearLayout.LayoutParams(dp(80f).toInt(), dp(80f).toInt()))
+                        addView(LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(10f).toInt(), 0, dp(2f).toInt(), 0)
+                            addView(name)
+                            addView(details, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2f).toInt() })
+                            addView(summary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3f).toInt() })
+                            addView(marker, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3f).toInt() })
+                        }, LinearLayout.LayoutParams(0, -2, 1f))
+                    }
+                    return RecipeCard(card, art, name, details, summary, marker)
                 }
                 override fun onBindViewHolder(holder: RecipeCard, position: Int) {
                     val item = rows[position]
                     holder.art.setBackgroundColor(getColor(R.color.surface_container_high))
-                    bindRecipePreview(holder.art, item)
+                    if (!bindRecipePreview(holder.art, item))
+                        MoonRecipeCoverFallback.bind(this@MainActivity, holder.art, item.id,
+                            archive.find(item)?.coverUrl)
                     holder.art.contentDescription = getString(R.string.moon_future_cover, recipeTitle(item, archive))
                     holder.name.text = recipeTitle(item, archive)
+                    holder.details.text = archive.discoveryTags(item, currentCategory)
+                        .map { recipeCopy(it) }.joinToString(" · ")
+                        .ifBlank { recipeCopy(item.recipe.category.label) }
+                    holder.summary.text = MoonRecipePresentation.summary(this@MainActivity, item) ?: ""
+                    holder.summary.visibility = if (holder.summary.text.isEmpty()) View.GONE else View.VISIBLE
+                    holder.marker.text = listOfNotNull(
+                        recipeCopy("当前默认").takeIf { item.id == gradePresets.selected().id },
+                        recipeCopy("★ 已收藏").takeIf { item.id in favoriteIds }
+                    ).joinToString(" · ")
+                    holder.marker.visibility = if (holder.marker.text.isEmpty()) View.GONE else View.VISIBLE
                     holder.itemView.setOnClickListener { showConfirmation(item) }
+                    holder.itemView.setOnLongClickListener {
+                        val next = favoriteIds.toMutableSet()
+                        val enable = if (!next.remove(item.id)) next.add(item.id) else false
+                        if (gradePresets.setFavorites(next)) {
+                            favoriteIds = next
+                            renderRecipes()
+                            showMoonNotice(if (enable) recipeCopy("已收藏") else recipeCopy("已取消收藏"))
+                        }
+                        true
+                    }
                 }
             }
-            cards.layoutParams = cards.layoutParams.apply { height = if (rows.isEmpty()) 0 else dp(132f).toInt() }
+            cards.layoutParams = cards.layoutParams.apply { height = if (rows.isEmpty()) 0 else dp(368f).toInt() }
         }
         fun refreshRecipeSelection() {
             val selected = chosen
@@ -8880,18 +9402,31 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     setOnClickListener { if (!busy) change() }
                 }, LinearLayout.LayoutParams(-2, dp(44f).toInt()))
             }
+            // 两级封顶：第一行大类，第二行只有双格时出现（作者代码）。
             tabs.removeAllViews()
-            selectableTabs.keys.forEach { category ->
-                addTab(tabs,category,currentCategory == category) {
-                    if (category != currentCategory) {
-                        currentCategory = category
+            val tops = (if (preset != null && startingCategory == null)
+                listOf(suppliedCategory) else emptyList()) +
+                MoonRecipeSubjects.topTabs().filter { top ->
+                    top in listOf(mine, "全部", "收藏") ||
+                        MoonRecipeSubjects.childrenOf(top).isNotEmpty()
+                }
+            tops.forEach { top ->
+                val selected = if (top == suppliedCategory) currentCategory == suppliedCategory
+                    else MoonRecipeSubjects.topOf(currentCategory) == top
+                addTab(tabs, top, selected) {
+                    val target = if (top == suppliedCategory) suppliedCategory
+                        else MoonRecipeSubjects.childrenOf(top).firstOrNull() ?: top
+                    if (target != currentCategory) {
+                        currentCategory = target
                         subjectTag = ""
                         renderTabs(); refreshRecipeSelection()
                     }
                 }
             }
-            val activeTab = selectableTabs.keys.indexOf(currentCategory).takeIf { it >= 0 }
-                ?.let(tabs::getChildAt)
+            val activeTab = tops.indexOfFirst { top ->
+                if (top == suppliedCategory) currentCategory == suppliedCategory
+                else MoonRecipeSubjects.topOf(currentCategory) == top
+            }.takeIf { it >= 0 }?.let(tabs::getChildAt)
             tabScroll.post {
                 if (activeTab != null && activeTab.parent === tabs) {
                     if (activeTab.left < tabScroll.scrollX) tabScroll.smoothScrollTo(activeTab.left, 0)
@@ -8900,12 +9435,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
             }
             detailTabs.removeAllViews()
-            val options = browseTagsByTab[currentCategory].orEmpty()
-            if (options.isNotEmpty()) {
-                (listOf("") + options).forEach { tag ->
-                    addTab(detailTabs,tag.ifEmpty { "不限" },subjectTag == tag) {
-                        if (subjectTag != tag) {
-                            subjectTag = tag
+            val authors = if (MoonRecipeSubjects.topOf(currentCategory) == "双格")
+                MoonRecipeSubjects.childrenOf("双格") else emptyList()
+            if (authors.size > 1) {
+                authors.forEach { author ->
+                    addTab(detailTabs, if (author == "双格") "全部" else author,
+                        currentCategory == author) {
+                        if (currentCategory != author) {
+                            currentCategory = author
+                            subjectTag = ""
                             renderTabs(); refreshRecipeSelection()
                         }
                     }
@@ -8913,6 +9451,49 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         }
         recipeSearch.doAfterTextChanged { if (!busy && !confirming) refreshRecipeSelection() }
+        refreshPack.setOnClickListener {
+            refreshPack.isEnabled = false
+            refreshPack.text = recipeCopy("刷新中…")
+            MoonDirectorGuidePack.fetch(this)
+            MoonPromptPack.fetch(this) { result ->
+                refreshPack.isEnabled = true
+                refreshPack.text = recipeCopy("刷新提示词库")
+                when (result) {
+                    is MoonPromptPack.FetchResult.Updated -> {
+                        choices = gradePresets.all()
+                        archive = gradePresets.archive
+                        favoriteIds = gradePresets.favoriteIds()
+                        renderTabs(); refreshRecipeSelection()
+                        showMoonNotice(recipeCopy("提示词库已更新到 v${result.version}"))
+                    }
+                    is MoonPromptPack.FetchResult.UpToDate ->
+                        showMoonNotice(recipeCopy("提示词库已是最新 v${result.version}"))
+                    MoonPromptPack.FetchResult.Failed ->
+                        showMoonNotice(recipeCopy("网络失败，继续用本地提示词库"))
+                }
+            }
+        }
+        viewPrompt.setOnClickListener {
+            val item = chosen ?: return@setOnClickListener
+            val cover = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                contentDescription = recipeCopy("参考图")
+            }
+            val hasCover = bindRecipePreview(cover, item) ||
+                MoonRecipeCoverFallback.bind(this, cover, item.id, archive.find(item)?.coverUrl)
+            val content = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16f).toInt(), dp(8f).toInt(), dp(16f).toInt(), dp(8f).toInt())
+                if (hasCover) addView(cover, LinearLayout.LayoutParams(-1, dp(320f).toInt()))
+                addView(label(MoonRecipePresentation.promptDetail(this@MainActivity, item), 13f)
+                    .apply { setPadding(0, dp(10f).toInt(), 0, 0) })
+            }
+            AlertDialog.Builder(this)
+                .setTitle(recipeTitle(item, archive))
+                .setView(android.widget.ScrollView(this).apply { addView(content) })
+                .setPositiveButton(recipeCopy("返回"), null)
+                .showMoonConfirmation(this)
+        }
         recommendation.setOnClickListener { askForRecommendations() }
         backToList.setOnClickListener { restoreList() }
         sheet.onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
@@ -9516,7 +10097,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 dialog.setTitle("尚未发送")
                     .setMessage("${details.ifBlank { "服务配置不可用，照片未发送。" }}\n\n" +
                         if (exactRoute) "可按原服务配置重新提交。" else "若要更换服务，请先取消本任务，再从相册发起。")
-                    .setNeutralButton("取消未发送任务") { _, _ ->
+                    .setNeutralButton("取消任务") { _, _ ->
                         AlertDialog.Builder(this).setTitle("取消这项未发送任务？")
                             .setMessage("只移除任务及临时副本，不删除相册原片。")
                             .setNegativeButton("返回", null)
@@ -9714,11 +10295,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val custom = recipeCovers.get(id)
         if (custom == null) {
             previews.clear(view)
-            val art = recipeReferenceArt(id)
-            view.setImageDrawable(art)
-            view.contentDescription = if (art != null && id.startsWith("ml-fx-"))
+            // 卡顿专项（1.5.26）：内置封面此前在主线程同步解码（列表逐行/
+            // 抽屉 12 卡），改走 MoonRecipeCoverFallback 后台解码+占位+
+            // tag 防复用错图；无内置封面返回 false 让调用方走 cover_url。
+            val hasBundled = gradePresets.archive.find(id)?.hasCurrentBundledCover != false &&
+                "$id.webp" in recipeArtFiles
+            if (!hasBundled) {
+                view.setImageDrawable(null)
+                view.contentDescription = null
+                return false
+            }
+            view.contentDescription = if (id.startsWith("ml-fx-"))
                 getString(R.string.moon_future_cover, preset.recipe.title) else null
-            return art != null
+            return MoonRecipeCoverFallback.bind(this, view, id, null)
         }
         view.contentDescription = if (id.startsWith("ml-fx-"))
             getString(R.string.moon_future_cover_user, preset.recipe.title) else null
@@ -9855,11 +10444,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (recordingBlocks()) return
         setDrawer(false)
         if (settingsOpen || deferCameraExit { showSettings(firstRun) }) return
+        val t0 = android.os.SystemClock.elapsedRealtime()
         stopCameraSession()
-        loadSettingsProfile(activeImageProfile())
-        updateSettingsContent()
-        settingsUi.show(if (firstRun) MoonSettingsPanel.Page.SERVICE else MoonSettingsPanel.Page.HOME)
         settingsOpen = true
+        // 界面先行：遮罩先出现并动画，面板构建/内容刷新延后一帧。
         binding.settingsOverlay.animate().cancel()
         binding.settingsOverlay.visibility = View.VISIBLE
         syncScreenOrientation()
@@ -9872,13 +10460,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             .setDuration(180L)
             .start()
         updateRotationSensorRegistration()
-        if (firstRun) {
-            settingsUi.apiKey.post { settingsUi.apiKey.requestFocus() }
+        binding.settingsOverlay.post {
+            if (isDestroyed || isFinishing || !settingsOpen) return@post
+            loadSettingsProfile(activeImageProfile())
+            updateSettingsContent()
+            if (firstRun || settingsUi.page == MoonSettingsPanel.Page.HOME) settingsUi.show(if (firstRun) MoonSettingsPanel.Page.SERVICE else MoonSettingsPanel.Page.HOME)
+            refreshGradeLabels()
+            refreshCameraSettingLabels()
+            android.util.Log.i("MoonPerf", "settings open ${android.os.SystemClock.elapsedRealtime() - t0}ms")
+            if (firstRun) settingsUi.apiKey.post { settingsUi.apiKey.requestFocus() }
         }
     }
 
     private fun hideSettings(animated: Boolean) {
         settingsOpen = false
+        updateDirectSummary()
         settingsUi.apiKey.clearFocus()
         binding.settingsOverlay.animate().cancel()
         if (!animated) {
@@ -10079,7 +10675,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun removeImageProfile() {
-        val profile = settingsProfile ?: return
+        val profile = settingsProfile ?: run { showMoonNotice("尚未选择 API 配置。先在上方选择或新增配置，再验证连接。", Toast.LENGTH_LONG); return }
         AlertDialog.Builder(this).setTitle(getString(R.string.moon_profile_remove_title, profile.draft.alias))
             .setMessage(R.string.moon_profile_remove_notice)
             .setNegativeButton(android.R.string.cancel, null)
@@ -10096,7 +10692,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun verifyImageProfile() {
-        val profile = settingsProfile ?: return
+        val profile = settingsProfile ?: run { showMoonNotice("尚未选择 API 配置。先在上方选择或新增配置，再验证连接。", Toast.LENGTH_LONG); return }
         if (profile.id in pendingProfileProbes) return
         if (providerDraftDirty()) { showMoonNotice(getString(R.string.moon_profile_save_first)); return }
         if (!MoonImageConnectionProbe.supports(profile.draft.provider)) {
@@ -10143,8 +10739,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             CaptureFlow.Kind.LIMIT -> "本次只保存原片"
             CaptureFlow.Kind.ORIGINAL -> "拍照不上传 · 尚未配置 AI"
         }
-        settingsUi.captureState(flow.kind.heading, detail)
-        settingsUi.presets.note(recipeTitle(default, gradePresets.archive))
+        if (settingsUiBuilt) {
+            settingsUi.captureState(flow.kind.heading, detail)
+            settingsUi.presets.note(recipeTitle(default, gradePresets.archive))
+        }
     }
 
     private fun showLaunchModeOptions() {
@@ -10175,6 +10773,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun refreshCameraSettingLabels() {
+        if (!settingsUiBuilt) return
         val videoInfo = if (videoMode) camera?.cameraInfo else null
         val videoPreference = videoInfo?.let(::preferredVideoEntries)
         val appliedSpec = selectedVideoSpec.takeIf { videoMode && videoInfo != null }
@@ -10283,6 +10882,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun showQueueOverview() {
+        // 进任务页顺带触发一轮自动恢复（暂停任务全自动恢复，1.5.21）。
+        runCatching { GenerationWorkScheduler.enqueue(this) }
         if (generationQueuePanel?.isShowing == true) {
             refreshOpenGenerationQueue?.invoke()
             return
@@ -10316,6 +10917,26 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             })
             if (jobs.isEmpty() && !completionRendered) body.addView(TextView(this).apply { text = "没有进行中的在线冲洗。外部成片请从对应照片导入。"; textSize = 13f })
+            val pausedCount = jobs.count { it.status == GenerationStatus.PAUSED }
+            if (pausedCount > 0) body.addView(TextView(this).apply {
+                text = "全部重试（$pausedCount）"
+                textSize = 15f
+                gravity = Gravity.CENTER
+                minHeight = dp(48f).toInt()
+                setPadding(0, dp(10f).toInt(), 0, dp(10f).toInt())
+                setOnClickListener {
+                    val (queued, skipped) = generationStore.prepareRetryAllPaused()
+                    if (queued > 0) runCatching { GenerationWorkScheduler.enqueue(this@MainActivity) }
+                    val skipNote = if (skipped.isEmpty()) ""
+                        else "；跳过 " + skipped.entries.joinToString("、") { "${it.value} 条（${it.key}）" }
+                    showMoonNotice(
+                        if (queued > 0) "已排队恢复 $queued 条暂停冲洗$skipNote。"
+                        else "没有可自动重试的暂停任务$skipNote。",
+                        Toast.LENGTH_LONG)
+                    rendered = null
+                    renderQueue()
+                }
+            })
             jobs.forEach { job ->
                 val item = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -10325,9 +10946,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 item.addView(TextView(this).apply { text = "${job.statusLabelWithElapsed()} · ${jobTitle(job)}"; textSize = 14f })
                 item.addView(TextView(this).apply {
                     text = when (job.status) {
-                        GenerationStatus.PROCESSING -> "正在处理 · ${job.provider.displayName}"
+                        GenerationStatus.PROCESSING -> "正在处理 · ${jobServiceLabel(job)}"
                         GenerationStatus.READY_TO_SAVE -> "正在另存为新版本"
-                        GenerationStatus.QUEUED -> "等待联网或可用冲洗名额"
+                        GenerationStatus.QUEUED -> "等待联网或可用冲洗名额 · ${jobServiceLabel(job)}"
                         GenerationStatus.PAUSED -> job.lastError?.takeIf { it.isNotBlank() }?.take(200) ?: "旧任务未记录具体原因"
                     }
                     textSize = 11.5f; setTextColor(getColor(R.color.muted_white))

@@ -347,6 +347,17 @@ internal fun AppCompatActivity.showMoonPresetManagement(
                 addView(art, LinearLayout.LayoutParams(-1, dp(180)))
             }
             addView(label(recipeTitle(p, archive), 25f, true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+            // 双格详情才出现双格/单格选择（Otto 2026-12-23），与选方案面板一致。
+            MoonDiptych.load(this@showMoonPresetManagement)
+            val isDiptychEntry = MoonDiptych.isDiptychEntry(metadata[p.id]?.section, p.recipe.direction)
+            if (isDiptychEntry && MoonDiptych.supports(p.recipe.direction)) {
+                addView(MoonDiptychSwitch(this@showMoonPresetManagement, ink, pageColor, muted) {}
+                    .apply { refresh(true) },
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            } else if (isDiptychEntry && MoonDiptych.mode == MoonDiptych.Mode.SINGLE) {
+                addView(label(recipeCopy("这条双格提示词不支持单格切分，将按双格原样冲洗"),
+                    12f, color = muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            }
             addView(label(recipeCopy(categoryLabel(p)), 13f, color = muted))
             MoonRecipePresentation.summary(this@showMoonPresetManagement, p)?.let { summary ->
                 addView(label(summary, 15f).apply { setLineSpacing(dp(4).toFloat(), 1f) },
@@ -423,8 +434,8 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             }
             val row = reusable ?: LinearLayout(this@showMoonPresetManagement).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(86)
-                setPadding(dp(2), dp(5), 0, dp(5))
+                minimumHeight = dp(92)
+                setPadding(dp(2), dp(6), 0, dp(6))
                 background = ripple(android.graphics.Color.TRANSPARENT, 12)
                 val art = FrameLayout(context).apply {
                     background = fill(raised, 10)
@@ -433,11 +444,13 @@ internal fun AppCompatActivity.showMoonPresetManagement(
                     addView(label(recipeCopy("月"), 20f, color = muted).apply { gravity = Gravity.CENTER }, FrameLayout.LayoutParams(-1, -1))
                     addView(TopAlignedPreview(context), FrameLayout.LayoutParams(-1, -1))
                 }
-                addView(art, LinearLayout.LayoutParams(dp(72), dp(72)))
+                // 与选方案面板同一左图右文：80dp 图 + 标题单行/标签/摘要两行。
+                addView(art, LinearLayout.LayoutParams(dp(80), dp(80)))
                 val meta = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(label("", 16f, true).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
-                    addView(label("", 12f, color = muted).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                    addView(label("", 14.5f, true).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                    addView(label("", 10.5f, color = muted).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+                    addView(label("", 11.5f, color = muted).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
                     addView(label(recipeCopy("当前默认"), 11f))
                 }
                 addView(meta, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(11) })
@@ -464,8 +477,15 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             }
             val meta = row.getChildAt(1) as LinearLayout
             (meta.getChildAt(0) as TextView).text = recipeTitle(p, archive)
-            (meta.getChildAt(1) as TextView).text = recipeCopy(categoryLabel(p))
-            meta.getChildAt(2).visibility = if (p.id == activeId) View.VISIBLE else View.GONE
+            (meta.getChildAt(1) as TextView).text =
+                archive.discoveryTags(p, state.tab).map { recipeCopy(it) }.joinToString(" · ")
+                    .ifBlank { recipeCopy(categoryLabel(p)) } +
+                    (if (p.id in favoriteIds) recipeCopy(" · ★ 已收藏") else "")
+            (meta.getChildAt(2) as TextView).text =
+                MoonRecipePresentation.summary(this@showMoonPresetManagement, p) ?: ""
+            meta.getChildAt(2).visibility =
+                if ((meta.getChildAt(2) as TextView).text.isEmpty()) View.GONE else View.VISIBLE
+            meta.getChildAt(3).visibility = if (p.id == activeId) View.VISIBLE else View.GONE
             row.setOnClickListener { guard("detail") { showDetail(p) } }
             row.isFocusable = true
             ViewCompat.setScreenReaderFocusable(row, true)

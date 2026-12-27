@@ -237,8 +237,7 @@
         android:layout_marginEnd="18dp"
         android:background="@drawable/control_pill_compact"
         android:gravity="center"
-        android:text="EV 0.0"
-        android:textColor="@color/chrome_fg"
+        android:text="EV 0.0" android:textColor="#E6FFFFFF"
         android:textSize="10.5sp"
         android:textStyle="bold"
         android:visibility="gone"
@@ -478,7 +477,6 @@
         android:maxWidth="180dp"
         android:paddingStart="10dp"
         android:paddingEnd="10dp"
-        android:textColor="@color/chrome_fg"
         android:textSize="10.5sp"
         android:visibility="gone"
         app:layout_constraintBottom_toTopOf="@id/captureRow"
@@ -493,27 +491,32 @@
         android:elevation="18dp" app:layout_constraintStart_toStartOf="@id/lensSelector"
         app:layout_constraintEnd_toEndOf="@id/lensSelector" app:layout_constraintBottom_toTopOf="@id/lensSelector" />
 
+    <TextView android:id="@+id/queueStatusDot" android:layout_width="wrap_content" android:layout_height="26dp"
+        android:minWidth="40dp" android:gravity="center" android:paddingHorizontal="9dp"
+        android:clickable="true" android:focusable="true" android:visibility="gone"
+        android:background="@drawable/pill_dark_translucent" android:textColor="#E6FFFFFF"
+        android:textSize="10.5sp" android:elevation="18dp" android:layout_marginStart="10dp"
+        android:contentDescription="冲洗队列"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/filterHandle" />
+
     <LinearLayout
         android:id="@+id/directorSwitchBar"
         android:layout_width="wrap_content"
         android:layout_height="48dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        android:background="@drawable/control_pill_compact"
         android:elevation="18dp"
-        android:layout_marginEnd="12dp"
+        android:layout_marginEnd="6dp"
         android:layout_marginBottom="4dp"
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintBottom_toTopOf="@id/filterHandle">
 
-        <androidx.appcompat.widget.SwitchCompat
+        <io.github.mooncam.app.MoonGlassSwitch
             android:id="@+id/directorSwitch"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:minWidth="52dp"
+            android:layout_width="44dp"
+            android:layout_height="28dp"
             android:contentDescription="构图导演开关" />
     </LinearLayout>
 
@@ -529,7 +532,7 @@
     <TextView
         android:id="@+id/videoMic" android:layout_width="58dp" android:layout_height="48dp"
         android:gravity="center" android:visibility="gone" android:clickable="true" android:focusable="true"
-        android:background="@drawable/control_pill_compact" android:textColor="@color/chrome_fg"
+        android:background="@drawable/pill_dark_translucent" android:textColor="#E6FFFFFF"
         android:elevation="17dp" android:text="@string/moon_camera_silent" android:layout_margin="10dp"
         app:layout_constraintStart_toStartOf="@id/viewfinderContainer"
         app:layout_constraintTop_toTopOf="@id/viewfinderContainer" />
@@ -537,7 +540,7 @@
     <TextView
         android:id="@+id/videoTimer" android:layout_width="80dp" android:layout_height="40dp"
         android:gravity="center" android:visibility="gone" android:elevation="17dp"
-        android:background="@drawable/control_pill_compact" android:textColor="@color/chrome_fg"
+        android:background="@drawable/pill_dark_translucent" android:textColor="#E6FFFFFF"
         android:text="● 00:00" android:layout_marginTop="10dp"
         app:layout_constraintStart_toStartOf="@id/viewfinderContainer"
         app:layout_constraintEnd_toEndOf="@id/viewfinderContainer"
@@ -589,6 +592,11 @@
             android:id="@+id/portraitLookButton"
             style="@style/BottomLookOption"
             android:text="@string/look_portrait_full" />
+
+        <TextView
+            android:id="@+id/toolsLookButton"
+            style="@style/BottomLookOption"
+            android:text="@string/moon_camera_tools" />
     </io.github.mooncam.app.MoonModeStrip>
 
     <FrameLayout android:id="@+id/retroFaceHost"
@@ -1127,7 +1135,6 @@
         android:maxLines="1"
         android:ellipsize="end"
         android:text="版本"
-        android:textColor="@color/chrome_fg"
         android:textSize="10.5sp"
 
         android:visibility="gone" />

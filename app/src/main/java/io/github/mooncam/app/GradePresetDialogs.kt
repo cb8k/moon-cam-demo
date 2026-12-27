@@ -128,9 +128,40 @@ class GradePresetDialogs(
         activity.recipeCopy(preset.recipe.category.label)
 
     private fun detail(preset: GradePreset, selectedId: String, temporary: Boolean, onUse: (GradePreset) -> Unit) {
+        // 与选方案面板详情一致：参考图大图 + 双格条目才出现双格/单格选择。
+        val optical = MoonOpticalChrome(activity)
+        val cover = ImageView(activity).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = activity.recipeCopy("参考图")
+        }
+        val hasCover = bindActualPreview?.invoke(cover, preset) == true ||
+            MoonRecipeCoverFallback.bind(activity, cover, preset.id, store.archive.find(preset)?.coverUrl)
+        MoonDiptych.load(activity)
+        val isDiptych = MoonDiptych.isDiptychEntry(store.archive.find(preset.id)?.section, preset.recipe.direction)
+        val showMode = isDiptych && MoonDiptych.supports(preset.recipe.direction)
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            if (hasCover) addView(cover, LinearLayout.LayoutParams(-1, dp(320)))
+            if (showMode) addView(
+                MoonDiptychSwitch(activity, optical.ink, optical.base, optical.quiet) {}
+                    .apply { refresh(true) },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            if (isDiptych && !showMode && MoonDiptych.mode == MoonDiptych.Mode.SINGLE)
+                addView(TextView(activity).apply {
+                    text = activity.recipeCopy("这条双格提示词不支持单格切分，将按双格原样冲洗")
+                    textSize = 12f; setTextColor(optical.quiet); setPadding(0, dp(10), 0, 0)
+                })
+            addView(TextView(activity).apply {
+                text = label(preset) + "\n\n" + MoonRecipePresentation.promptDetail(activity, preset)
+                textSize = 13f
+                setTextColor(optical.ink)
+                setPadding(0, dp(10), 0, 0)
+            })
+        }
         val builder = AlertDialog.Builder(activity)
             .setTitle(activity.recipeTitle(preset, store.archive))
-            .setMessage(label(preset) + "\n\n" + MoonRecipePresentation.promptDetail(activity, preset))
+            .setView(ScrollView(activity).apply { addView(content) })
             .setPositiveButton(if (temporary) activity.recipeCopy("仅本张使用") else activity.recipeCopy("设为默认")) { _, _ ->
                 if (!temporary && preset.recipe.creative && preset.id != selectedId && isAutoActive()) {
                     AlertDialog.Builder(activity).setTitle(activity.recipeCopy("将创意方案用于自动冲洗？"))
@@ -200,7 +231,7 @@ class GradePresetDialogs(
         }
         val info = TextView(activity).apply {
             text = activity.recipeCopy("保存到「我的提示词」，本机保存，不会上传。保存后可直接设为默认。")
-            textSize = 13f
+            textSize = 12f
             setPadding(0, dp(6), 0, dp(6))
         }
         column.addView(title)

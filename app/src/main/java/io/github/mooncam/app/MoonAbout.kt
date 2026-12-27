@@ -18,6 +18,9 @@ internal object MoonAbout {
         "AI 冲洗用你自己的 API 账号，照片副本直连所选服务商。配方、预算和用量都在本机管理。"
 
     const val CHANGELOG =
+        "1.5.13\n· 魅族等机型拍照修复：照片确认进系统相册\n· 冲洗方式改卡片选择，分辨率一目了然\n· 新增远程诊断日志开关（默认关，开启后异常自动上传定位）\n\n" +
+        "1.5.10\n· App 内更新多段并行下载，断点续传\n\n" +
+        "1.5.9\n· 机型兼容自动降级：任何手机都能拍，不再卡保存中\n· 广角不可用时明说原因\n\n" +
         "1.5.6\n· 拍照保存根治：原片先落盘，多帧合并改后台\n· 快门卡住 15 秒自动释放并明说，不再假保存\n· 设置里可导出拍摄链路日志定位问题\n\n" +
         "1.5.5\n· 全面基础排查修复：保存/覆盖失败不再损坏原图\n· 冲洗断网重试不再重复扣点，失败可重试\n· 分享相册彻底剥离位置信息，一批静默失败修复\n\n" +
         "1.5.4\n· 热修：拍照保存恢复，冲洗失败原图自动存回相册\n· App 内更新：设置里可检查并直接升级\n\n" +
@@ -38,7 +41,7 @@ internal object MoonAbout {
     }.getOrNull() ?: "—"
 
     fun versionCode(c: Context): Long = runCatching {
-        c.packageManager.getPackageInfo(c.packageName, 0).longVersionCode
+        c.packageManager.getPackageInfo(c.packageName, 0).let { if (android.os.Build.VERSION.SDK_INT >= 28) it.longVersionCode else @Suppress("DEPRECATION") it.versionCode.toLong() }
     }.getOrDefault(0L)
 
     /** Prefilled feedback mail; the user reviews and sends it themselves. */

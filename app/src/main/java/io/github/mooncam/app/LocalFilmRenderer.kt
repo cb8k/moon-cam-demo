@@ -2,7 +2,7 @@ package io.github.mooncam.app
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
+import io.github.mooncam.app.MoonImageDecoder as ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.util.Log
