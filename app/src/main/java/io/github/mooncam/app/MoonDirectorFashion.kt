@@ -537,6 +537,13 @@ internal class MoonDirectorGuideCard(context: Context, template: MoonDirectorTem
     init {
         setBackgroundColor(0xff262626.toInt())
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        // Otto 2026-12-30 no code-drawn imagery: real photo underlay,
+        // guide lines stay as the framing reference on top.
+        addView(ImageView(context).apply {
+            setImageResource(R.drawable.moon_pose_street)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = 0.45f
+        }, LayoutParams(-1,-1))
         addView(MoonDirectorOverlay(context).apply {
             update(template,null,false,false)
         }, LayoutParams(-1,-1))

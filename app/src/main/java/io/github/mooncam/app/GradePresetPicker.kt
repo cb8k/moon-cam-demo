@@ -928,29 +928,38 @@ private class GradePresetRow(context: Context, private val compact: Boolean, pri
  * 迟到的下载不会错图到已复用的行上。
  */
 /**
- * 无封面/封面加载中/加载失败的占位（QA UI-11）：灰面+「月」字，
- * 日间不用纯白、夜间不用纯黑，任何时候都不是一整块空白。
+ * 无封面/封面加载中/加载失败的占位（Otto 2026-12-30：不要出现任何
+ * 代码图）：真实夜街样图压暗作底，加载中/失败都不露灰面字块，
+ * 任何时候都不是一整块空白。
  */
 internal class MoonCoverPlaceholder(context: Context) : android.graphics.drawable.Drawable() {
-    private val day = MoonAppearance.isDay(context)
-    private val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (day) 0xffdedede.toInt() else 0xff26262a.toInt()
+    private val bitmap: android.graphics.Bitmap? = runCatching {
+        android.graphics.BitmapFactory.decodeResource(
+            context.resources, R.drawable.moon_film_sample_night)
+    }.getOrNull()
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        colorFilter = android.graphics.ColorMatrixColorFilter(
+            android.graphics.ColorMatrix().apply { setScale(0.55f, 0.55f, 0.6f, 1f) })
     }
-    private val glyph = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = if (day) 0xff8a8a8a.toInt() else 0xff9a9aa2.toInt()
-        textAlign = android.graphics.Paint.Align.CENTER
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-    }
+    private val fill = android.graphics.Paint().apply { color = 0xff1c1c20.toInt() }
     override fun draw(canvas: android.graphics.Canvas) {
         val r = minOf(bounds.width(), bounds.height()) * 0.08f
-        canvas.drawRoundRect(android.graphics.RectF(bounds), r, r, fill)
-        glyph.textSize = minOf(bounds.width(), bounds.height()) * 0.34f
-        val y = bounds.exactCenterY() - (glyph.descent() + glyph.ascent()) / 2f
-        canvas.drawText("月", bounds.exactCenterX(), y, glyph)
+        val rect = android.graphics.RectF(bounds)
+        canvas.save()
+        canvas.clipPath(android.graphics.Path().apply { addRoundRect(rect, r, r, android.graphics.Path.Direction.CW) })
+        canvas.drawRect(rect, fill)
+        bitmap?.let { bmp ->
+            // center-crop the real sample into the tile
+            val scale = maxOf(bounds.width().toFloat() / bmp.width, bounds.height().toFloat() / bmp.height)
+            val w = bmp.width * scale; val h = bmp.height * scale
+            val left = bounds.exactCenterX() - w / 2f; val top = bounds.exactCenterY() - h / 2f
+            canvas.drawBitmap(bmp, null, android.graphics.RectF(left, top, left + w, top + h), paint)
+        }
+        canvas.restore()
     }
-    override fun setAlpha(alpha: Int) { fill.alpha = alpha; glyph.alpha = alpha }
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha; fill.alpha = alpha }
     override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
-        fill.colorFilter = colorFilter; glyph.colorFilter = colorFilter
+        paint.colorFilter = colorFilter
     }
     @Deprecated("Drawable opacity") override fun getOpacity() = android.graphics.PixelFormat.OPAQUE
 }
