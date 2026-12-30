@@ -2,6 +2,7 @@ package io.github.mooncam.app
 
 import android.content.Context
 import android.view.View
+import androidx.appcompat.app.AppCompatDelegate
 import org.json.JSONObject
 import java.util.Locale
 
@@ -15,10 +16,14 @@ internal object MoonI18n {
         !c.resources.configuration.locales[0].language.startsWith("zh")
 
     /** Current UI language bucket: zh / en / fr / ja (others fall back to en). */
-    fun lang(c: Context): String =
-        when (c.resources.configuration.locales[0].language) {
+    fun lang(c: Context): String {
+        // Per-app language first: Worker/applicationContext may still carry
+        // the system locale (notification copy stayed Chinese in 1.5.41).
+        val appLang = runCatching { AppCompatDelegate.getApplicationLocales().get(0)?.language }.getOrNull()
+        return when (appLang ?: c.resources.configuration.locales[0].language) {
             "zh" -> "zh"; "fr" -> "fr"; "ja" -> "ja"; else -> "en"
         }
+    }
 
     // Central hardcoded-copy dictionary (assets/i18n-dict.json):
     // Chinese source -> [en, fr, ja]. Built 2026-12-29 i18n audit from
@@ -42,7 +47,7 @@ internal object MoonI18n {
                     if (a.length() >= 3) map[k] = arrayOf(a.optString(0), a.optString(1), a.optString(2))
                 }
             }
-            templates = map.entries.filter { it.key.contains("\${") }
+            templates = map.entries.filter { it.key.contains("$") }
                 .sortedByDescending { it.key.length }
                 .map { it.key to it.value }
             dict = map
@@ -69,7 +74,7 @@ internal object MoonI18n {
         d[s]?.get(idx)?.takeIf { it.isNotBlank() }?.let { trCache[cacheKey] = it; return it }
         // Template: key contains ${...}; match literal segments in order.
         for ((key, vals) in templates) {
-            val parts = key.split(Regex("\\\$\\{[^}]*\\}"))
+            val parts = key.split(Regex("(?<!%\\d)\\\$\\{[^}]*\\}|(?<!%\\d)\\\$[A-Za-z_][A-Za-z0-9_]*"))
             if (parts.size < 2) continue
             var pos = 0; val captured = mutableListOf<String>(); var ok = true
             for ((i, part) in parts.withIndex()) {
@@ -80,13 +85,14 @@ internal object MoonI18n {
                 pos = at + part.length
             }
             if (!ok) continue
+            if (parts.first().isEmpty() && captured.firstOrNull()?.let { HAN.containsMatchIn(it) } == true) continue
             if (parts.last().isNotEmpty() && pos != s.length) continue
             if (parts.last().isEmpty() && pos > s.length) continue
             if (captured.size != parts.size - 1) {
                 if (parts.last().isEmpty()) captured += s.substring(pos) else continue
             }
             var out = vals[idx]; var n = 0
-            out = Regex("\\\$\\{[^}]*\\}").replace(out) {
+            out = Regex("(?<!%\\d)\\\$\\{[^}]*\\}|(?<!%\\d)\\\$[A-Za-z_][A-Za-z0-9_]*").replace(out) {
                 captured.getOrNull(n++) ?: it.value
             }
             if (out.isNotBlank()) { trCache[cacheKey] = out; return out }

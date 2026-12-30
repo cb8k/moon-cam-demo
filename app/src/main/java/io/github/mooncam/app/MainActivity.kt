@@ -6519,7 +6519,7 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
                 else "_self_" + activeImageModel(directProvider) + "_" + aiDirectResolution().longEdge
             if (framePrefs.getString(acknowledged, null) != authorizedRevision) {
                 AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "启用 AI 直出"))
-                    .setMessage(if (MoonSaveOptions.keepDirectOriginal(this)) {
+                    .setMessage(MoonI18n.tr(this, if (MoonSaveOptions.keepDirectOriginal(this)) {
                         if (MoonCloud.enabled(this))
                             "按下快门会先保存原片，再发到官方冲洗（${MoonCloud.model(this).label} · ${MoonCloud.resolution(this)}），每张扣 ${MoonCloud.pointsFor(this)} 点，失败自动退点。原片不覆盖。"
                         else "按下快门会先保存原片，再向 ${directProvider.displayName} · ${activeImageModel(directProvider)} 发送一份图片副本。服务可能收费，实际以服务商账单为准。"
@@ -6527,7 +6527,7 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
                         if (MoonCloud.enabled(this))
                             "已按设置不保留原图：按下快门直接发到官方冲洗（${MoonCloud.model(this).label} · ${MoonCloud.resolution(this)}），每张扣 ${MoonCloud.pointsFor(this)} 点，失败自动退点。原图不进相册，生成失败也找不回。"
                         else "已按设置不保留原图：按下快门直接向 ${directProvider.displayName} · ${activeImageModel(directProvider)} 发送照片。原图不进相册，生成失败也找不回。服务可能收费，实际以服务商账单为准。"
-                    })
+                    }))
                     .setPositiveButton(MoonI18n.tr(this, "确认并拍摄")) { _, _ ->
                         if (editingProvider() == directProvider &&
                             imageConfigRevision(directProvider) == authorizedRevision && directCapture) {
@@ -8197,7 +8197,7 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
                     YearMonth.from(java.time.Instant.ofEpochMilli(it.sortTime).atZone(zone)).toString()
                 }.toSortedMap(compareByDescending { it })
                 groups.forEach { (key, photos) ->
-                    val month = MoonTimelineMonth(key, budgetMonthLabel(key).lowercase(Locale.US), photos.size)
+                    val month = MoonTimelineMonth(key, budgetMonthLabel(key), photos.size)
                     add(MoonTimelineRow.Header(month))
                     photos.asSequence().map(::timelineTile).chunked(3).forEach { add(MoonTimelineRow.Photos(month, it)) }
                 }
@@ -8236,6 +8236,7 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
         if (binding.stickyMonthHeader.tag != sticky.month.key) {
             binding.stickyMonthHeader.tag = sticky.month.key
             binding.stickyMonthTitle.text = sticky.month.title
+            binding.stickyMonthTitle.requestLayout()
         }
         val count = resources.getQuantityString(R.plurals.moon_photo_count, sticky.month.count, sticky.month.count)
         if (binding.stickyMonthSubtitle.text != count) binding.stickyMonthSubtitle.text = count
@@ -8262,7 +8263,7 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
             else if (isAi) "AI 成片" else if (group.cover.role == RollEntry.Role.LOCAL)
             resultDetails[group.cover.key]?.title?.takeIf { it.isNotBlank() } ?: "本地滤镜"
             else status ?: if (notYetDeveloped) "原片 · 尚未冲洗" else "原片"
-        val description = if (isAi) "打开 AI 成片" else if (status != null) "打开原片，$status"
+        val description = if (isAi) "打开 AI 成片" else if (status != null) "打开原片，${MoonI18n.tr(this, status)}"
             else if (notYetDeveloped) "打开原片，尚未冲洗" else "打开原片"
         val uri = when (item) {
             is ViewerItem.Pending -> Uri.fromFile(File(item.generation.previewPath))
@@ -8431,7 +8432,7 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
         }
         val labels = (if (virtualRoot == null) emptyList() else listOf("原片")) + entries.map { entry ->
             when (val item = entry.value) {
-                is ViewerItem.Pending -> "${item.generation.statusLabelWithElapsed()} · ${jobTitle(item.generation)}"
+                is ViewerItem.Pending -> "${item.generation.statusLabelWithElapsed(this)} · ${jobTitle(item.generation)}"
                 is ViewerItem.Saved -> savedVersionLabel(item, group, withTitle = true)
             }
         }
@@ -8816,7 +8817,7 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
     }
 
     private fun refreshPendingBadge(job: PendingGeneration) {
-        showResultPreview(Uri.fromFile(File(job.previewPath)), "原片 · ${job.status.label()}")
+        showResultPreview(Uri.fromFile(File(job.previewPath)), "原片 · ${job.status.label(this)}")
         updateResultActions(canShare = false, canDelete = job.status == GenerationStatus.PAUSED)
     }
 
@@ -8900,11 +8901,11 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
         val active = pendingGenerations.count { it.status != GenerationStatus.PAUSED }
         val paused = pendingGenerations.size - active
         binding.timelineQueueButton.visibility = if (active + paused > 0) View.VISIBLE else View.GONE
-        binding.timelineQueueButton.text = when {
+        binding.timelineQueueButton.text = MoonI18n.tr(this, when {
             active > 0 -> "● 冲洗中 $active"
             paused > 0 -> "● 已暂停 $paused"
             else -> "冲洗队列"
-        }
+        })
         // 相机页队列状态点（1.5.25）：不锁死拍摄，点进队列页；失败/暂停同属暂停态。
         binding.queueStatusDot.visibility = if (active + paused > 0) View.VISIBLE else View.GONE
         binding.queueStatusDot.text = when {
@@ -8913,9 +8914,9 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
             else -> "⏸ $paused"
         }
         binding.queueStatusDot.contentDescription =
-            MoonI18n.tr(this, "冲洗队列，") + queueSummary(pendingGenerations).ifBlank { "没有任务" }
+            MoonI18n.tr(this, "冲洗队列，") + queueSummary(this, pendingGenerations).ifBlank { "没有任务" }
         binding.timelineQueueButton.contentDescription =
-            MoonI18n.tr(this, "冲洗队列，") + queueSummary(pendingGenerations).ifBlank { "没有任务" }
+            MoonI18n.tr(this, "冲洗队列，") + queueSummary(this, pendingGenerations).ifBlank { "没有任务" }
     }
 
     private fun updateProcessingIndicators() {
@@ -8936,14 +8937,14 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
                 binding.resultProcessingIndicator.visibility = View.VISIBLE
                 val pending = (currentItem as ViewerItem.Pending).generation
                 val isPaused = pending.status == GenerationStatus.PAUSED
-                binding.resultProcessingText.text = when (pending.status) {
+                binding.resultProcessingText.text = MoonI18n.tr(this, when (pending.status) {
                     GenerationStatus.PAUSED -> "冲洗已暂停 · 查看原因"
                     GenerationStatus.QUEUED -> if (pending.autoRecoverRounds > 0)
-                        "恢复冲洗中 · ${jobServiceLabel(pending)}"
-                    else "等待联网或可用冲洗名额 · ${jobServiceLabel(pending)}"
-                    GenerationStatus.PROCESSING -> "正在处理 · ${jobServiceLabel(pending)}"
+                        "恢复冲洗中 · ${jobServiceLabel(this, pending)}"
+                    else "等待联网或可用冲洗名额 · ${jobServiceLabel(this, pending)}"
+                    GenerationStatus.PROCESSING -> "正在处理 · ${jobServiceLabel(this, pending)}"
                     GenerationStatus.READY_TO_SAVE -> "正在保存成片"
-                }
+                })
                 if (isPaused) {
                     binding.resultProcessingAnimation.stop()
                     binding.generationEffect.stop()
@@ -9521,7 +9522,7 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
                 confirming && !sourceReadable -> recipeCopy("照片暂不可读，未发送。")
                 confirming && provider != null && MoonCloud.enabled(this@MainActivity) ->
                     getString(R.string.moon_official_note,
-                        MoonCloud.model(this@MainActivity).label,
+                        MoonI18n.tr(this@MainActivity, MoonCloud.model(this@MainActivity).label),
                         MoonCloud.resolution(this@MainActivity),
                         MoonCloud.pointsFor(this@MainActivity),
                         MoonCloud.cachedPoints(this@MainActivity)?.let {
@@ -9535,12 +9536,12 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
                 else -> ""
             }
             cloudQuota.visibility = if (confirming && provider != null && MoonCloud.enabled(this@MainActivity)) View.VISIBLE else View.GONE
-            info.text = existingJob?.let { "$target\n${it.status.label()} · ${jobTitle(it)}" }
+            info.text = existingJob?.let { "$target\n${it.status.label(this)} · ${jobTitle(it)}" }
                 ?: pending?.let { "$target\n" + getString(R.string.moon_recipe_external, it.title) }
                 ?: chosen?.takeIf { confirming }?.let {
                     val title = "$target\n" + getString(R.string.moon_recipe_title_format, recipeTitle(it, archive))
                     MoonRecipePresentation.summary(this, it)?.let { summary -> "$title\n$summary" } ?: title
-                } ?: paused?.let { "$target\n${it.status.label()} · ${jobTitle(it)}" } ?: target
+                } ?: paused?.let { "$target\n${it.status.label(this)} · ${jobTitle(it)}" } ?: target
         }
         fun showConfirmation(recipe: GradePreset) {
             if (busy || confirming || !sheet.isShowing || !samePhoto() || pending != null) return
@@ -10480,7 +10481,7 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
         val dialog = AlertDialog.Builder(this)
             .setTitle(MoonI18n.tr(this, "官方冲洗未完成"))
             .setMessage(
-                MoonI18n.tr(this, "方案：${jobTitle(current)}\n服务：${jobServiceLabel(current)}") +
+                MoonI18n.tr(this, "方案：${jobTitle(current)}\n服务：${jobServiceLabel(this, current)}") +
                     (if (current.resultWidth > 0) MoonI18n.tr(this, "\n实际分辨率：${current.resultWidth}×${current.resultHeight}") else "") +
                     MoonI18n.tr(this, "\n原因：") +
                     MoonI18n.tr(this, details.ifBlank { "没记录具体原因。" }) +
@@ -10694,7 +10695,7 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
             GenerationPausedAction.REVIEW_CHARGES -> {
                 val canRetry = File(current.sourcePath).isFile && samePausedRoute(current)
                 dialog.setTitle(MoonI18n.tr(this, "这张冲洗未完成"))
-                    .setMessage(MoonI18n.tr(this, "方案：${jobTitle(current)}\n服务：${jobServiceLabel(current)}\n原因：")+
+                    .setMessage(MoonI18n.tr(this, "方案：${jobTitle(current)}\n服务：${jobServiceLabel(this, current)}\n原因：")+
                         MoonI18n.tr(this, details.ifBlank { "旧任务未记录具体原因，无法判断是图片、提示词还是服务问题。" }) +
                         MoonI18n.tr(this, "\n\n扣点去向：自备服务未扣 Moon 点数，服务商是否计费以其账单为准。\n请先核对服务商记录或账单。")+
                         MoonI18n.tr(this, if (canRetry) "不会自动重发。" else "当前原配置或临时副本不可用，请从相册原片调整后重新发起。"))
@@ -11514,9 +11515,9 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
         settingsUi.cloudMode.value(if (on) "开启" else "关闭")
         settingsUi.cloudMode.note(if (on) "成片由官方暗房处理，原片保留" else "仅本地滤镜，不扣点")
         settingsUi.cloudBalance.value(MoonCloud.cachedPoints(this)?.let { "$it 点" } ?: "未查")
-        settingsUi.cloudModel.value("${MoonCloud.model(this).label} · ${MoonCloud.resolution(this)}")
+        settingsUi.cloudModel.value("${MoonI18n.tr(this, MoonCloud.model(this).label)} · ${MoonCloud.resolution(this)}")
         settingsUi.cloudModel.note(MoonI18n.tr(this, "每张扣 ${MoonCloud.pointsFor(this)} 点 · ") + MoonI18n.tr(this, MoonCloud.etaText(MoonCloud.model(this).id)))
-        settingsUi.service.note(if (on) "官方冲洗 · ${MoonCloud.model(this).label}"
+        settingsUi.service.note(if (on) MoonI18n.tr(this, "官方冲洗") + " · " + MoonI18n.tr(this, MoonCloud.model(this).label)
             else activeImageProfile()?.draft?.alias ?: getString(R.string.moon_profile_local))
         updateDirectSummary()
     }
@@ -11665,7 +11666,7 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
             row.addView(android.widget.LinearLayout(this).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
                 addView(android.widget.TextView(this@MainActivity).apply {
-                    text = model.label
+                    text = MoonI18n.tr(this@MainActivity, model.label)
                     textSize = 14f
                     setTextColor(ink)
                 })
@@ -11846,16 +11847,16 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
                     minimumHeight = dp(65f).toInt()
                     setPadding(0, dp(7f).toInt(), 0, dp(7f).toInt())
                 }
-                item.addView(TextView(this).apply { text = "${job.statusLabelWithElapsed()} · ${jobTitle(job)}"; textSize = 14f })
+                item.addView(TextView(this).apply { text = "${job.statusLabelWithElapsed(this@MainActivity)} · ${jobTitle(job)}"; textSize = 14f })
                 item.addView(TextView(this).apply {
-                    text = when (job.status) {
-                        GenerationStatus.PROCESSING -> "正在处理 · ${jobServiceLabel(job)}"
+                    text = MoonI18n.tr(this@MainActivity, when (job.status) {
+                        GenerationStatus.PROCESSING -> "正在处理 · ${jobServiceLabel(this@MainActivity, job)}"
                         GenerationStatus.READY_TO_SAVE -> if (job.resultWidth > 0)
                             "正在另存为新版本 · 实际 ${job.resultWidth}×${job.resultHeight}"
                         else "正在另存为新版本"
-                        GenerationStatus.QUEUED -> "等待联网或可用冲洗名额 · ${jobServiceLabel(job)}"
+                        GenerationStatus.QUEUED -> "等待联网或可用冲洗名额 · ${jobServiceLabel(this@MainActivity, job)}"
                         GenerationStatus.PAUSED -> job.lastError?.takeIf { it.isNotBlank() }?.take(200) ?: "旧任务未记录具体原因"
-                    }
+                    })
                     textSize = 11.5f; setTextColor(getColor(R.color.muted_white))
                 })
                 if (job.status == GenerationStatus.PAUSED) item.addView(TextView(this).apply {

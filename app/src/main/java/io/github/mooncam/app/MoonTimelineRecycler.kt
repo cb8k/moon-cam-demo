@@ -243,7 +243,7 @@ internal class MoonTimelineRecycler(
 
     override fun onCreateViewHolder(parent: ViewGroup, type: Int): RecyclerView.ViewHolder = when (type) {
         0 -> {
-            val title = text(16f, R.color.chrome_fg).apply { setTypeface(null, Typeface.BOLD); includeFontPadding = false }
+            val title = text(16f, R.color.chrome_fg).apply { setTypeface(null, Typeface.BOLD); includeFontPadding = false; minWidth = dp(168); ellipsize = null }
             val count = text(12f, R.color.muted_white).apply { setPadding(dp(10), 0, 0, 0) }
             val root = LinearLayout(context).apply {
                 layoutParams = RecyclerView.LayoutParams(-1, dp(40))
