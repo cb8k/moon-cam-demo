@@ -1,7 +1,5 @@
 package io.github.mooncam.app
 
-internal fun jobServiceLabel(job: PendingGeneration): String = job.provider.displayName
-
 internal fun GenerationStatus.label() = when (this) {
     GenerationStatus.QUEUED -> "已排队"
     GenerationStatus.PROCESSING -> "冲洗中"
@@ -18,6 +16,13 @@ internal fun queueSummary(jobs: List<PendingGeneration>): String {
         counts[status]?.let { "${status.label()} $it" }
     }.joinToString(" · ")
 }
+
+/** 队列/版本列表里显示的服务名；官方任务不再借用占位服务商名。 */
+internal fun jobServiceLabel(job: PendingGeneration): String =
+    if (job.isCloud) {
+        val res = job.cloudResolution?.takeIf { it.isNotBlank() }
+        "官方冲洗 · ${MoonCloud.modelLabel(job.cloudModel)}" + (res?.let { " · $it" } ?: "")
+    } else job.provider.displayName
 
 /** 冲洗中带已等待秒数：卡住时用户能看出等了多久，不再无限旋转无进度。 */
 internal fun PendingGeneration.statusLabelWithElapsed(nowMs: Long = System.currentTimeMillis()): String =

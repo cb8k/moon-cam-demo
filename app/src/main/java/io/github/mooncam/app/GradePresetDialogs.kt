@@ -4,6 +4,7 @@ import android.net.Uri
 import android.text.InputFilter
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.widget.ArrayAdapter
 import android.widget.Spinner
@@ -74,7 +75,7 @@ class GradePresetDialogs(
         managementState.first = 0
         managementState.offset = 0
         managementState.focusId = preset.id
-        open(store.selected().id, temporary = false, onUse)
+        open(store.selectedOrNull()?.id ?: "", temporary = false, onUse)
     }
 
     private fun offerSavedReview(preset: GradePreset, onUse: (GradePreset) -> Unit) {
@@ -88,7 +89,7 @@ class GradePresetDialogs(
         runCatching { openGuarded(selectedId, temporary, onUse) }.onFailure { error ->
             MoonErrorLog.record(activity, "preset-library",
                 "${error.javaClass.simpleName}: ${error.message}")
-            activity.showMoonNotice("方案库没打开，方案数据没动。稍后再试，或在关于页发错误报告。")
+            activity.showMoonNotice(activity.recipeCopy("方案库没打开，方案数据没动。稍后再试，或在关于页发错误报告。"))
         }
     }
 
@@ -113,9 +114,9 @@ class GradePresetDialogs(
                 else edit(null, selectedId, false, onUse, preset.recipe)
             },
             onMakeDefault = { preset, done ->
-                if (preset.recipe.creative && preset.id != store.selected().id && isAutoActive()) {
+                if (preset.recipe.creative && preset.id != store.selectedOrNull()?.id && isAutoActive()) {
                     AlertDialog.Builder(activity).setTitle(activity.recipeCopy("将创意方案用于自动冲洗？"))
-                        .setMessage("之后拍摄会自动发送副本，按「${preset.recipe.title}」改图。")
+                        .setMessage(activity.getString(R.string.moon_auto_creative_msg, preset.recipe.title))
                         .setNegativeButton(activity.recipeCopy("取消"), null).setPositiveButton(activity.recipeCopy("设为默认")) { _, _ ->
                             if (activate(preset, false, onUse)) done()
                         }.showMoonConfirmation(activity, forceModern = true)
@@ -124,40 +125,37 @@ class GradePresetDialogs(
         )
     }
 
-    private fun label(preset: GradePreset): String =
-        activity.recipeCopy(preset.recipe.category.label)
-
     private fun detail(preset: GradePreset, selectedId: String, temporary: Boolean, onUse: (GradePreset) -> Unit) {
         // 与选方案面板详情一致：参考图大图 + 双格条目才出现双格/单格选择。
-        val optical = MoonOpticalChrome(activity)
         val cover = ImageView(activity).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = activity.recipeCopy("参考图")
         }
+        cover.background = MoonCoverPlaceholder(activity)
+        var coverView: ImageView? = null
         val hasCover = bindActualPreview?.invoke(cover, preset) == true ||
-            MoonRecipeCoverFallback.bind(activity, cover, preset.id, store.archive.find(preset)?.coverUrl)
+            MoonRecipeCoverFallback.bind(activity, cover, preset.id, store.archive.find(preset)?.localizedCoverUrl(activity)?.takeIf { it.isNotBlank() } ?: preset.localizedCoverUrl(activity)) { ok ->
+                if (!ok) coverView?.visibility = View.GONE
+            }
         MoonDiptych.load(activity)
         val isDiptych = MoonDiptych.isDiptychEntry(store.archive.find(preset.id)?.section, preset.recipe.direction)
         val showMode = isDiptych && MoonDiptych.supports(preset.recipe.direction)
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(8))
-            if (hasCover) addView(cover, LinearLayout.LayoutParams(-1, dp(320)))
+            if (hasCover) { coverView = cover; addView(cover, LinearLayout.LayoutParams(-1, dp(320))) }
             if (showMode) addView(
-                MoonDiptychSwitch(activity, optical.ink, optical.base, optical.quiet) {}
+                // 弹窗恒深色底，开关/正文用浅色（QA UI-03 日间深字压深底）。
+                MoonDiptychSwitch(activity, 0xffe8e8ec.toInt(), 0xff141416.toInt(), 0xffb8b8c0.toInt()) {}
                     .apply { refresh(true) },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             if (isDiptych && !showMode && MoonDiptych.mode == MoonDiptych.Mode.SINGLE)
                 addView(TextView(activity).apply {
                     text = activity.recipeCopy("这条双格提示词不支持单格切分，将按双格原样冲洗")
-                    textSize = 12f; setTextColor(optical.quiet); setPadding(0, dp(10), 0, 0)
+                    textSize = 12f; setTextColor(0xffb8b8c0.toInt()); setPadding(0, dp(10), 0, 0)
                 })
-            addView(TextView(activity).apply {
-                text = label(preset) + "\n\n" + MoonRecipePresentation.promptDetail(activity, preset)
-                textSize = 13f
-                setTextColor(optical.ink)
-                setPadding(0, dp(10), 0, 0)
-            })
+            // 不再重复分类行（QA UI-13）：标题已在弹窗标题，正文直接提示词。
+            addView(MoonPromptTranslate.detailView(activity, preset))
         }
         val builder = AlertDialog.Builder(activity)
             .setTitle(activity.recipeTitle(preset, store.archive))
@@ -165,7 +163,7 @@ class GradePresetDialogs(
             .setPositiveButton(if (temporary) activity.recipeCopy("仅本张使用") else activity.recipeCopy("设为默认")) { _, _ ->
                 if (!temporary && preset.recipe.creative && preset.id != selectedId && isAutoActive()) {
                     AlertDialog.Builder(activity).setTitle(activity.recipeCopy("将创意方案用于自动冲洗？"))
-                        .setMessage("之后拍摄会自动发送副本，按「${preset.recipe.title}」改图。")
+                        .setMessage(activity.getString(R.string.moon_auto_creative_msg, preset.recipe.title))
                         .setNegativeButton(activity.recipeCopy("取消"), null).setPositiveButton(activity.recipeCopy("设为默认")) { _, _ ->
                             activate(preset, false, onUse)
                         }.showMoonConfirmation(activity, forceModern = true)
@@ -201,6 +199,7 @@ class GradePresetDialogs(
         fun returnToLibrary() { if (!quick) open(selectedId, temporary, onUse) }
         val title = EditText(activity).apply {
             hint = activity.recipeCopy("名称（可选）")
+            setTextColor(0xffe8e8ec.toInt()); setHintTextColor(0xffb8b8c0.toInt())
             isSingleLine = true
             filters = arrayOf(InputFilter.LengthFilter(32))
             setText(restored?.title ?: originalTitle)
@@ -209,29 +208,56 @@ class GradePresetDialogs(
             text = activity.recipeCopy("从剪贴板粘贴")
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
             minHeight = dp(48)
-            setTextColor(activity.getColor(R.color.chrome_fg))
+            setTextColor(0xffe8e8ec.toInt())
         }
         val direction = EditText(activity).apply {
             hint = activity.recipeCopy("提示词，例如：保留蓝紫舞台光，压低 LED 高光，肤色不要偏红。")
+            setTextColor(0xffe8e8ec.toInt()); setHintTextColor(0xffb8b8c0.toInt())
             gravity = Gravity.TOP or Gravity.START
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             minLines = 3
             maxLines = 7
-            filters = arrayOf(InputFilter.LengthFilter(6000))
+            filters = arrayOf(InputFilter.LengthFilter(12000))
             setText(restored?.text ?: importedText ?: originalText)
+        }
+        // 生成方式 Spinner（QA UI-09）：明说它不是场景分类、真实作用
+        // 是决定生成模板，保存后只进「我的提示词」不进场景页签。
+        val categoryHeading = TextView(activity).apply {
+            text = activity.recipeCopy("生成方式（不是场景分类）")
+            textSize = 12f
+            setTextColor(0xffb8b8c0.toInt())
+            setPadding(0, dp(10), 0, 0)
         }
         val category = Spinner(activity).apply {
             minimumHeight = dp(48)
-            contentDescription = activity.recipeCopy("方案分类")
-            adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_item, PresetCategory.entries.map { activity.recipeCopy(it.label) }).apply {
-                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            contentDescription = activity.recipeCopy("生成方式（不是场景分类）")
+            adapter = ArrayAdapter(activity, R.layout.moon_spinner_item,
+                PresetCategory.entries.map { MoonRecipePresentation.categoryLabel(activity, it) }).apply {
+                setDropDownViewResource(R.layout.moon_spinner_dropdown_item)
             }
             setSelection((restored?.category ?: originalCategory).coerceIn(PresetCategory.entries.indices))
         }
-        val info = TextView(activity).apply {
-            text = activity.recipeCopy("保存到「我的提示词」，本机保存，不会上传。保存后可直接设为默认。")
+        val categoryHint = TextView(activity).apply {
             textSize = 12f
+            setTextColor(0xffb8b8c0.toInt())
+            setPadding(0, dp(4), 0, 0)
+        }
+        fun refreshCategoryHint() {
+            val chosen = PresetCategory.entries[category.selectedItemPosition.coerceIn(PresetCategory.entries.indices)]
+            categoryHint.text = MoonRecipePresentation.categoryHint(activity, chosen)
+        }
+        category.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) =
+                refreshCategoryHint()
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = refreshCategoryHint()
+        }
+        refreshCategoryHint()
+        val info = TextView(activity).apply {
+            text = activity.recipeCopy("保存后进「我的提示词」，不会进场景页签。这里决定生成模板：画质/调色只做保守修正，创意类可以重构画面。") +
+                "\n" + activity.recipeCopy("保存到「我的提示词」，本机保存，不会上传。保存后可直接设为默认。")
+            textSize = 12f
+            setTextColor(0xffb8b8c0.toInt())
             setPadding(0, dp(6), 0, dp(6))
         }
         column.addView(title)
@@ -246,14 +272,16 @@ class GradePresetDialogs(
                     val from = minOf(a, b)
                     val to = maxOf(a, b)
                     if (direction.length() - (to - from) + text.length > MoonPromptIntake.MAX_TEXT) {
-                        direction.error = activity.recipeCopy("粘贴后超过 6000 字，未修改草稿")
+                        direction.error = activity.recipeCopy("粘贴后超过 12000 字，未修改草稿")
                     } else direction.text.replace(from, to, text)
                 }
             }
         }
         column.addView(paste)
         column.addView(direction)
+        column.addView(categoryHeading)
         column.addView(category)
+        column.addView(categoryHint)
         column.addView(info)
         val builder = AlertDialog.Builder(activity)
             .setTitle(if (existing != null) activity.recipeCopy("编辑提示词") else if (importEntry) activity.recipeCopy("导入提示词") else activity.recipeCopy("保存提示词"))
@@ -288,7 +316,17 @@ class GradePresetDialogs(
         val snapshot = ::readDraft
         captureDraft = snapshot
         dialog.setOnDismissListener { if (captureDraft === snapshot) captureDraft = null }
+        // 与确认弹窗统一深色面（QA UI-03），不再是整块白弹窗。
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(20).toFloat()
+            setColor(0xff141416.toInt())
+            setStroke(dp(1), 0x33ffffff)
+        })
         dialog.show()
+        dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.setTextColor(0xffffffff.toInt())
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(0xffffffff.toInt())
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(0xffe8e8ec.toInt())
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(0xffe8e8ec.toInt())
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { leaveEditor() }
         dialog.onBackPressedDispatcher.addCallback(object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = leaveEditor()
@@ -307,7 +345,7 @@ class GradePresetDialogs(
                     // One duplicate flow for every entry point: view the saved
                     // one, or keep this draft as a separate entry.
                     AlertDialog.Builder(activity).setTitle(activity.recipeCopy("这段提示词已保存"))
-                        .setMessage(activity.recipeCopy("「${ownDuplicate.recipe.title}」内容相同。可以查看已有方案，或把这份草稿另存为新条。"))
+                        .setMessage(activity.getString(R.string.moon_recipe_duplicate_msg, ownDuplicate.recipe.title))
                         .setNegativeButton(activity.recipeCopy("查看已有")) { _, _ ->
                             dialog.dismiss()
                             activity.window.decorView.post { locatePersonal(ownDuplicate, onUse) }
@@ -323,14 +361,14 @@ class GradePresetDialogs(
                 all.any { it.id != existing?.id && it.recipe.title.equals(name, ignoreCase = true) } ->
                     title.error = activity.recipeCopy("此名称已存在，换个名称或清空自动命名")
                 existing == null && all.count { it.custom } >= GradePresetStore.MAX_CUSTOM ->
-                    toast("最多保存 ${GradePresetStore.MAX_CUSTOM} 个自定义方案")
+                    toast(activity.getString(R.string.moon_custom_limit, GradePresetStore.MAX_CUSTOM))
                 else -> {
                     val chosen = PresetCategory.entries[category.selectedItemPosition]
                     val save = {
                         val saved = store.save(existing?.id, name, prompt, chosen, markImported = importEntry)
                         if (saved != null) {
                             dialog.dismiss()
-                            if (!temporary && existing?.id == store.selected().id) onUse(saved)
+                            if (!temporary && existing != null && existing.id == store.selectedOrNull()?.id) onUse(saved)
                             if (temporary) {
                                 libraryState.focusId = saved.id
                                 if (existing == null) {
@@ -339,7 +377,8 @@ class GradePresetDialogs(
                                     libraryState.favoriteOnly = false
                                     libraryState.mineOnly = true
                                 }
-                            } else if (!quick && existing == null) {
+                            } else if (!quick) {
+                                // 新建和编辑都定位到刚保存的条目（QA UI-12）。
                                 managementState.focusId = saved.id
                                 managementState.tab = MoonRecipeSubjects.personalTab
                                 managementState.tag = ""
@@ -348,7 +387,7 @@ class GradePresetDialogs(
                                 managementState.offset = 0
                             }
                             if (quick || importEntry) {
-                                AlertDialog.Builder(activity).setTitle(activity.recipeCopy("已保存「${saved.recipe.title}」"))
+                                AlertDialog.Builder(activity).setTitle(activity.getString(R.string.moon_recipe_saved_title, saved.recipe.title))
                                     .setMessage(activity.recipeCopy("现在就用它，还是先存着？"))
                                     .setNegativeButton(activity.recipeCopy("先存着")) { _, _ -> offerSavedReview(saved, onUse) }
                                     .setPositiveButton(activity.recipeCopy("设为默认")) { _, _ ->
@@ -359,10 +398,11 @@ class GradePresetDialogs(
                             } else open(selectedId, temporary, onUse)
                         } else toast(activity.recipeCopy("无法写入本机方案，请重试"))
                     }
-                    if (existing?.id == store.selected().id && isAutoActive()) {
+                    if (existing != null && existing.id == store.selectedOrNull()?.id && isAutoActive()) {
                         AlertDialog.Builder(activity).setTitle(activity.recipeCopy("更新正在自动使用的方案？"))
                             .setMessage(activity.recipeCopy("保存会更新后续自动冲洗，不影响已排队的照片。"))
-                            .setPositiveButton(activity.recipeCopy("更新")) { _, _ -> save() }.setNegativeButton(activity.recipeCopy("取消"), null).show()
+                            .setPositiveButton(activity.recipeCopy("更新")) { _, _ -> save() }.setNegativeButton(activity.recipeCopy("取消"), null)
+                        .showMoonConfirmation(activity, forceModern = true)
                     } else save()
                 }
             }
@@ -380,12 +420,12 @@ class GradePresetDialogs(
 
     private fun confirmDelete(preset: GradePreset, selectedId: String, temporary: Boolean, onUse: (GradePreset) -> Unit) {
         AlertDialog.Builder(activity)
-            .setTitle("删除「${preset.recipe.title}」？")
+            .setTitle(activity.getString(R.string.moon_delete_recipe_title, preset.recipe.title))
             .setMessage(activity.recipeCopy("只删除本机方案，不删除照片，也不改变已经排队的调色。"))
             .setNegativeButton(activity.recipeCopy("取消")) { _, _ -> edit(preset, selectedId, temporary, onUse) }
             .setPositiveButton(activity.recipeCopy("删除")) { _, _ ->
                 if (!store.delete(preset.id)) toast(activity.recipeCopy("无法删除方案"))
-                val selected = if (selectedId == preset.id) store.selected().id else selectedId
+                val selected = if (selectedId == preset.id) store.selectedOrNull()?.id ?: "" else selectedId
                 if (selectedId == preset.id) onUse(store.selected())
                 open(selected, temporary, onUse)
             }

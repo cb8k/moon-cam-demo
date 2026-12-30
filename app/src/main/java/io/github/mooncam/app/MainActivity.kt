@@ -153,7 +153,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
     private fun activeImageProfile() = cachedImageProfile
     private fun selectedImageProvider() = activeImageProfile()?.draft?.provider ?: ImageProvider.LOCAL
+    // Official cloud mode needs no API profile; SEEDREAM stands in for display/quality plumbing,
+    // the actual model+resolution live in MoonCloud and are stamped onto each job.
     private fun editingProvider() = cachedImageProvider
+        ?: if (MoonCloud.enabled(this)) ImageProvider.SEEDREAM else null
     private fun imageConfigRevision(provider: ImageProvider): String =
         activeImageProfile()?.takeIf { it.draft.provider == provider }?.version.orEmpty()
     private fun activeImageQuality(provider: ImageProvider, requested: PhotoQuality = photoQuality): PhotoQuality {
@@ -169,6 +172,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private lateinit var recipeCovers: RecipeCoverStore
     private lateinit var cameraExecutor: ExecutorService
     private lateinit var galleryExecutor: ExecutorService
+    private lateinit var importExecutor: ExecutorService
+    // 导入原图已拷贝的 pending 文件，确认冲洗时复用，避免同一图全量拷贝两次。
+    private var pendingImportCopy: Pair<Uri, File>? = null
     // 多帧合并/虚化等慢活走独立队列，永远不堵保存原片的 cameraExecutor。
     private val qualityExecutor = Executors.newSingleThreadExecutor()
     private var shutterBusySinceMs = 0L
@@ -223,15 +229,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         awaitingAudioPermission = false
         if (!granted && isCameraViewVisible() && videoMode) {
-            AlertDialog.Builder(this).setTitle("录像需要麦克风")
-                .setMessage("未开始录制。允许麦克风后可录制有声视频，也可以只录这一次静音。")
-                .setPositiveButton("本次静音") { _, _ ->
+            AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "录像需要麦克风"))
+                .setMessage(MoonI18n.tr(this, "未开始录制。允许麦克风后可录制有声视频，也可以只录这一次静音。"))
+                .setPositiveButton(MoonI18n.tr(this, "本次静音")) { _, _ ->
                     silentNextVideo = true
                     renderCameraChrome()
                     toggleVideoRecording()
-                }.setNegativeButton("取消", null).showMoonConfirmation(this, forceModern = settingsOpen)
+                }.setNegativeButton(MoonI18n.tr(this, "取消"), null).showMoonConfirmation(this, forceModern = settingsOpen)
         } else if (granted && isCameraViewVisible() && videoMode) {
-            showMoonNotice("麦克风已开启，点录制开始", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "麦克风已开启，点录制开始"), Toast.LENGTH_SHORT)
         }
     }
     private var retroChrome = false
@@ -243,7 +249,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (recordStartPendingUntil != 0L) {
             clearPendingRecordingStart()
             if (isAppResumed && isCameraViewVisible() && videoMode) {
-                showMoonNotice("录像预览未就绪，请再点一次录制", Toast.LENGTH_SHORT)
+                showMoonNotice(MoonI18n.tr(this, "录像预览未就绪，请再点一次录制"), Toast.LENGTH_SHORT)
             }
         }
     }
@@ -258,7 +264,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.root.removeCallbacks(recordingWaitExpired)
         binding.root.postDelayed(recordingWaitExpired, 4_500L)
         Log.d(CAMERA_LOG_TAG, "Recording requested before preview ready")
-        showMoonNotice("录像预览准备中，再点一次可取消", Toast.LENGTH_SHORT)
+        showMoonNotice(MoonI18n.tr(this, "录像预览准备中，再点一次可取消"), Toast.LENGTH_SHORT)
     }
 
     private fun consumePendingRecordingStart(bound: Camera) {
@@ -420,7 +426,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             background = MoonRetroMaterial.metal(dp(10f), palette,0xff303133.toInt())
         }
         fun label(value: String, size: Float = 14f) = TextView(this).apply {
-            text = value; textSize = size; setTextColor(palette.ink); gravity = Gravity.CENTER_VERTICAL
+            text = MoonI18n.tr(this, value); textSize = size; setTextColor(palette.ink); gravity = Gravity.CENTER_VERTICAL
         }
         fun chip(value: String, selected: Boolean = false, action: () -> Unit) =
             label(value).apply {
@@ -429,8 +435,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 background=MoonRetroMaterial.plate(dp(12f),selected,palette)
                 setOnClickListener { action() }; applyControlTouchMotion(this)
             }
-        header.addView(label("预设",19f),LinearLayout.LayoutParams(0,dp(52f).roundToInt(),1f))
-        header.addView(chip("完成") { dlg.dismiss() })
+        header.addView(label(MoonI18n.tr(this, "预设"),19f),LinearLayout.LayoutParams(0,dp(52f).roundToInt(),1f))
+        header.addView(chip(MoonI18n.tr(this, "完成")) { dlg.dismiss() })
         sheet.addView(header)
         val scroll = ScrollView(this).apply { isFillViewport=false }
         val body = LinearLayout(this).apply {
@@ -446,10 +452,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val image=ImageView(this).apply {
                 adjustViewBounds=true; scaleType=ImageView.ScaleType.FIT_CENTER
                 setImageResource(R.drawable.moon_film_sample_scenic)
-                contentDescription="载入本地样片"
+                contentDescription=MoonI18n.tr(this, "载入本地样片")
             }
-            val sampleDialog=AlertDialog.Builder(this).setTitle(model.nameZh + " · 本地样片").setView(image)
-                .setPositiveButton("关闭",null).showMoonConfirmation(this)
+            val sampleDialog=AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, model.nameZh) + MoonI18n.tr(this, " · 本地样片")).setView(image)
+                .setPositiveButton(MoonI18n.tr(this, "关闭"),null).showMoonConfirmation(this)
             val strength = cameraFilmStrength()
             val film = retroFilm(videoMode)
             filmExecutor.execute {
@@ -461,10 +467,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }.getOrNull()
                 runOnUiThread {
                     if(!sampleDialog.isShowing) { rendered?.recycle(); return@runOnUiThread }
-                    if(rendered==null) image.contentDescription="原始参考图，滤镜样片未载入"
+                    if(rendered==null) image.contentDescription=MoonI18n.tr(this, "原始参考图，滤镜样片未载入")
                     else {
                         image.setImageBitmap(rendered)
-                        image.contentDescription=model.nameZh + "，本机滤镜效果"
+                        image.contentDescription=MoonI18n.tr(this, model.nameZh) + MoonI18n.tr(this, "，本机滤镜效果")
                     }
                 }
             }
@@ -477,7 +483,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             details.addView(label("${model.plate} · ${model.nameZh}",17f))
             details.addView(label((if(videoMode) model.videoRecipe else model.stillRecipe).label,13f).apply { setTextColor(palette.muted) })
             info.addView(details,LinearLayout.LayoutParams(0,-2,1f))
-            info.addView(chip("样片") { sample(model) })
+            info.addView(chip(MoonI18n.tr(this, "样片")) { sample(model) })
             body.addView(info)
             val options=LinearLayout(this)
             fun option(title:String, callback:()->Unit) {
@@ -488,7 +494,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             option("镜头") {
                 if (usingFrontCamera) {
-                    showMoonNotice("前置镜头可用变焦范围以取景界面为准", Toast.LENGTH_SHORT)
+                    showMoonNotice(MoonI18n.tr(this, "前置镜头可用变焦范围以取景界面为准"), Toast.LENGTH_SHORT)
                 } else {
                     val modes=listOf(LensMode.WIDE,LensMode.ULTRA_WIDE,LensMode.DETAIL_ZOOM).filter {
                         when(it) { LensMode.ULTRA_WIDE -> rearUltraWideAvailable
@@ -500,18 +506,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         LensMode.DETAIL_ZOOM -> binding.lensCropButton.text.toString()
                         else -> "1×"
                     } }
-                    AlertDialog.Builder(this).setTitle("镜头与焦段").setItems(labels.toTypedArray()) {_, index -> selectLens(modes[index]) }
-                        .setNegativeButton("取消",null).showMoonConfirmation(this)
+                    AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "镜头与焦段")).setItems(labels.toTypedArray()) {_, index -> selectLens(modes[index]) }
+                        .setNegativeButton(MoonI18n.tr(this, "取消"),null).showMoonConfirmation(this)
                 }
             }
             if(videoMode) option("录像规格") { dlg.dismiss(); showVideoQuality() }
             else option("画幅") {
                 val ratios=listOf(4f/3f,1f,16f/9f)
                 val i=ratios.indexOf(retroPhotoRatio())
-                AlertDialog.Builder(this).setTitle("照片画幅").setSingleChoiceItems(arrayOf("4:3","1:1","16:9"),i) { pop,index ->
+                AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "照片画幅")).setSingleChoiceItems(arrayOf("4:3","1:1","16:9"),i) { pop,index ->
                     setRetroPhotoRatio(ratios[index])
                     pop.dismiss()
-                }.setNegativeButton("取消",null).showMoonConfirmation(this)
+                }.setNegativeButton(MoonI18n.tr(this, "取消"),null).showMoonConfirmation(this)
             }
             if(!videoMode && !directCapture && retroFilm(false)!=null) {
                 val dateKey="retro_date_${model.name}"
@@ -519,13 +525,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 option(if(enabled) "日期 · 开" else "日期 · 关") {
                     framePrefs.edit().putBoolean(dateKey,!enabled).apply()
                     refresh()
-                    if(!enabled) showMoonNotice("日期只印在滤镜副本，原片不变",Toast.LENGTH_SHORT)
+                    if(!enabled) showMoonNotice(MoonI18n.tr(this, "日期只印在滤镜副本，原片不变"),Toast.LENGTH_SHORT)
                 }
             }
             body.addView(options)
-            body.addView(label("滤镜强度",13f).apply { setPadding(0,dp(14f).roundToInt(),0,0) })
+            body.addView(label(MoonI18n.tr(this, "滤镜强度"),13f).apply { setPadding(0,dp(14f).roundToInt(),0,0) })
             body.addView(android.widget.SeekBar(this).apply {
-                max=100; progress=cameraFilmStrength(); contentDescription="滤镜强度"
+                max=100; progress=cameraFilmStrength(); contentDescription=MoonI18n.tr(this, "滤镜强度")
                 setOnSeekBarChangeListener(object:android.widget.SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(bar:android.widget.SeekBar,value:Int,fromUser:Boolean) {
                         if(!fromUser)return
@@ -539,7 +545,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             RetroCameraBody.releaseBodies.forEachIndexed { idx, item -> row.getChildAt(idx)?.let { v ->
                 v.isSelected=item==model
                 v.background=MoonRetroMaterial.plate(dp(10f),item==model,palette)
-                v.contentDescription="${item.plate}，${item.nameZh}" + if(item==model) "，已选中" else ""
+                v.contentDescription="${item.plate}，" + MoonI18n.tr(this, item.nameZh) + if(item==model) MoonI18n.tr(this, "，已选中") else ""
             } }
         }
         RetroCameraBody.releaseBodies.forEach { model ->
@@ -747,10 +753,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var viewerOpenedFromTimeline = false
     private var settingsOpen = false
     private var settingsUiBuilt = false
-    // 设置面板懒构建（1.5.27）：首次打开设置才建，启动不构建百余行 Row。
+    // 设置面板懒构建：百余行 Row 不再在 onCreate 全量构建，首次打开设置才建。
     private val settingsUi: MoonSettingsPanel by lazy {
         val t0 = android.os.SystemClock.elapsedRealtime()
         MoonSettingsPanel(this, binding.settingsOverlay).also { panel ->
+            panel.onUsagePageShown = { updateCostSummary() }
+            panel.onCloudReregister = { confirmCloudReregister() }
+            panel.onCloudAuthExpired = { confirmCloudReregister() }
             panel.onCameraStyleSelected = ::setCameraStyle
             panel.onReplayIntro = {
                 onboardingLauncher.launch(Intent(this, OnboardingActivity::class.java)
@@ -885,7 +894,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
             if (status == GenerationEvents.STATUS_FAILED && !error.isNullOrBlank()) {
                 playHaptic(HapticCue.REJECT)
-                showMoonNotice("冲洗已暂停：$error", Toast.LENGTH_LONG)
+                showMoonNotice(MoonI18n.tr(this@MainActivity, "冲洗已暂停：$error"), Toast.LENGTH_LONG)
             }
         }
     }
@@ -943,7 +952,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         pendingDeletePhoto = null
         if (photo == null) return@registerForActivityResult
         if (result.resultCode == RESULT_OK) deletePhoto(photo, afterConsent = true)
-        else showError("未删除", "你取消了系统授权，照片还在相册里。")
+        else showError(MoonI18n.tr(this, "未删除"), "你取消了系统授权，照片还在相册里。")
     }
     // 批量删除授权：非本 App 的媒体一次 createDeleteRequest 全部授权。
     private data class PendingBatchDelete(
@@ -990,21 +999,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (!MoonSaveOptions.overwriteOnEdit(this)) { proceed(emptySet()); return }
         if (overwriteConsentCallback != null) {
             // 已有授权请求在途：不能覆盖回调让前一个流程静默死掉，本次直接另存。
-            showMoonNotice("已有覆盖授权请求进行中，本次将另存成片", Toast.LENGTH_LONG)
+            showMoonNotice(MoonI18n.tr(this, "已有覆盖授权请求进行中，本次将另存成片"), Toast.LENGTH_LONG)
             proceed(emptySet()); return
         }
         val overwritable = uris.filter { MoonSaveOptions.isOverwritableType(this, it) }
         val owned = overwritable.filter { MoonSaveOptions.canOverwriteWithoutConsent(this, it) }.toSet()
         val needConsent = overwritable.filter { MoonSaveOptions.needsWriteConsent(this, it) }
         val unsupported = uris.size - overwritable.size
-        if (unsupported > 0) showMoonNotice("非 JPEG 照片不能覆盖原图，将另存成片", Toast.LENGTH_LONG)
+        if (unsupported > 0) showMoonNotice(MoonI18n.tr(this, "非 JPEG 照片不能覆盖原图，将另存成片"), Toast.LENGTH_LONG)
         if (needConsent.isEmpty()) {
             if (owned.isEmpty() && uris.isNotEmpty() && unsupported == 0)
-                showMoonNotice("这张照片无法覆盖原图，将另存成片", Toast.LENGTH_LONG)
+                showMoonNotice(MoonI18n.tr(this, "这张照片无法覆盖原图，将另存成片"), Toast.LENGTH_LONG)
             proceed(owned); return
         }
         overwriteConsentCallback = { granted ->
-            if (!granted) showMoonNotice("未获授权，将另存成片，原图不动", Toast.LENGTH_LONG)
+            if (!granted) showMoonNotice(MoonI18n.tr(this, "未获授权，将另存成片，原图不动"), Toast.LENGTH_LONG)
             proceed(if (granted) owned + needConsent else owned)
         }
         // needConsent is only non-empty on API 30+ (MoonSaveOptions.needsWriteConsent);
@@ -1019,7 +1028,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 androidx.activity.result.IntentSenderRequest.Builder(pending.intentSender).build())
         }.onFailure {
             overwriteConsentCallback = null
-            showMoonNotice("无法请求覆盖授权，将另存成片", Toast.LENGTH_LONG)
+            showMoonNotice(MoonI18n.tr(this, "无法请求覆盖授权，将另存成片"), Toast.LENGTH_LONG)
             proceed(owned)
         }
     }
@@ -1186,7 +1195,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 parsed.onSuccess { result ->
                     if (gradeDialogs.editorOpen) {
-                        showMoonNotice("已有未关闭的提示词编辑页，未覆盖草稿", Toast.LENGTH_SHORT)
+                        showMoonNotice(MoonI18n.tr(this, "已有未关闭的提示词编辑页，未覆盖草稿"), Toast.LENGTH_SHORT)
                         return@onSuccess
                     }
                     when (result) {
@@ -1199,7 +1208,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }.onFailure {
                     val reason = if (it is IllegalArgumentException || it is IllegalStateException)
                         it.message?.take(140) else null
-                    showError("未导入提示词", reason ?: "请选择 UTF-8 文本或有效的 Moon JSON 方案包。")
+                    showError(MoonI18n.tr(this, "未导入提示词"), reason ?: "请选择 UTF-8 文本或有效的 Moon JSON 方案包。")
                 }
             }
         }
@@ -1211,17 +1220,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         runCatching { importPresetPackLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
             .onFailure {
                 openingPromptDocument = false
-                showError("无法打开文件选择器", "请确认系统文件应用可用。")
+                showError(MoonI18n.tr(this, "无法打开文件选择器"), "请确认系统文件应用可用。")
             }
     }
 
     private fun openQuickPromptEditor(text: String? = null, restored: MoonPromptIntake.Draft? = null) {
-        gradeDialogs.quickInput(gradePresets.selected().id, text, restored) { refreshGradeLabels() }
+        gradeDialogs.quickInput(gradePresets.selectedOrNull()?.id ?: "", text, restored) { refreshGradeLabels() }
     }
 
     private fun handleMoonLaunch(incoming: MoonPromptIntake.Incoming) {
         if (gradeDialogs.editorOpen || openingPromptDocument) {
-            showMoonNotice("已有提示词操作，请先完成或返回", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "已有提示词操作，请先完成或返回"), Toast.LENGTH_SHORT)
             return
         }
         when (incoming.route) {
@@ -1229,11 +1238,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             MoonPromptIntake.Route.WRITE, MoonPromptIntake.Route.IMPORT -> openQuickPromptEditor()
             MoonPromptIntake.Route.SHARED -> runCatching { MoonPromptIntake.checkedText(incoming.text) }
                 .onSuccess { openQuickPromptEditor(it) }
-                .onFailure { showError("未读取到可导入的提示词", "请分享 1–6000 字的纯文本，或在 Moon 中选择文件。") }
+                .onFailure { showError(MoonI18n.tr(this, "未读取到可导入的提示词"), "请分享 1–12000 字的纯文本，或在 Moon 中选择文件。") }
             MoonPromptIntake.Route.PHOTO, MoonPromptIntake.Route.AI -> {
                 // Never interrupt a capture or discard an in-progress settings/gallery operation.
                 if (!isCameraViewVisible() || recording != null || cuePending || shutterGate.busy) {
-                    showMoonNotice("请先完成当前操作再切换相机模式", Toast.LENGTH_SHORT)
+                    showMoonNotice(MoonI18n.tr(this, "请先完成当前操作再切换相机模式"), Toast.LENGTH_SHORT)
                     return
                 }
                 setCameraMode(if (incoming.route == MoonPromptIntake.Route.AI) 1 else 0)
@@ -1275,144 +1284,6 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         super.attachBaseContext(MoonAppearance.withPalette(newBase))
     }
 
-    private fun wireSettingsUi(panel: MoonSettingsPanel) {
-        panel.back.setOnClickListener {
-            playHaptic(HapticCue.TAP)
-            settingsBack()
-        }
-        panel.save.setOnClickListener { saveSettings() }
-        panel.look.setOnClickListener {
-            val looks = PhotoLook.entries
-            AlertDialog.Builder(this).setTitle("默认影调")
-                .setSingleChoiceItems(arrayOf("彩色", "黑白", "人像"), looks.indexOf(photoLook)) { dialog, index ->
-                    dialog.dismiss()
-                    setPhotoLook(looks[index], hapticCue = HapticCue.SELECT)
-                    refreshCameraSettingLabels()
-                }.setNegativeButton("关闭", null).show()
-        }
-        panel.launchMode.setOnClickListener { showLaunchModeOptions() }
-        panel.quality.setOnClickListener { showOriginalCaptureOptions() }
-        panel.onRawDualChanged = {
-            // RAW_JPEG is a bind-time output format: rebind to apply.
-            if (!videoMode && isCameraViewVisible()) bindCamera()
-        }
-        panel.onNightStrengthChanged = { strength -> applyNightExtensionStrength(strength) }
-        panel.aiDirectResolution.setOnClickListener { showAiDirectResolutionOptions() }
-        panel.device.setOnClickListener { showDeviceTuning() }
-        panel.ultra.setOnClickListener { show200Options() }
-        panel.film.setOnClickListener { showCaptureFilmPicker() }
-        panel.grid.setOnClickListener {
-            showGridOptions()
-            refreshCameraSettingLabels()
-        }
-        panel.photoDestination.setOnClickListener {
-            panel.showPhotoDestinationOptions { photoFolderLauncher.launch(null) }
-        }
-        panel.provider.setOnClickListener { showImageProviders() }
-        panel.presets.setOnClickListener {
-            gradeDialogs.open(gradePresets.selected().id, temporary = false) { refreshGradeLabels() }
-        }
-        binding.resultProcessingText.setOnClickListener {
-            val job = (currentViewerItem() as? ViewerItem.Pending)?.generation
-            if (job?.status == GenerationStatus.PAUSED) showPausedJob(job)
-        }
-        panel.clear.setOnClickListener { removeImageProfile() }
-        panel.model.setOnClickListener { chooseProfileModel() }
-        panel.newProfile.setOnClickListener { showImageProviders(add = true) }
-        panel.verifyProfile.setOnClickListener { verifyImageProfile() }
-        panel.activateProfile.setOnClickListener { activateImageProfile(settingsProfile) }
-        panel.visionProfile.setOnClickListener { showVisionProfiles() }
-        panel.useLocal.setOnClickListener { activateImageProfile(null) }
-        panel.help.setOnClickListener {
-            playHaptic(HapticCue.TAP)
-            panel.show(MoonSettingsPanel.Page.HELP)
-        }
-        panel.state.isClickable = false
-        panel.modern.setOnClickListener { setCameraStyle(false) }
-        panel.retro.setOnClickListener { setCameraStyle(true) }
-        panel.shoot.setOnClickListener { panel.show(MoonSettingsPanel.Page.SHOOT) }
-        panel.develop.setOnClickListener { panel.show(MoonSettingsPanel.Page.DEVELOP) }
-        panel.appearance.setOnClickListener { panel.show(MoonSettingsPanel.Page.APPEARANCE) }
-        panel.usage.setOnClickListener { updateCostSummary(); panel.show(MoonSettingsPanel.Page.USAGE) }
-        panel.service.setOnClickListener { panel.show(MoonSettingsPanel.Page.SERVICE) }
-        panel.privacyShortcut.setOnClickListener { panel.show(MoonSettingsPanel.Page.STORAGE) }
-        panel.videoPage.setOnClickListener { panel.show(MoonSettingsPanel.Page.VIDEO) }
-        panel.retroSound.setOnClickListener {
-            val next = !retroSoundsEnabled()
-            framePrefs.edit().putBoolean("moon_retro_sounds", next).apply()
-            panel.retroSound.value(if (next) "开启" else "关闭")
-        }
-        panel.retroBodyPage.setOnClickListener {
-            panel.selectedRetroBody(retroBody)
-            panel.show(MoonSettingsPanel.Page.RETRO_BODY)
-        }
-        panel.retroBodyRows.forEach { (model, row) -> row.setOnClickListener { chooseRetroBody(model) } }
-        panel.videoQuality.setOnClickListener { showVideoQuality() }
-        panel.videoMic.setOnClickListener {
-            runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.fromParts("package",packageName,null))) }
-                .onFailure { showError("无法打开系统设置","请在系统应用设置中检查 Moon 的麦克风权限。") }
-        }
-        panel.recoverOriginals.setOnClickListener { retryRecoveredOriginals() }
-        panel.github.setOnClickListener {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/cb8k"))) }
-                .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
-        }
-        panel.about.setOnClickListener { panel.show(MoonSettingsPanel.Page.ABOUT) }
-        panel.feedback.setOnClickListener {
-            runCatching { startActivity(MoonAbout.feedbackIntent(this)) }
-                .onFailure { showMoonNotice("未找到邮件应用，可直接写信到 ${MoonAbout.FEEDBACK_EMAIL}", Toast.LENGTH_LONG) }
-        }
-        panel.issues.setOnClickListener {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MoonAbout.ISSUES_URL))) }
-                .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
-        }
-        panel.notices.setOnClickListener {
-            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MoonAbout.NOTICES_URL))) }
-                .onFailure { showMoonNotice("未找到可打开 GitHub 的浏览器", Toast.LENGTH_SHORT) }
-        }
-        panel.errorReport.setOnClickListener {
-            val intent = MoonAbout.feedbackIntent(this).apply {
-                putExtra(Intent.EXTRA_SUBJECT, "Moon-Cam 错误报告 ${MoonAbout.versionName(this@MainActivity)}")
-                putExtra(Intent.EXTRA_TEXT, MoonErrorLog.reportText(this@MainActivity))
-            }
-            runCatching { startActivity(intent) }
-                .onFailure { showMoonNotice("未找到邮件应用，可直接写信到 ${MoonAbout.FEEDBACK_EMAIL}", Toast.LENGTH_LONG) }
-        }
-        panel.remoteReport.setOnClickListener {
-            val next = !MoonErrorLog.remoteOptIn(this)
-            MoonErrorLog.setRemoteOptIn(this, next)
-            panel.remoteReport.value(if (next) "开启" else "关闭")
-            // 开：立刻发累积；关：清掉未发送的累积，之后不再记录/发送。
-            if (next) MoonTelemetry.flush(this) else MoonTelemetry.clearPending(this)
-            showMoonNotice(if (next) "已开启匿名上报（错误类型与方案计数，不含照片与提示词）" else "已关闭匿名上报，不再发送", Toast.LENGTH_SHORT)
-        }
-        panel.diagReport.setOnClickListener {
-            val next = !MoonDiagUpload.enabled(this)
-            MoonDiagUpload.setEnabled(this, next)
-            panel.diagReport.value(if (next) "开启" else "关闭")
-            if (next) {
-                MoonDiagUpload.upload(this, "opt-in", force = true)
-                showMoonNotice("已开启远程诊断（14 天后自动关闭，只传拍摄打点与错误日志）", Toast.LENGTH_LONG)
-            } else showMoonNotice("已关闭远程诊断，不再上传诊断日志", Toast.LENGTH_SHORT)
-        }
-        panel.checkUpdate.setOnClickListener {
-            if (BuildConfig.PLAY_BUILD) {
-                panel.checkUpdate.note("Updates are delivered through Google Play.")
-                return@setOnClickListener
-            }
-            MoonAppUpdate.checkManually(this) { status ->
-                panel.checkUpdate.note(status)
-                val pending = MoonAppUpdate.cachedAvailable(this)
-                panel.checkUpdate.value(if (pending != null) "● 新版 ${pending.versionName}" else "")
-            }
-        }
-        panel.day.setOnClickListener { applyAppearance(MoonAppearance.Choice.DAY) }
-        panel.night.setOnClickListener { applyAppearance(MoonAppearance.Choice.NIGHT) }
-        panel.system.setOnClickListener { applyAppearance(MoonAppearance.Choice.SYSTEM) }
-        panel.director.setOnClickListener { directorSettings() }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         simulateHangOnce = intent?.getBooleanExtra("moon_simulate_hang", false) == true
@@ -1452,20 +1323,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         MoonDiptych.load(this)
         MoonRecipeSubjects.load(this)
         gradePresets = GradePresetStore(this)
-        // 性能（2026-12-24）：启动网络任务延后 1.2 秒，冷启动先立取景器；
-        // 均为静默后台任务，延后不改变语义。
+        // 性能（2026-12-24）：启动网络任务（更新检查/配方同步/提示词包/
+        // 导演线/遥测/诊断）全部延后 1.2 秒，冷启动先把取景器立起来；
+        // 均为静默后台任务，延后不改变语义，失败照旧静默下次补。
         binding.root.postDelayed({
             if (isDestroyed || isFinishing) return@postDelayed
-            MoonAppUpdate.autoCheck(this)
+            if (!BuildConfig.PLAY_BUILD) MoonAppUpdate.autoCheck(this)
+            MoonPromptSync.syncNow(this)
             MoonPromptPack.fetch(this) { result ->
                 if (result is MoonPromptPack.FetchResult.Updated) {
-                    showMoonNotice("提示词库已更新", Toast.LENGTH_SHORT)
+                    showMoonNotice(MoonI18n.tr(this, "提示词库已更新"), Toast.LENGTH_SHORT)
                 }
             }
             MoonDirectorGuidePack.fetch(this) { result ->
                 if (result is MoonDirectorGuidePack.FetchResult.Updated) {
                     if (!isDestroyed) syncDirectorOverlay()
-                    showMoonNotice("构图导演线已更新", Toast.LENGTH_SHORT)
+                    showMoonNotice(MoonI18n.tr(this, "构图导演线已更新"), Toast.LENGTH_SHORT)
                 }
             }
             MoonTelemetry.flush(this)
@@ -1485,6 +1358,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         recipeCovers = RecipeCoverStore(this)
         cameraExecutor = Executors.newSingleThreadExecutor()
         galleryExecutor = Executors.newSingleThreadExecutor()
+        importExecutor = Executors.newSingleThreadExecutor()
         previews = PhotoPreviewLoader(this)
         pendingGenerations += generationStore.list()
         // 进程被杀/重启后，未完成的冲洗任务自动恢复（云任务同任务号幂等，不重复扣点）。
@@ -1659,7 +1533,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         if (input != null) showImportEditor(input)
         if (interruptedWrite) {
-            showMoonNotice("保存状态未能恢复，请先到 Moon 相册确认，不会重复保存。", Toast.LENGTH_LONG)
+            showMoonNotice(MoonI18n.tr(this, "保存状态未能恢复，请先到 Moon 相册确认，不会重复保存。"), Toast.LENGTH_LONG)
         } else if (pendingFilm != null) {
             restoreFilmDraft = pendingFilm
             if (input != null) {
@@ -1910,15 +1784,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun showStillFrames() {
         if (shutterGate.busy || recording != null) return
         if (ultraSelected) {
-            showMoonNotice("请先关闭 2 亿像素，再调整画幅", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "请先关闭 2 亿像素，再调整画幅"), Toast.LENGTH_SHORT)
             return
         }
         val entries = StillFrame.entries
-        AlertDialog.Builder(this).setTitle("拍摄画幅")
+        AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "拍摄画幅"))
             .setSingleChoiceItems(entries.map { it.label }.toTypedArray(), entries.indexOf(stillFrame)) { dialog, index ->
                 dialog.dismiss()
                 setStillFrame(entries[index])
-            }.setNegativeButton("关闭", null).showMoonConfirmation(this)
+            }.setNegativeButton(MoonI18n.tr(this, "关闭"), null).showMoonConfirmation(this)
     }
 
     private fun beginStillAspectTransition(): Boolean {
@@ -2053,28 +1927,28 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             })
         }
         when {
-            videoMode -> row("画幅",listOf("16:9"),0,"录像画幅固定为 16:9") { false }
-            ultraSelected -> row("画幅",listOf("全屏","4:3","1:1","16:9"),1,"关闭超高像素后可调整画幅") { false }
+            videoMode -> row(MoonI18n.tr(this, "画幅"),listOf("16:9"),0,"录像画幅固定为 16:9") { false }
+            ultraSelected -> row(MoonI18n.tr(this, "画幅"),listOf("全屏","4:3","1:1","16:9"),1,"关闭超高像素后可调整画幅") { false }
             retroChrome -> {
                 val ratios=listOf(4f/3f,1f,16f/9f)
-                row("画幅",listOf("4:3","1:1","16:9"),ratios.indexOf(retroPhotoRatio())) { i ->
+                row(MoonI18n.tr(this, "画幅"),listOf("4:3","1:1","16:9"),ratios.indexOf(retroPhotoRatio())) { i ->
                     setRetroPhotoRatio(ratios[i])
                 }
             }
             else -> {
                 val frames=listOf(StillFrame.FULL,StillFrame.FOUR,StillFrame.SQUARE,StillFrame.WIDE)
-                row("画幅",frames.map { it.label },frames.indexOf(stillFrame)) { i ->
+                row(MoonI18n.tr(this, "画幅"),frames.map { it.label },frames.indexOf(stillFrame)) { i ->
                     setStillFrame(frames[i]); stillFrame==frames[i]
                 }
             }
         }
         val grids = CompositionGrid.entries
-        row("构图线条", grids.map { it.label }, grids.indexOf(compositionGrid)) { i ->
+        row(MoonI18n.tr(this, "构图线条"), grids.map { it.label }, grids.indexOf(compositionGrid)) { i ->
             setCameraGrid(grids[i]); true
         }
         if (!videoMode) {
             val timers = listOf(0, 3, 10)
-            row("倒计时", listOf("关闭", "3 秒", "10 秒"), timers.indexOf(captureTimerSec)) { i ->
+            row(MoonI18n.tr(this, "倒计时"), listOf("关闭", "3 秒", "10 秒"), timers.indexOf(captureTimerSec)) { i ->
                 captureTimerSec = timers[i]
                 framePrefs.edit().putInt("moon_camera_countdown", captureTimerSec).apply()
                 true
@@ -2084,7 +1958,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             setBackgroundColor((ink and 0x00ffffff) or 0x23000000)
         },LinearLayout.LayoutParams(-1,dp(1f).roundToInt()).apply {topMargin=dp(15f).roundToInt()})
         section.addView(android.widget.Switch(this).apply {
-            text = "水平仪"; setTextColor(ink); isChecked = levelEnabled
+            text = MoonI18n.tr(this, "水平仪"); setTextColor(ink); isChecked = levelEnabled
             isEnabled = rotationSensor != null
             minHeight = dp(48f).roundToInt()
             setOnCheckedChangeListener { _, value ->
@@ -2099,7 +1973,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             textSize=12f; setTextColor(mutedInk)
         })
         if (!videoMode && !directCapture) section.addView(TextView(this).apply {
-            text = "摄影智能"
+            text = MoonI18n.tr(this, "摄影智能")
             textSize = 14f
             minHeight = dp(48f).roundToInt()
             gravity = Gravity.CENTER_VERTICAL
@@ -2128,14 +2002,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(22f).roundToInt(), dp(9f).roundToInt(), dp(16f).roundToInt(), 0)
             addView(TextView(context).apply {
-                text = "构图"
+                text = MoonI18n.tr(this, "构图")
                 textSize = 20f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(ink)
                 maxLines = 2
             }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(TextView(context).apply {
-                text = "完成"
+                text = MoonI18n.tr(this, "完成")
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
@@ -2154,7 +2028,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             rotation=180f
             imageTintList=ColorStateList.valueOf(ink)
             setBackgroundColor(Color.TRANSPARENT)
-            contentDescription="收起构图面板"
+            contentDescription=MoonI18n.tr(this, "收起构图面板")
             setOnClickListener { dialog.dismiss() }
         }
         sheet.addView(collapse,LinearLayout.LayoutParams(dp(58f).roundToInt(),dp(40f).roundToInt()).apply {
@@ -2434,7 +2308,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val cancelable = directorOneShot.armed && active && !drawerOpen
             visibility = if (cancelable) View.VISIBLE else View.GONE
             minHeight = if (cancelable) dp(48f).toInt() else 0
-            contentDescription = if (cancelable) "取消姿势快门" else null
+            contentDescription = if (cancelable) MoonI18n.tr(this, "取消姿势快门") else null
             setOnClickListener(if (cancelable) View.OnClickListener {
                 stopDirectorOneShot()
                 syncDirectorOverlay()
@@ -2480,7 +2354,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     ?: Locale.getDefault()
                 val speech = directorSpeech ?: MoonDirectorSpeech(this).also { directorSpeech = it }
                 speech.onUnavailable = {
-                    showMoonNotice("这台手机没有可用的离线语音，语音引导不会出声；构图线照常显示", Toast.LENGTH_LONG)
+                    showMoonNotice(MoonI18n.tr(this, "这台手机没有可用的离线语音，语音引导不会出声；构图线照常显示"), Toast.LENGTH_LONG)
                 }
                 speech.start(locale)
             }
@@ -2841,10 +2715,166 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+
+    /** 设置面板懒构建接线：首次打开设置才执行（2026-12-26 卡顿专项）。 */
+    private fun wireSettingsUi(panel: MoonSettingsPanel) {
+        panel.back.setOnClickListener {
+            playHaptic(HapticCue.TAP)
+            settingsBack()
+        }
+        panel.save.setOnClickListener { saveSettings() }
+        panel.look.setOnClickListener {
+            val looks = PhotoLook.entries
+            AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "默认影调"))
+                .setSingleChoiceItems(arrayOf("彩色", "黑白", "人像"), looks.indexOf(photoLook)) { dialog, index ->
+                    dialog.dismiss()
+                    setPhotoLook(looks[index], hapticCue = HapticCue.SELECT)
+                    refreshCameraSettingLabels()
+                }.setNegativeButton(MoonI18n.tr(this, "关闭"), null).show()
+        }
+        panel.launchMode.setOnClickListener { showLaunchModeOptions() }
+        panel.quality.setOnClickListener { showOriginalCaptureOptions() }
+        panel.onRawDualChanged = {
+            // RAW_JPEG is a bind-time output format: rebind to apply.
+            if (!videoMode && isCameraViewVisible()) bindCamera()
+        }
+        panel.onNightStrengthChanged = { strength -> applyNightExtensionStrength(strength) }
+        panel.aiDirectResolution.setOnClickListener { showAiDirectResolutionOptions() }
+        panel.device.setOnClickListener { showDeviceTuning() }
+        panel.ultra.setOnClickListener { show200Options() }
+        panel.film.setOnClickListener { showCaptureFilmPicker() }
+        panel.grid.setOnClickListener {
+            showGridOptions()
+            refreshCameraSettingLabels()
+        }
+        panel.photoDestination.setOnClickListener {
+            panel.showPhotoDestinationOptions { photoFolderLauncher.launch(null) }
+        }
+        panel.provider.setOnClickListener { showImageProviders() }
+        panel.presets.setOnClickListener {
+            gradeDialogs.open(gradePresets.selectedOrNull()?.id ?: "", temporary = false) { refreshGradeLabels() }
+        }
+        binding.resultProcessingText.setOnClickListener {
+            val job = (currentViewerItem() as? ViewerItem.Pending)?.generation
+            if (job?.status == GenerationStatus.PAUSED) showPausedJob(job)
+        }
+        panel.clear.setOnClickListener { removeImageProfile() }
+        panel.model.setOnClickListener { chooseProfileModel() }
+        panel.newProfile.setOnClickListener { showImageProviders(add = true) }
+        panel.verifyProfile.setOnClickListener { verifyImageProfile() }
+        panel.activateProfile.setOnClickListener { activateImageProfile(settingsProfile) }
+        panel.visionProfile.setOnClickListener { showVisionProfiles() }
+        panel.useLocal.setOnClickListener { activateImageProfile(null) }
+        panel.cloudMode.setOnClickListener { toggleCloudMode() }
+        panel.cloudBalance.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD) }
+        panel.cloudModel.setOnClickListener { chooseCloudModel() }
+panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD) }
+        panel.help.setOnClickListener {
+            playHaptic(HapticCue.TAP)
+            panel.show(MoonSettingsPanel.Page.HELP)
+        }
+        panel.state.isClickable = false
+        panel.modern.setOnClickListener { setCameraStyle(false) }
+        panel.retro.setOnClickListener { setCameraStyle(true) }
+        panel.shoot.setOnClickListener { panel.show(MoonSettingsPanel.Page.SHOOT) }
+        panel.develop.setOnClickListener { panel.show(MoonSettingsPanel.Page.DEVELOP) }
+        panel.appearance.setOnClickListener { panel.show(MoonSettingsPanel.Page.APPEARANCE) }
+        panel.usage.setOnClickListener { updateCostSummary(); panel.show(MoonSettingsPanel.Page.USAGE) }
+        panel.service.setOnClickListener { panel.show(MoonSettingsPanel.Page.SERVICE) }
+        panel.privacyShortcut.setOnClickListener { panel.show(MoonSettingsPanel.Page.STORAGE) }
+        panel.videoPage.setOnClickListener { panel.show(MoonSettingsPanel.Page.VIDEO) }
+        panel.retroSound.setOnClickListener {
+            val next = !retroSoundsEnabled()
+            framePrefs.edit().putBoolean("moon_retro_sounds", next).apply()
+            panel.retroSound.value(if (next) "开启" else "关闭")
+        }
+        panel.retroBodyPage.setOnClickListener {
+            panel.selectedRetroBody(retroBody)
+            panel.show(MoonSettingsPanel.Page.RETRO_BODY)
+        }
+        panel.retroBodyRows.forEach { (model, row) -> row.setOnClickListener { chooseRetroBody(model) } }
+        panel.videoQuality.setOnClickListener { showVideoQuality() }
+        panel.videoMic.setOnClickListener {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package",packageName,null))) }
+                .onFailure { showError(MoonI18n.tr(this, "无法打开系统设置"),"请在系统应用设置中检查 Moon 的麦克风权限。") }
+        }
+        panel.recoverOriginals.setOnClickListener { retryRecoveredOriginals() }
+        panel.github.setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/cb8k"))) }
+                .onFailure { showMoonNotice(MoonI18n.tr(this, "未找到可打开 GitHub 的浏览器"), Toast.LENGTH_SHORT) }
+        }
+        panel.about.setOnClickListener { panel.show(MoonSettingsPanel.Page.ABOUT) }
+        panel.feedback.setOnClickListener {
+            runCatching { startActivity(MoonAbout.feedbackIntent(this)) }
+                .onFailure { showMoonNotice(MoonI18n.tr(this, "未找到邮件应用，可直接写信到 ${MoonAbout.FEEDBACK_EMAIL}"), Toast.LENGTH_LONG) }
+        }
+        panel.issues.setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MoonAbout.ISSUES_URL))) }
+                .onFailure { showMoonNotice(MoonI18n.tr(this, "未找到可打开 GitHub 的浏览器"), Toast.LENGTH_SHORT) }
+        }
+        panel.notices.setOnClickListener {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MoonAbout.NOTICES_URL))) }
+                .onFailure { showMoonNotice(MoonI18n.tr(this, "未找到可打开 GitHub 的浏览器"), Toast.LENGTH_SHORT) }
+        }
+        panel.errorReport.setOnClickListener {
+            val intent = MoonAbout.feedbackIntent(this).apply {
+                putExtra(Intent.EXTRA_SUBJECT, "Moon-Cam 错误报告 ${MoonAbout.versionName(this@MainActivity)}")
+                putExtra(Intent.EXTRA_TEXT, MoonErrorLog.reportText(this@MainActivity))
+            }
+            runCatching { startActivity(intent) }
+                .onFailure { showMoonNotice(MoonI18n.tr(this, "未找到邮件应用，可直接写信到 ${MoonAbout.FEEDBACK_EMAIL}"), Toast.LENGTH_LONG) }
+        }
+        panel.remoteReport.setOnClickListener {
+            val next = !MoonErrorLog.remoteOptIn(this)
+            MoonErrorLog.setRemoteOptIn(this, next)
+            panel.remoteReport.value(if (next) "开启" else "关闭")
+            // 开：立刻发累积；关：清掉未发送的累积，之后不再记录/发送。
+            if (next) MoonTelemetry.flush(this) else MoonTelemetry.clearPending(this)
+            showMoonNotice(if (next) "已开启匿名上报（错误类型与方案计数，不含照片与提示词）" else "已关闭匿名上报，不再发送", Toast.LENGTH_SHORT)
+        }
+        panel.diagReport.setOnClickListener {
+            val next = !MoonDiagUpload.enabled(this)
+            MoonDiagUpload.setEnabled(this, next)
+            panel.diagReport.value(if (next) "开启" else "关闭")
+            if (next) {
+                MoonDiagUpload.upload(this, "opt-in", force = true)
+                showMoonNotice(MoonI18n.tr(this, "已开启远程诊断（14 天后自动关闭，只传拍摄打点与错误日志）"), Toast.LENGTH_LONG)
+            } else showMoonNotice(MoonI18n.tr(this, "已关闭远程诊断，不再上传诊断日志"), Toast.LENGTH_SHORT)
+        }
+        panel.checkUpdate.setOnClickListener {
+            if (BuildConfig.PLAY_BUILD) {
+                panel.checkUpdate.note("Updates are delivered through Google Play.")
+                return@setOnClickListener
+            }
+            MoonAppUpdate.checkManually(this) { status ->
+                panel.checkUpdate.note(status)
+                val pending = MoonAppUpdate.cachedAvailable(this)
+                panel.checkUpdate.value(if (pending != null) "● 新版 ${pending.versionName}" else "")
+            }
+        }
+        panel.shareApp.setOnClickListener {
+            val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, "Moon-Cam 月光相机")
+                .putExtra(Intent.EXTRA_TEXT, MoonAbout.SHARE_TEXT)
+            runCatching { startActivity(Intent.createChooser(intent, "分享 App")) }
+                .onFailure { showMoonNotice(MoonI18n.tr(this, "无法打开分享，可用下方复制下载链接"), Toast.LENGTH_SHORT) }
+        }
+        panel.copyDownloadLink.setOnClickListener {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Moon-Cam 下载链接", MoonAbout.DOWNLOAD_URL))
+            showMoonNotice(MoonI18n.tr(this, "下载链接已复制：${MoonAbout.DOWNLOAD_URL}"), Toast.LENGTH_SHORT)
+        }
+        panel.day.setOnClickListener { applyAppearance(MoonAppearance.Choice.DAY) }
+        panel.night.setOnClickListener { applyAppearance(MoonAppearance.Choice.NIGHT) }
+        panel.system.setOnClickListener { applyAppearance(MoonAppearance.Choice.SYSTEM) }
+        panel.director.setOnClickListener { directorSettings() }
+    }
+
     private fun configureControls() {
         binding.lookSelector.chooseMode = ::setCameraMode
         binding.lookSelector.allowDrag = ::canSlideCameraMode
-        listOf(binding.colorLookButton, binding.blackAndWhiteLookButton, binding.portraitLookButton).forEach {
+        listOf(binding.colorLookButton, binding.blackAndWhiteLookButton, binding.portraitLookButton, binding.toolsLookButton).forEach {
             it.setBackgroundColor(Color.TRANSPARENT)
             it.setShadowLayer(dp(3f),0f,dp(1f),0xb5000000.toInt())
             it.textSize = 14f
@@ -3004,7 +3034,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 val input = (job.inputUri ?: job.originalGalleryUri)?.let(Uri::parse)
                 if (project != null && input != null && canReadPhotoUri(input))
                     showAgentPanel(input, project, browseAll = true)
-                else showMoonNotice("原片暂时不可读，无法再下单", Toast.LENGTH_SHORT)
+                else showMoonNotice(MoonI18n.tr(this, "原片暂时不可读，无法再下单"), Toast.LENGTH_SHORT)
                 return@setOnClickListener
             }
             val item = currentViewerItem() as? ViewerItem.Saved ?: return@setOnClickListener
@@ -3017,6 +3047,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         }
         binding.viewerTextEditButton.setOnClickListener { showViewerTextEdit() }
+        binding.viewerRepairButton.setOnClickListener { showViewerRepair() }
         binding.viewerSourceOriginalAction.setOnClickListener {
             val item = currentViewerItem() as? ViewerItem.Saved ?: return@setOnClickListener
             if (isViewerAiResult(item)) showViewerOriginalDevelop(item)
@@ -3439,8 +3470,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun updateQualityButton() {
         val control = binding.qualityButton
-        control.contentDescription = if (ultraSelected) "200 MP 原片" else "原片模式：${captureProfile.label}" +
-            if (captureProfile.requestsHighResolution && standardResolutionOnly) "，当前回退标准分辨率" else ""
+        control.contentDescription = if (ultraSelected) MoonI18n.tr(this, "200 MP 原片") else MoonI18n.tr(this, "原片模式：") + MoonI18n.tr(this, captureProfile.label) +
+            if (captureProfile.requestsHighResolution && standardResolutionOnly) MoonI18n.tr(this, "，当前回退标准分辨率") else ""
         control.imageTintList = ColorStateList.valueOf(retroPaletteOrNull()?.ink ?: Color.WHITE)
         control.setBackgroundResource(android.R.color.transparent)
     }
@@ -3463,7 +3494,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 camera != null -> " · 系统夜景未启用"
             else -> ""
         }
-        val dialog = AlertDialog.Builder(this).setTitle("原片拍摄$fallback")
+        val dialog = AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "原片拍摄$fallback"))
             .setMessage(if (directorEnabled())
                 "自动/人像/弱光/高细节档会占用系统画质管线，实时姿势、语音引导和一键辅助在这些档位下暂停（构图线照常显示）；高动态/抓拍档可同时用。"
                 else null)
@@ -3487,14 +3518,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     holdLivePreview()
                     resumeCameraSession(rebind = true)
                 }
-            }.setNegativeButton("关闭", null)
+            }.setNegativeButton(MoonI18n.tr(this, "关闭"), null)
         lastOriginalInfo?.let { image ->
-            dialog.setNeutralButton("最近原片") { _, _ ->
-                AlertDialog.Builder(this).setTitle("最近一张原片")
-                    .setMessage("${image.width} × ${image.height} 像素\n" +
+            dialog.setNeutralButton(MoonI18n.tr(this, "最近原片")) { _, _ ->
+                AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "最近一张原片"))
+                    .setMessage(MoonI18n.tr(this, "${image.width} × ${image.height} 像素\n") +
                         "JPEG · ${String.format(Locale.US, "%.2f", image.bytes / 1048576.0)} MB\n\n" +
-                        "这是手机保存的原片尺寸，不是 AI 输出尺寸。")
-                    .setPositiveButton("知道了", null).showMoonConfirmation(this, forceModern = settingsOpen)
+                        MoonI18n.tr(this, "这是手机保存的原片尺寸，不是 AI 输出尺寸。"))
+                    .setPositiveButton(MoonI18n.tr(this, "知道了"), null).showMoonConfirmation(this, forceModern = settingsOpen)
             }
         }
         dialog.showMoonConfirmation(this, forceModern = settingsOpen)
@@ -3506,16 +3537,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         activeHighResolutionRequest = false
         updateQualityButton()
         refreshCameraSettingLabels()
-        showMoonNotice("当前镜头的高分辨率模式不稳定，已回退标准分辨率", Toast.LENGTH_LONG)
+        showMoonNotice(MoonI18n.tr(this, "当前镜头的高分辨率模式不稳定，已回退标准分辨率"), Toast.LENGTH_LONG)
     }
 
     private fun showGridOptions() {
         val choices = CompositionGrid.entries
-        val builder = AlertDialog.Builder(this).setTitle("构图线条")
+        val builder = AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "构图线条"))
             .setSingleChoiceItems(choices.map { "${it.label} · ${it.note}" }.toTypedArray(), choices.indexOf(compositionGrid)) { dialog, i ->
                 setCameraGrid(choices[i])
                 dialog.dismiss()
-            }.setNegativeButton("关闭", null)
+            }.setNegativeButton(MoonI18n.tr(this, "关闭"), null)
         builder.showMoonConfirmation(this, forceModern = settingsOpen)
     }
 
@@ -3531,7 +3562,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun updateGridButton() {
         binding.gridButton.setBackgroundResource(android.R.color.transparent)
         binding.gridButton.imageTintList = ColorStateList.valueOf(retroPaletteOrNull()?.ink ?: Color.WHITE)
-        binding.gridButton.contentDescription = "构图，网格：${compositionGrid.label}" + if (videoMode || retroChrome) "" else "，画幅：${stillFrame.label}"
+        binding.gridButton.contentDescription = MoonI18n.tr(this, "构图，网格：") + MoonI18n.tr(this, compositionGrid.label) + if (videoMode || retroChrome) "" else MoonI18n.tr(this, "，画幅：") + MoonI18n.tr(this, stillFrame.label)
     }
 
     private fun showCaptureFilmPicker() {
@@ -3549,7 +3580,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun enqueueLocalFilm(source: Uri, film: LocalFilmRecipe, strength: Int, dateImprint: String? = null) {
         if (pendingFilmSaves.get() >= 3) {
-            showMoonNotice("滤镜队列已满，本张只保存原片，可到相册再处理", Toast.LENGTH_LONG)
+            showMoonNotice(MoonI18n.tr(this, "滤镜队列已满，本张只保存原片，可到相册再处理"), Toast.LENGTH_LONG)
             return
         }
         pendingFilmSaves.incrementAndGet()
@@ -3559,13 +3590,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             runOnUiThread {
                 if (!isDestroyed) {
                     if (result.isSuccess) loadPhotoLibrary()
-                    else showMoonNotice("滤镜副本未保存，原片仍在", Toast.LENGTH_LONG)
+                    else showMoonNotice(MoonI18n.tr(this, "滤镜副本未保存，原片仍在"), Toast.LENGTH_LONG)
                 }
             }
         }
         runCatching { filmExecutor.execute(task) }.onFailure {
             pendingFilmSaves.decrementAndGet()
-            showMoonNotice("滤镜副本未保存，原片仍在", Toast.LENGTH_LONG)
+            showMoonNotice(MoonI18n.tr(this, "滤镜副本未保存，原片仍在"), Toast.LENGTH_LONG)
         }
     }
 
@@ -3590,19 +3621,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun show200Options() {
         if (maxPixelShot != null || !binding.shutterButton.isEnabled || ultraFailedThisSession) return
         val support = ultraSupport ?: return
-        val note = "系统报告 ${support.jpeg.width} × ${support.jpeg.height}。仅用后置 1×，默认关闭；本次会话开启时只存原片，不自动冲洗。文件更大、拍摄可能更慢。"
-        val latest = lastOriginalInfo?.let { "\n\n最近原片：${it.width} × ${it.height}" }.orEmpty()
-        val dialog = AlertDialog.Builder(this).setTitle("2 亿像素 · 200 MP").setMessage(note + latest)
-            .setNeutralButton("查看检测") { _, _ ->
-                AlertDialog.Builder(this).setTitle("200 MP 能力检测")
+        val note = MoonI18n.tr(this, "系统报告 ${support.jpeg.width} × ${support.jpeg.height}。仅用后置 1×，默认关闭；本次会话开启时只存原片，不自动冲洗。文件更大、拍摄可能更慢。")
+        val latest = lastOriginalInfo?.let { MoonI18n.tr(this, "\n\n最近原片：${it.width} × ${it.height}") }.orEmpty()
+        val dialog = AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "2 亿像素 · 200 MP")).setMessage(note + latest)
+            .setNeutralButton(MoonI18n.tr(this, "查看检测")) { _, _ ->
+                AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "200 MP 能力检测"))
                     .setMessage("${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n\n" +
-                        (ultraInspection?.summary() ?: "未检测到可读的后置主摄能力，请先回到取景页。"))
-                    .setPositiveButton("关闭", null).show()
-            }.setNegativeButton("关闭", null)
-        if (ultraSelected) dialog.setPositiveButton("关闭 200 MP") { _, _ ->
+                        (ultraInspection?.summary()?.let { MoonI18n.tr(this, it) } ?: MoonI18n.tr(this, "未检测到可读的后置主摄能力，请先回到取景页。")))
+                    .setPositiveButton(MoonI18n.tr(this, "关闭"), null).show()
+            }.setNegativeButton(MoonI18n.tr(this, "关闭"), null)
+        if (ultraSelected) dialog.setPositiveButton(MoonI18n.tr(this, "关闭 200 MP")) { _, _ ->
             disable200()
             if (isCameraViewVisible()) bindCamera()
-        } else dialog.setPositiveButton("本次开启") { _, _ ->
+        } else dialog.setPositiveButton(MoonI18n.tr(this, "本次开启")) { _, _ ->
             ultraSelected = true
             pendingRearLens = LensMode.WIDE
             usingFrontCamera = false
@@ -3619,9 +3650,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun showDeviceTuning() {
         val options = DeviceTuning.entries
-        val rows = listOf("自动识别") + options.map { it.label }
+        val rows = listOf(MoonI18n.tr(this, "自动识别")) + options.map { MoonI18n.tr(this, it.label) }
         val active = manualTuning?.let { options.indexOf(it) + 1 } ?: 0
-        AlertDialog.Builder(this).setTitle("设备适配")
+        AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "设备适配"))
             .setSingleChoiceItems(rows.toTypedArray(), active) { dialog, index ->
                 dialog.dismiss()
                 val choice = options.getOrNull(index - 1)
@@ -3629,7 +3660,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 val edit = getSharedPreferences(CAMERA_PREFERENCES, Context.MODE_PRIVATE).edit()
                 if (choice == null) edit.remove(KEY_DEVICE_TUNING) else edit.putString(KEY_DEVICE_TUNING, choice.name)
                 if (!edit.commit()) {
-                    showMoonNotice("未能保存设备适配", Toast.LENGTH_SHORT)
+                    showMoonNotice(MoonI18n.tr(this, "未能保存设备适配"), Toast.LENGTH_SHORT)
                     return@setSingleChoiceItems
                 }
                 manualTuning = choice
@@ -3643,12 +3674,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 cameraProvider?.let(::updateRearCameraCapabilities)
                 refreshCameraSettingLabels()
             }
-            .setNeutralButton("查看说明") { _, _ ->
-                AlertDialog.Builder(this).setTitle("设备适配说明")
-                    .setMessage("系统型号：${Build.MODEL}\n当前：${deviceTuning.label}\n\n" +
-                        "三星档优先 2×；魅族 20 和 vivo X300 档优先识别系统可调用的 3×，摄像头及画质仍按系统实际能力。vivo X300 支持国行 V2509A 和国际版 V2515 的自动识别，不包含 X300 Pro。仅在系统开放 200 MP 时显示对应选项。")
-                    .setPositiveButton("知道了", null).showMoonConfirmation(this, forceModern = true)
-            }.setNegativeButton("关闭", null).showMoonConfirmation(this, forceModern = true)
+            .setNeutralButton(MoonI18n.tr(this, "查看说明")) { _, _ ->
+                AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "设备适配说明"))
+                    .setMessage(MoonI18n.tr(this, "系统型号：${Build.MODEL}\n当前：${deviceTuning.label}\n\n") +
+                        MoonI18n.tr(this, "三星档优先 2×；魅族 20 和 vivo X300 档优先识别系统可调用的 3×，摄像头及画质仍按系统实际能力。vivo X300 支持国行 V2509A 和国际版 V2515 的自动识别，不包含 X300 Pro。仅在系统开放 200 MP 时显示对应选项。"))
+                    .setPositiveButton(MoonI18n.tr(this, "知道了"), null).showMoonConfirmation(this, forceModern = true)
+            }.setNegativeButton(MoonI18n.tr(this, "关闭"), null).showMoonConfirmation(this, forceModern = true)
     }
 
     private fun restoreCameraPreferences() {
@@ -3688,14 +3719,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun cycleFlash() {
         if (ultraSelected || maxPixelShot != null) {
-            showMoonNotice("200 MP 模式不使用闪光灯", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "200 MP 模式不使用闪光灯"), Toast.LENGTH_SHORT)
             return
         }
         val activeCamera = camera
         val hasFlash = activeCamera?.cameraInfo?.hasFlashUnit() == true
         if (!hasFlash) {
             playHaptic(HapticCue.REJECT)
-            showMoonNotice("当前镜头不支持闪光灯。", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "当前镜头不支持闪光灯。"), Toast.LENGTH_SHORT)
             return
         }
         if (videoMode) {
@@ -3705,7 +3736,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (camera !== activeCamera || !videoMode) return@addListener
                 if (runCatching { request.get() }.isSuccess) {
                     updateFlashButton(torchOn = turnOn)
-                } else showMoonNotice("本镜头无法切换补光", Toast.LENGTH_SHORT)
+                } else showMoonNotice(MoonI18n.tr(this, "本镜头无法切换补光"), Toast.LENGTH_SHORT)
             }, ContextCompat.getMainExecutor(this))
             return
         }
@@ -3732,7 +3763,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             binding.flashButton.apply {
                 setImageResource(if (active) R.drawable.ph_lightning else R.drawable.ph_lightning_slash)
                 setBackgroundColor(Color.TRANSPARENT)
-                contentDescription = if (active) "补光已开启" else "补光已关闭"
+                contentDescription = MoonI18n.tr(this, if (active) "补光已开启" else "补光已关闭")
                 imageTintList = ColorStateList.valueOf(retroPaletteOrNull()?.ink ?: Color.WHITE)
                 imageAlpha = 255
             }
@@ -3748,11 +3779,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.flashButton.setBackgroundResource(android.R.color.transparent)
         binding.flashButton.imageTintList = ColorStateList.valueOf(retroPaletteOrNull()?.ink ?: Color.WHITE)
         binding.flashButton.imageAlpha = 255
-        binding.flashButton.contentDescription = when (flashMode) {
+        binding.flashButton.contentDescription = MoonI18n.tr(this, when (flashMode) {
             ImageCapture.FLASH_MODE_AUTO -> "自动闪光"
             ImageCapture.FLASH_MODE_ON -> "开启闪光"
             else -> "关闭闪光"
-        }
+        })
     }
 
     private fun requestCameraIfNeeded() {
@@ -3794,7 +3825,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     cameraInitializationInProgress = false
                     Log.e(CAMERA_LOG_TAG, "Camera provider initialization failed", it)
                     if (isAppResumed) {
-                        showError("相机不可用", "无法启动相机，请确认相机权限，并关闭其他占用相机的应用。")
+                        showError(MoonI18n.tr(this, "相机不可用"), "无法启动相机，请确认相机权限，并关闭其他占用相机的应用。")
                     }
                 }
                 .getOrNull() ?: return@addListener
@@ -3915,7 +3946,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (captureDisplayed) {
                 // PreviewView's public snapshot includes its rotation and crop, unlike a raw texture.
                 val displayed = preview.bitmap ?: return@runCatching null
-                val scale = minOf(1f, 720f / max(displayed.width, displayed.height))
+                val scale = minOf(1f, 480f / max(displayed.width, displayed.height))
                 if (scale == 1f) displayed else try {
                     android.graphics.Bitmap.createScaledBitmap(displayed,
                         max(1, (displayed.width * scale).toInt()),
@@ -3927,7 +3958,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 val texture = (0 until preview.childCount).map(preview::getChildAt)
                     .filterIsInstance<android.view.TextureView>().firstOrNull()
                 if (texture?.isAvailable != true) return@runCatching null
-                val scale = minOf(1f, 720f / longEdge)
+                val scale = minOf(1f, 480f / longEdge)
                 texture.getBitmap(max(1, (texture.width * scale).toInt()), max(1, (texture.height * scale).toInt()))
             }
         }.getOrNull() ?: return
@@ -4265,14 +4296,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     (pendingRearLens == LensMode.DETAIL_ZOOM && !rearDetailZoomAvailable)) {
                     pendingRearLens = LensMode.WIDE
                     forceStandardCamera = false
-                    showMoonNotice("该镜头无法打开，已返回广角", Toast.LENGTH_SHORT)
+                    showMoonNotice(MoonI18n.tr(this, "该镜头无法打开，已返回广角"), Toast.LENGTH_SHORT)
                 }
                 bindCamera()
                 return
             }
             schedulePreviewRecovery(CAMERA_ERROR_RECOVERY_DELAY_MS, error.message ?: "bind failure")
             if (previewRecoveryAttempts >= MAX_PREVIEW_RECOVERY_ATTEMPTS) {
-                showError("相机不可用", "无法打开该镜头，请重试或切换镜头。")
+                showError(MoonI18n.tr(this, "相机不可用"), "无法打开该镜头，请重试或切换镜头。")
             }
         }
     }
@@ -4420,10 +4451,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.lensUltraDivider.visibility = binding.lensUltraWideButton.visibility
         binding.lensCropButton.visibility = if (rearDetailZoomAvailable) View.VISIBLE else View.GONE
         binding.lensThreeDivider.visibility = binding.lensCropButton.visibility
-        binding.lensWideButton.contentDescription = "广角 1 倍"
+        binding.lensWideButton.contentDescription = MoonI18n.tr(this, "广角 1 倍")
         binding.lensCropButton.text = deviceTuning.shortcutLabel()
-        binding.lensCropButton.contentDescription = if (rearAuxDetail != null) "${deviceTuning.shortcutLabel()}，优先使用可用镜头"
-            else "${deviceTuning.shortcutLabel()} 系统变焦"
+        binding.lensCropButton.contentDescription = if (rearAuxDetail != null) MoonI18n.tr(this, "${deviceTuning.shortcutLabel()}，优先使用可用镜头")
+            else MoonI18n.tr(this, "${deviceTuning.shortcutLabel()} 系统变焦")
     }
 
     private fun logExtensionSupport() {
@@ -4558,7 +4589,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             blockNotice("上一张还在处理，稍等一下"); return
         }
         if (ultraSelected && mode != LensMode.WIDE) {
-            showMoonNotice("200 MP 仅使用 1× 主摄，关闭后可切换镜头", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "200 MP 仅使用 1× 主摄，关闭后可切换镜头"), Toast.LENGTH_SHORT)
             return
         }
         if (mode == LensMode.ULTRA_WIDE && (!rearUltraWideAvailable || videoMode && videoAuxUltraFailed && rearAuxUltra != null)) {
@@ -4625,7 +4656,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             blockNotice("上一张还在处理，稍等一下"); return
         }
         if (ultraSelected) {
-            showMoonNotice("200 MP 仅使用后置 1×，关闭后可切换前摄", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "200 MP 仅使用后置 1×，关闭后可切换前摄"), Toast.LENGTH_SHORT)
             return
         }
         playHaptic(HapticCue.SELECT)
@@ -4647,7 +4678,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.frontCameraButton.setBackgroundColor(Color.TRANSPARENT)
         binding.frontCameraButton.imageTintList = ColorStateList.valueOf(getColor(R.color.chrome_fg))
         binding.frontCameraButton.alpha = 1f
-        binding.frontCameraButton.contentDescription = "切换后置相机"
+        binding.frontCameraButton.contentDescription = MoonI18n.tr(this, "切换后置相机")
     }
 
     private fun updateLensSelection(zoom: Float) {
@@ -4666,7 +4697,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.frontCameraButton.setBackgroundColor(Color.TRANSPARENT)
         binding.frontCameraButton.imageTintList = ColorStateList.valueOf(getColor(R.color.chrome_fg))
         binding.frontCameraButton.alpha = 0.72f
-        binding.frontCameraButton.contentDescription = "切换前置相机"
+        binding.frontCameraButton.contentDescription = MoonI18n.tr(this, "切换前置相机")
         binding.lensUltraWideButton.isEnabled = true
         binding.lensUltraWideButton.alpha = if (rearUltraWideAvailable) 1f else 0.35f
         binding.lensCropButton.isEnabled = rearDetailZoomAvailable
@@ -4790,10 +4821,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.timelineAlternate.visibility = if (mode == null) View.GONE else View.VISIBLE
         binding.timelineScroll.visibility = if (mode == null) View.VISIBLE else View.INVISIBLE
         timelineRecycler.activateImages(mode == null && binding.rollTimelineOverlay.visibility == View.VISIBLE && isAppResumed)
-        binding.timelineTitle.text = when (mode) { "device" -> "本机相册"; "video", "player" -> "录像"; else -> "Moon" }
-        binding.timelineImportButton.text = if (mode == "device") "选片" else "本机"
+        binding.timelineTitle.text = MoonI18n.tr(this, when (mode) { "device" -> "本机相册"; "video", "player" -> "录像"; else -> "Moon" })
+        binding.timelineImportButton.text = MoonI18n.tr(this, if (mode == "device") "选片" else "本机")
         binding.timelineCategories.visibility = if (mode == "device") View.GONE else View.VISIBLE
-        binding.timelineImportButton.contentDescription = if (mode == "device") "使用系统选片" else "浏览本机相册"
+        binding.timelineImportButton.contentDescription = MoonI18n.tr(this, if (mode == "device") "使用系统选片" else "浏览本机相册")
         binding.timelineCloseButton.contentDescription = when (mode) {
             "player" -> "返回录像"
             "device", "video" -> "返回 Moon 相册"
@@ -4806,7 +4837,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         setTimelineMedia("video")
         renderTimelineFilterChips()
         val host = binding.timelineAlternate
-        val status = TextView(this).apply { gravity = Gravity.CENTER; text = "正在读取录像…" }
+        val status = TextView(this).apply { gravity = Gravity.CENTER; text = MoonI18n.tr(this, "正在读取录像…") }
         host.addView(status,FrameLayout.LayoutParams(-1,-1))
         galleryExecutor.execute {
             val rows = mutableListOf<VideoTile>()
@@ -4823,7 +4854,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             runOnUiThread {
                 if (isDestroyed || isFinishing || timelineMedia != "video" || status.parent !== host) return@runOnUiThread
                 videoRows = rows
-                if (rows.isEmpty()) { status.text = "还没有录像"; return@runOnUiThread }
+                if (rows.isEmpty()) { status.text = MoonI18n.tr(this, "还没有录像"); return@runOnUiThread }
                 host.removeAllViews()
                 val grid = android.widget.GridView(this).apply {
                     numColumns = 3; horizontalSpacing = dp(2f).toInt(); verticalSpacing = dp(2f).toInt()
@@ -4874,7 +4905,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             } else null
                         val total = current.ms.coerceAtLeast(0)/1000
                         stamp.text = String.format(Locale.US,"%d:%02d",total/60,total%60)
-                        frame.contentDescription = "播放录像 ${index+1}，时长 ${stamp.text}"
+                        frame.contentDescription = MoonI18n.tr(frame.context, "播放录像 ${index+1}，时长 ${stamp.text}")
                         thumb.tag = current.uri
                         thumb.setImageDrawable(null)
                         galleryExecutor.execute {
@@ -4928,16 +4959,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 setOnClickListener { click() }
             },LinearLayout.LayoutParams(0,dp(54f).toInt(),1f))
         }
-        action("返回录像","back",::showVideoRoll)
-        action("分享","share") {
+        action(MoonI18n.tr(this, "返回录像"),"back",::showVideoRoll)
+        action(MoonI18n.tr(this, "分享"),"share") {
             val intent = Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM,tile.uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             runCatching { startActivity(Intent.createChooser(intent,"分享录像")) }
-                .onFailure { showError("无法分享","录像仍保存在相册。") }
+                .onFailure { showError(MoonI18n.tr(this, "无法分享"),"录像仍保存在相册。") }
         }
-        action("删除","trash") {
-            AlertDialog.Builder(this).setTitle("删除当前录像？").setMessage("只删除这段录像。")
-                .setNegativeButton("取消",null).setPositiveButton("删除") { _,_ ->
+        action(MoonI18n.tr(this, "删除"),"trash") {
+            AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "删除当前录像？")).setMessage(MoonI18n.tr(this, "只删除这段录像。"))
+                .setNegativeButton(MoonI18n.tr(this, "取消"),null).setPositiveButton(MoonI18n.tr(this, "删除")) { _,_ ->
                     val wasPlaying = video.isPlaying
                     if (wasPlaying) video.pause()
                     galleryExecutor.execute {
@@ -4946,7 +4977,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             if (!isDestroyed && albumPlayer === video) {
                                 if (removed) showVideoRoll() else {
                                     if (wasPlaying) video.start()
-                                    showError("无法删除","录像仍保存在相册。")
+                                    showError(MoonI18n.tr(this, "无法删除"),"录像仍保存在相册。")
                                 }
                             }
                         }
@@ -4960,7 +4991,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         video.setMediaController(controls)
         video.setOnPreparedListener { if (albumPlayer === video) video.start() }
         video.setOnErrorListener { _,_,_ ->
-            if (albumPlayer === video) showError("无法播放","文件可能还没保存完整。")
+            if (albumPlayer === video) showError(MoonI18n.tr(this, "无法播放"),"文件可能还没保存完整。")
             true
         }
     }
@@ -4993,8 +5024,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             binding.rollTimelineOverlay.visibility != View.VISIBLE &&
             binding.resultOverlay.visibility != View.VISIBLE) View.VISIBLE else View.GONE
         binding.directorSwitch.setChecked(directorEnabled(), animate = false)
-        binding.directorSwitch.contentDescription =
-            if (directorEnabled()) "构图导演已开启，拨关关闭" else "构图导演已关闭，拨开开启并打开设置"
+        binding.directorSwitch.contentDescription = MoonI18n.tr(this,
+            if (directorEnabled()) "构图导演已开启，拨关关闭" else "构图导演已关闭，拨开开启并打开设置")
     }
 
     private fun configureDirectorSwitch() {
@@ -5063,7 +5094,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (open && directCapture) {
             drawerOpen = true
             updateFilterExpandCue()
-            openCaptureArchive()
+            // 界面先行：抽屉状态先响应，内容下一帧填，避免点击停顿。
+            binding.root.post { if (drawerOpen && directCapture) openCaptureArchive() }
             return
         }
         drawerOpen = open
@@ -5144,33 +5176,59 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             // 取景区只留箭头图标，说明文字进无障碍描述。
             text = ""
             compoundDrawablePadding = 0
-            contentDescription = when {
+            contentDescription = MoonI18n.tr(this, when {
                 directCapture -> "打开 AI 冲洗方案"
                 directorInPhoto() -> "打开构图与滤镜"
                 normalPhotoMode() -> getString(R.string.moon_director_open_off)
                 else -> "打开本地滤镜"
-            }
+            })
         }
     }
 
     private fun openCaptureArchive() {
-        // 服务状态从拍摄页挪到这里说清。
+        // 扣点/余额从拍摄页挪到这里说清；点数不足可直达购买。
         var statusAction: (() -> Unit)? = null
-        val statusLine = if (editingProvider() == null) {
-            statusAction = {
-                captureRecipeSheet?.dismiss(); captureRecipeSheet = null; drawerOpen = false
-                showSettings(firstRun = false)
-                settingsUi.show(MoonSettingsPanel.Page.DEVELOP)
+        val statusLine = when {
+            MoonCloud.enabled(this) && MoonCloud.cachedPoints(this) == null && !MoonAccount.isLoggedIn(this) -> {
+                statusAction = {
+                    captureRecipeSheet?.dismiss(); captureRecipeSheet = null; drawerOpen = false
+                    showSettings(firstRun = false)
+                    settingsUi.show(MoonSettingsPanel.Page.CLOUD)
+                }
+                getString(R.string.moon_drawer_status_login)
             }
-            "冲洗服务未配置 · 只存原片 ›"
-        } else "自备服务 · 费用以服务商账单为准"
+            MoonCloud.enabled(this) -> {
+                val points = MoonCloud.pointsFor(this)
+                val balance = MoonCloud.cachedPoints(this)
+                if (balance != null && balance < points) {
+                    statusAction = {
+                        captureRecipeSheet?.dismiss(); captureRecipeSheet = null; drawerOpen = false
+                        showSettings(firstRun = false)
+                        settingsUi.show(MoonSettingsPanel.Page.CLOUD)
+                    }
+                    if (BuildConfig.PLAY_BUILD) getString(R.string.moon_drawer_status_points_low, points, balance)
+                    else getString(R.string.moon_drawer_status_points_low_buy, points, balance)
+                } else if (balance != null) getString(R.string.moon_drawer_status_points, points, balance)
+                else getString(R.string.moon_drawer_status_points_only, points)
+            }
+            editingProvider() == null -> {
+                statusAction = {
+                    captureRecipeSheet?.dismiss(); captureRecipeSheet = null; drawerOpen = false
+                    showSettings(firstRun = false)
+                    settingsUi.show(MoonSettingsPanel.Page.DEVELOP)
+                }
+                getString(R.string.moon_drawer_status_unconfigured)
+            }
+            else -> getString(R.string.moon_drawer_status_own)
+        }
         // 快捷抽屉（1.5.24 UI）：约 1/3 屏，当前/收藏/最近快速切换；
         // 完整库从「全部配方」进入。选中自动收起回取景。
         fun openFullLibrary() {
-            captureRecipeSheet = showPresetLibrary(gradePresets, recipeCopy("AI 冲洗"), gradePresets.selected().id, onSelect = { preset ->
+            captureRecipeSheet = showPresetLibrary(gradePresets, recipeCopy("AI 冲洗"), gradePresets.selectedOrNull()?.id ?: "", onSelect = { preset ->
                 if (gradePresets.select(preset.id)) refreshGradeLabels()
                 updateRetroControls()
-            }, bindActualPreview = ::bindRecipePreview, captureSheet = true, onClosed = {
+            }, onExtra = { gradeDialogs.quickInput(gradePresets.selectedOrNull()?.id ?: "") { refreshGradeLabels() } },
+                bindActualPreview = ::bindRecipePreview, captureSheet = true, onClosed = {
                 drawerOpen = false
                 updateFilterExpandCue()
                 captureRecipeSheet = null
@@ -5178,14 +5236,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         val all = runCatching { gradePresets.all() }.getOrDefault(emptyList())
         val byId = all.associateBy { it.id }
-        val current = gradePresets.selected()
+        // 无默认就明说未选（QA UI-05），不拿第一条冒充当前配方。
+        val current = gradePresets.selectedOrNull()
         // 常用提示词优先（Otto 2026-12-26）：收藏 + 导入（自定义）在前，
         // 其次最近使用；当前配方不在其中时置顶保留选中态可见。
         val favoriteIds = gradePresets.favoriteIds()
         val importedIds = all.filter { it.custom }.map { it.id }
         val hasUsual = favoriteIds.isNotEmpty() || importedIds.isNotEmpty()
         val quickIds = (favoriteIds + importedIds + gradePresets.recentIds()).distinct()
-        val quick = (listOf(current.id) + quickIds).distinct()
+        val quick = (listOfNotNull(current?.id) + quickIds).distinct()
             .mapNotNull { byId[it] }.take(12)
             .ifEmpty { all.filterNot { it.custom }.take(8) }
         val ink = getColor(R.color.chrome_fg)
@@ -5204,7 +5263,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         }, LinearLayout.LayoutParams(px(40), px(4)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = px(10) })
         body.addView(TextView(this).apply {
-            text = "当前配方 · ${current.recipe.title}"; textSize = 15f; setTextColor(ink)
+            // 标题不重复卡片里的方案名（QA UI-13）；未选时明说。
+            text = if (current != null) recipeCopy("当前配方")
+                else recipeCopy("未选默认方案 · 点一张设为当前")
+            textSize = 15f; setTextColor(ink)
             setTypeface(null, Typeface.BOLD); maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         })
@@ -5213,27 +5275,31 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (statusAction != null) setOnClickListener { statusAction?.invoke() }
         })
         if (!hasUsual) body.addView(TextView(this).apply {
-            text = "收藏或导入的提示词会优先显示在这里 · 在全部配方里长按可收藏"
+            text = recipeCopy("收藏或导入的提示词会优先显示在这里 · 点星标或长按可收藏")
             textSize = 11.5f; setTextColor(muted); setPadding(0, 0, 0, px(8))
         })
         // 单格/双格开关（1.5.25）：仅当前配方支持双格切分时显示，与完整库共用全局模式。
         MoonDiptych.load(this)
-        if (MoonDiptych.isDiptychEntry(null, current.recipe.direction) &&
+        if (current != null && MoonDiptych.isDiptychEntry(null, current.recipe.direction) &&
             MoonDiptych.supports(current.recipe.direction)) {
             val dipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             listOf("双格" to MoonDiptych.Mode.BOTH, "单格" to MoonDiptych.Mode.SINGLE).forEach { (label, mode) ->
                 dipRow.addView(TextView(this).apply {
-                    text = label; textSize = 13f; gravity = Gravity.CENTER; minHeight = px(40)
+                    text = recipeCopy(label); textSize = 13f; gravity = Gravity.CENTER; minHeight = px(40)
                     val sel = MoonDiptych.mode == mode
-                    setTextColor(if (sel) Color.BLACK else ink)
+                    // 选中态反色，不用纯白块（日间黑底浅字/夜间浅底黑字）。
+                    val day = MoonAppearance.isDay(this@MainActivity)
+                    setTextColor(if (sel) (if (day) 0xffe6e6e6.toInt() else Color.BLACK) else ink)
                     background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(if (sel) Color.WHITE else getColor(R.color.chrome_recess))
+                        setColor(if (sel) (if (day) 0xff171717.toInt() else 0xffe6e6e6.toInt())
+                            else getColor(R.color.chrome_recess))
                         cornerRadius = px(12).toFloat()
                     }
-                    contentDescription = "呈现方式 $label" + if (sel) "，已选中" else ""
+                    contentDescription = recipeCopy("呈现方式") + " " + recipeCopy(label) +
+                        if (sel) "，" + recipeCopy("已选中") else ""
                     setOnClickListener {
                         MoonDiptych.save(this@MainActivity, mode)
-                        showMoonNotice("已切换为${label}呈现", Toast.LENGTH_SHORT)
+                        showMoonNotice(recipeCopy("呈现方式") + " · " + recipeCopy(label), Toast.LENGTH_SHORT)
                         captureRecipeSheet?.dismiss(); openCaptureArchive()
                     }
                 }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8) })
@@ -5244,15 +5310,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         scroll.addView(row); body.addView(scroll)
         quick.forEach { preset ->
-            val selected = preset.id == current.id
+            val selected = preset.id == current?.id
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 setPadding(px(8), px(8), px(8), px(8))
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (selected) Color.WHITE else getColor(R.color.chrome_recess))
+                    val day = MoonAppearance.isDay(this@MainActivity)
+                    setColor(if (selected) (if (day) 0xff171717.toInt() else 0xffe6e6e6.toInt())
+                        else getColor(R.color.chrome_recess))
                     cornerRadius = px(14).toFloat()
                 }
-                contentDescription = preset.recipe.title + if (selected) "，当前配方" else ""
+                contentDescription = recipeTitle(preset, gradePresets.archive) +
+                    if (selected) "，" + recipeCopy("当前配方") else ""
                 setOnClickListener {
                     if (gradePresets.select(preset.id)) refreshGradeLabels()
                     updateRetroControls()
@@ -5269,14 +5338,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             bindRecipePreview(cover, preset)
             card.addView(cover, LinearLayout.LayoutParams(px(64), px(64)))
             card.addView(TextView(this).apply {
-                text = preset.recipe.title; textSize = 11f; maxLines = 1
+                text = recipeTitle(preset, gradePresets.archive); textSize = 11f; maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER
-                setTextColor(if (selected) Color.BLACK else ink)
+                val day = MoonAppearance.isDay(this@MainActivity)
+                setTextColor(if (selected) (if (day) 0xffe6e6e6.toInt() else Color.BLACK) else ink)
             }, LinearLayout.LayoutParams(px(76), -2).apply { topMargin = px(6) })
             row.addView(card, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(8) })
         }
         body.addView(TextView(this).apply {
-            text = "全部配方 › · 上滑展开，下滑收起"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(ink)
+            text = recipeCopy("全部配方 › · 上滑展开，下滑收起"); textSize = 14f; gravity = Gravity.CENTER; setTextColor(ink)
             setTypeface(null, Typeface.BOLD); minHeight = px(48)
             setOnClickListener { captureRecipeSheet?.dismiss(); openFullLibrary() }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8) })
@@ -5297,8 +5367,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         dialog.window?.apply {
             setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             setGravity(Gravity.BOTTOM)
-            val third = (resources.displayMetrics.heightPixels / 3).coerceAtLeast(px(300))
-            setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT, third)
+            // 高度随内容，不再钉死 1/3 屏留整块空面（QA UI-03）。
+            setLayout(android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                android.view.WindowManager.LayoutParams.WRAP_CONTENT)
         }
     }
 
@@ -5371,7 +5442,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             setColor(color); cornerRadius = px(radius).toFloat()
         }
         fun label(value: String, size: Float, color: Int = ink) = TextView(this).apply {
-            text = value; textSize = size; gravity = Gravity.CENTER; setTextColor(color)
+            text = MoonI18n.tr(this, value); textSize = size; gravity = Gravity.CENTER; setTextColor(color)
         }
         val prefs = getSharedPreferences(CAMERA_PREFERENCES, Context.MODE_PRIVATE)
         val favoritesKey = "moon20_local_favorites"
@@ -5379,19 +5450,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         root.background = shade(surface, 21)
         root.setPadding(px(12), px(3), px(12), px(8))
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(label("本地滤镜", 16f).apply {
+        header.addView(label(MoonI18n.tr(this, "本地滤镜"), 16f).apply {
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             setTypeface(null, Typeface.BOLD)
         }, LinearLayout.LayoutParams(0, px(48), 1f))
-        header.addView(label("下滑收起", 13f).apply {
+        header.addView(label(MoonI18n.tr(this, "下滑收起"), 13f).apply {
             minWidth = px(95)
             setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_chevron_down, 0, 0, 0)
             compoundDrawableTintList = ColorStateList.valueOf(ink)
-            contentDescription = "收起滤镜"
+            contentDescription = MoonI18n.tr(this, "收起滤镜")
             setOnClickListener { setDrawer(false) }
             installVerticalExpandCue(onExpand = {}, onCollapse = { setDrawer(false) })
         }, LinearLayout.LayoutParams(-2, px(48)))
-        if (directorInPhoto()) header.addView(label("构图",14f).apply {
+        if (directorInPhoto()) header.addView(label(MoonI18n.tr(this, "构图"),14f).apply {
             minWidth = px(48)
             setOnClickListener { directorLocalFilters = false; renderCameraDrawer() }
         },1,LinearLayout.LayoutParams(-2,px(48)))
@@ -5442,7 +5513,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (!cameraStreamReady || recording != null || recordingStopping) return
                 if (film != null && (effect?.unavailable == true ||
                         boundVideoFilterRoute?.let(videoFilterRecovery::canUseEffect) == false)) {
-                    showMoonNotice("当前录像组合不支持此滤镜", Toast.LENGTH_SHORT)
+                    showMoonNotice(MoonI18n.tr(this, "当前录像组合不支持此滤镜"), Toast.LENGTH_SHORT)
                     return
                 }
                 val was = activeVideoFilm()
@@ -5465,14 +5536,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 else -> it in setOf(LocalFilmRecipe.CCD, LocalFilmRecipe.WARM, LocalFilmRecipe.DISPOSABLE, LocalFilmRecipe.INSTANT, LocalFilmRecipe.CINE8)
             }
         }
-        if (shown.isEmpty()) row.addView(label("暂无收藏 · 去分类长按滤镜收藏", 13f).apply {
+        if (shown.isEmpty()) row.addView(label(MoonI18n.tr(this, "暂无收藏 · 去分类长按滤镜收藏"), 13f).apply {
             setOnClickListener { localDrawerGroup = "胶片"; localDrawerX = 0; renderCameraDrawer() }
         }, LinearLayout.LayoutParams(-2, px(88)))
         shown.forEach { film ->
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 setPadding(px(5), px(5), px(5), 0)
-                contentDescription = film.label + if (film.name in favorites) "，已收藏" else "，长按收藏"
+                contentDescription = MoonI18n.tr(this, film.label) + MoonI18n.tr(this, if (film.name in favorites) "，已收藏" else "，长按收藏")
                 isFocusable = true
                 setOnClickListener { select(film) }
                 setOnLongClickListener {
@@ -5494,14 +5565,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (videoMode) refreshVideoDrawerSelection = ::drawSelection
         drawSelection()
         val footer = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; background = shade(inset) }
-        if (retroChrome) footer.addView(label("默认", 13f).apply {
-            contentDescription = "恢复默认滤镜"
+        if (retroChrome) footer.addView(label(MoonI18n.tr(this, "默认"), 13f).apply {
+            contentDescription = MoonI18n.tr(this, "恢复默认滤镜")
             setOnClickListener { select(retroBody.recipe(videoMode, null)) }
         }, LinearLayout.LayoutParams(px(48), px(48)))
-        footer.addView(label("原色", 13f).apply { setOnClickListener { select(null) } }, LinearLayout.LayoutParams(px(58), px(48)))
-        footer.addView(label("强度", 12f), LinearLayout.LayoutParams(px(42), px(48)))
+        footer.addView(label(MoonI18n.tr(this, "原色"), 13f).apply { setOnClickListener { select(null) } }, LinearLayout.LayoutParams(px(58), px(48)))
+        footer.addView(label(MoonI18n.tr(this, "强度"), 12f), LinearLayout.LayoutParams(px(42), px(48)))
         footer.addView(android.widget.SeekBar(this).apply {
-            max = 100; progress = cameraFilmStrength(); contentDescription = "滤镜强度"
+            max = 100; progress = cameraFilmStrength(); contentDescription = MoonI18n.tr(this, "滤镜强度")
             setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: android.widget.SeekBar, value: Int, fromUser: Boolean) {
                     if (!fromUser) return
@@ -5564,6 +5635,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun syncToolsPanel() {
+        android.util.Log.i("MoonPerf", "tools sync mode=$toolsMode")
         if (toolsMode && fillLightView?.visibility != View.VISIBLE) {
             val panel = toolsPanel ?: MoonToolsPanel(this) { tool ->
                 if (tool.id == "fill_light") openFillLight()
@@ -5659,7 +5731,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             else -> R.drawable.moon103_shutter
         })
         binding.lookSelector.setBackgroundColor(Color.TRANSPARENT)
-        binding.lookSelector.contentDescription = "拍摄模式"
+        binding.lookSelector.contentDescription = MoonI18n.tr(this, "拍摄模式")
         if (floatingDirectorZoom != usesFloatingDirectorZoom()) applyAdaptiveFoldLayout()
         updateCameraLevel()
         binding.shutterFlip.imageTintList = ColorStateList.valueOf(Color.WHITE)
@@ -5672,7 +5744,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.cameraPreviewOverlay.visibility = View.GONE
         binding.qualityButton.visibility = View.VISIBLE
         if (!videoMode) updateQualityButton()
-        else if (videoCapture == null) binding.qualityButton.contentDescription = "录像规格"
+        else if (videoCapture == null) binding.qualityButton.contentDescription = MoonI18n.tr(this, "录像规格")
         binding.gridButton.visibility = View.VISIBLE
         binding.settingsButton.contentDescription = getString(R.string.settings_description)
         binding.promptQuickButton.visibility = View.VISIBLE
@@ -5702,7 +5774,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.quickLocalFilmButton.visibility = View.GONE
         updateDirectSummary()
         binding.videoMic.visibility = if (videoMode && silentNextVideo) View.VISIBLE else View.GONE
-        binding.videoMic.text = "本次静音"
+        binding.videoMic.text = MoonI18n.tr(this, "本次静音")
         binding.videoTimer.visibility = if (videoMode && recording != null) View.VISIBLE else View.GONE
         if (usesCameraSounds() && !cameraSoundsDelegate.isInitialized()) { cameraSounds }
         binding.retroFaceHost.visibility = if (retroChrome) View.VISIBLE else View.GONE
@@ -5715,13 +5787,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         updateStillControlOrientation()
         updateRetroControls()
         applyCameraControlInk()
-        binding.shutterButton.contentDescription = when {
+        binding.shutterButton.contentDescription = MoonI18n.tr(this, when {
             videoMode && recording != null -> "结束录像并保存"
             videoMode -> "开始本地录像"
             directCapture -> "拍摄并生成，先保存原片"
             toolsMode -> "小工具"
             else -> "拍照，只保存到本机"
-        }
+        })
         updateDirectSummary()
     }
 
@@ -5749,8 +5821,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun updateDirectSummary() {
-        val title = gradePresets.selected().recipe.title
-        binding.quickPresetButton.contentDescription = "冲洗配方：$title"
+        val title = gradePresets.selectedOrNull()?.let { recipeTitle(it, gradePresets.archive) }
+            ?: recipeCopy("未选默认方案")
+        binding.quickPresetButton.contentDescription = recipeCopy("AI 冲洗") + "：" + title
         // 取景页常态不显示方案名（Otto 2026-12-22）：当前方案只在上滑
         // 提示词面板呈现（当前卡+单格开关）。无障碍描述保留在配方按钮上。
         binding.directRecipeTitle.apply {
@@ -5760,14 +5833,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    private var lastPreviewLookKey: String? = null
     private fun applyStillPreviewLook() {
         val film = photoFilm().takeIf { !videoMode && !directCapture && !ultraSelected }
         if (film == null) {
+            lastPreviewLookKey = null
             if (!videoMode && retroChrome) applyPreviewLook(photoLook)
             else binding.previewView.setLayerType(View.LAYER_TYPE_NONE, null)
             return
         }
         val amount = (captureFilmPreviewStrength ?: cameraFilmStrength()).coerceIn(0, 100) / 100f
+        val lookKey = "${film.name}|$amount"
+        if (lookKey == lastPreviewLookKey) return
+        lastPreviewLookKey = lookKey
         val tone = ColorMatrix().apply { setSaturation(1f + (film.saturation - 1f) * amount) }
         val c = 1f + (film.contrast - 1f) * amount
         val o = 128f * (1f - c)
@@ -5893,7 +5971,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             videoFilterRecovery.markFailed(route, wasRecording)
                             refreshVideoDrawerSelection?.invoke()
                             if (wasRecording) stopVideoRecording() else resumeCameraSession(rebind = true)
-                            if (hadFilm) showMoonNotice("当前镜头和规格暂不支持录像滤镜，已切回原片", Toast.LENGTH_LONG)
+                            if (hadFilm) showMoonNotice(MoonI18n.tr(this, "当前镜头和规格暂不支持录像滤镜，已切回原片"), Toast.LENGTH_LONG)
                         }
                     }
                 }
@@ -5947,7 +6025,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (size != null && cameraStreamReady) {
                     val resolutionLabel = "${minOf(size.width,size.height)}p"
                     Log.i(CAMERA_LOG_TAG, "MOON_VIDEO_PROFILE resolution=${size.width}x${size.height} fixedFps=${spec?.fps ?: 0} filtered=${filtered != null}")
-                    binding.qualityButton.contentDescription = "录像规格，$resolutionLabel" +
+                    binding.qualityButton.contentDescription = MoonI18n.tr(this, "录像规格，$resolutionLabel") +
                         (spec?.fps?.let { " · $it 帧" } ?: " · 自动帧率")
                 }
                 updateRetroControls()
@@ -5962,7 +6040,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 videoFilterRecovery.markFailed(route, recording = false)
                 refreshVideoDrawerSelection?.invoke()
                 if (activeVideoFilm() != null)
-                    showMoonNotice("当前录像规格已回退到原片；其他规格仍可使用滤镜", Toast.LENGTH_LONG)
+                    showMoonNotice(MoonI18n.tr(this, "当前录像规格已回退到原片；其他规格仍可使用滤镜"), Toast.LENGTH_LONG)
                 bindVideoCamera(provider)
                 return
             }
@@ -5970,11 +6048,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (pendingRearLens == LensMode.ULTRA_WIDE) videoAuxUltraFailed = true
                 pendingRearLens = LensMode.WIDE
                 syncZoomShortcuts()
-                showMoonNotice("该辅摄无法用于当前录像，已返回主摄", Toast.LENGTH_SHORT)
+                showMoonNotice(MoonI18n.tr(this, "该辅摄无法用于当前录像，已返回主摄"), Toast.LENGTH_SHORT)
                 bindVideoCamera(provider,forceAuto = true)
                 return
             }
-            showError("录像暂不可用", "请尝试关闭本地滤镜、切换镜头，或返回拍照。")
+            showError(MoonI18n.tr(this, "录像暂不可用"), "请尝试关闭本地滤镜、切换镜头，或返回拍照。")
         }
     }
 
@@ -5985,7 +6063,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             cueTicket++
             cuePending = false
             updateRetroControls()
-            showMoonNotice("已取消开始录像", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "已取消开始录像"), Toast.LENGTH_SHORT)
             return
         }
         if (drawerOpen) setDrawer(false)
@@ -5993,12 +6071,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (recordingStopping) { blockNotice("录像正在保存，稍等一下"); return }
         if (!isAppResumed || !isCameraViewVisible() || !videoMode || awaitingAudioPermission) return
         if (usableStorageBytes() < VIDEO_MIN_FREE_BYTES) {
-            showError("存储空间不足", "剩余空间太少，录像容易中断。腾出空间后再录。")
+            showError(MoonI18n.tr(this, "存储空间不足"), "剩余空间太少，录像容易中断。腾出空间后再录。")
             return
         }
         if (recordStartPendingUntil != 0L) {
             clearPendingRecordingStart()
-            showMoonNotice("已取消开始录像", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "已取消开始录像"), Toast.LENGTH_SHORT)
             return
         }
         val capture = videoCapture
@@ -6010,7 +6088,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val actual = selectedVideoSpec
         if (VideoLowRatePolicy.needsReselection(preference?.first, preference?.second,
                 actual?.quality == androidx.camera.video.Quality.SD, actual?.fps)) {
-            showMoonNotice("当前镜头无法按所选规格录像，请重新选择录像规格。", Toast.LENGTH_LONG)
+            showMoonNotice(MoonI18n.tr(this, "当前镜头无法按所选规格录像，请重新选择录像规格。"), Toast.LENGTH_LONG)
             return
         }
         val silent = silentNextVideo
@@ -6075,9 +6153,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         Log.i(CAMERA_LOG_TAG, "MOON_RECORD_FINALIZE saved=$saved error=${event.error} durationNs=${event.recordingStats.recordedDurationNanos}")
                         if (saved) {
                             if (isAppResumed && soundBody != null) cameraSounds?.afterRecording(soundBody, retroSoundsEnabled())
-                            showMoonNotice("录像已保存到相册", Toast.LENGTH_SHORT)
+                            showMoonNotice(MoonI18n.tr(this, "录像已保存到相册"), Toast.LENGTH_SHORT)
                         } else if (event.outputResults.outputUri == Uri.EMPTY) {
-                            showMoonNotice("录像中断，未生成文件", Toast.LENGTH_LONG)
+                            showMoonNotice(MoonI18n.tr(this, "录像中断，未生成文件"), Toast.LENGTH_LONG)
                         } else inspectInterruptedVideo(event.outputResults.outputUri)
                         // saved=false 且 uri 非空时上面已走 inspect 分支核实可读性。
                         if (videoFilterRecovery.consumeAfterFinalize() && videoMode && isCameraViewVisible()) {
@@ -6095,7 +6173,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 renderCameraChrome()
             }
             Log.w(CAMERA_LOG_TAG, "MOON_RECORD_PREPARE_FAILED", it)
-            showError("无法开始录像", "请检查空间、镜头和麦克风设置。")
+            showError(MoonI18n.tr(this, "无法开始录像"), "请检查空间、镜头和麦克风设置。")
         }
     }
 
@@ -6129,9 +6207,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
             cameraProvider?.availableCameraInfos?.let { selector.filter(it).firstOrNull() }
         }.getOrNull()
-        if (info == null) { showError("录像规格未就绪", "请先打开相机，再进入录像规格。"); return }
+        if (info == null) { showError(MoonI18n.tr(this, "录像规格未就绪"), "请先打开相机，再进入录像规格。"); return }
         val specs = runCatching { supportedVideoSpecs(info, if (videoMode) videoEffect?.effect else null) }.getOrDefault(emptyList())
-        if (specs.isEmpty()) { showError("录像规格未就绪", "此镜头暂未报告可选组合。"); return }
+        if (specs.isEmpty()) { showError(MoonI18n.tr(this, "录像规格未就绪"), "此镜头暂未报告可选组合。"); return }
         val key = videoPreferenceKey(videoCapabilityKey(info))
         val (preferred, fpsValue, stable) = preferredVideoEntries(info)
         val fps = fpsValue.takeIf { it > 0 }
@@ -6166,7 +6244,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     val option = LinearLayout(this).apply {
                         gravity = Gravity.CENTER; orientation = LinearLayout.VERTICAL
                         isSelected = selectedHere; isFocusable = true
-                        contentDescription = "$title，$label" + if (selectedHere) "，已选中" else ""
+                        contentDescription = MoonI18n.tr(this, title) + "，" + MoonI18n.tr(this, label) + if (selectedHere) MoonI18n.tr(this, "，已选中") else ""
                         setOnClickListener { if (!selectedHere) { choose(j); render() } }
                     }
                     option.addView(TextView(this).apply {
@@ -6185,24 +6263,24 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 body.addView(group, LinearLayout.LayoutParams(-1, -2))
             }
             val qualities = specs.map { it.quality }.distinct()
-            row("清晰度", qualities.map { VideoLowRatePolicy.displayQuality(videoQualities.getValue(it)) }, qualities.indexOf(selected.quality)) { i ->
+            row(MoonI18n.tr(this, "清晰度"), qualities.map { VideoLowRatePolicy.displayQuality(videoQualities.getValue(it)) }, qualities.indexOf(selected.quality)) { i ->
                 val options = specs.filter { it.quality == qualities[i] }
                 selected = options.firstOrNull { it.fps == selected.fps && it.stable == selected.stable }
                     ?: options.firstOrNull { it.fps == 30 && !it.stable }
                     ?: options.firstOrNull { it.fps == null && !it.stable } ?: options.first()
             }
             val rates = specs.filter { it.quality == selected.quality }.map { it.fps }.distinct().sortedBy { it ?: 0 }
-            row("帧率", rates.map { it?.let { fps -> "$fps fps" } ?: "自动" }, rates.indexOf(selected.fps)) { i ->
+            row(MoonI18n.tr(this, "帧率"), rates.map { it?.let { fps -> "$fps fps" } ?: "自动" }, rates.indexOf(selected.fps)) { i ->
                 val options = specs.filter { it.quality == selected.quality && it.fps == rates[i] }
                 selected = options.firstOrNull { it.stable == selected.stable } ?: options.first()
             }
             val st = specs.filter { it.quality == selected.quality && it.fps == selected.fps }.map { it.stable }.distinct()
-            if (true in st) row("防抖", st.map { if (it) "开启" else "关闭" }, st.indexOf(selected.stable)) { selected = selected.copy(stable = st[it]) }
+            if (true in st) row(MoonI18n.tr(this, "防抖"), st.map { if (it) "开启" else "关闭" }, st.indexOf(selected.stable)) { selected = selected.copy(stable = st[it]) }
         }
         render()
         val scroll = ScrollView(this).apply { addView(body) }
-        val sheet = AlertDialog.Builder(this).setTitle("录像规格").setView(scroll).setNegativeButton("取消", null)
-            .setPositiveButton("应用") { _, _ ->
+        val sheet = AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "录像规格")).setView(scroll).setNegativeButton(MoonI18n.tr(this, "取消"), null)
+            .setPositiveButton(MoonI18n.tr(this, "应用")) { _, _ ->
                 if (recording != null || recordingStopping) return@setPositiveButton
                 framePrefs.edit().putString("moon_video_quality_" + key, videoQualities.getValue(selected.quality))
                     .putInt("moon_video_fps_" + key, selected.fps ?: 0).putBoolean("moon_video_stable_" + key, selected.stable).apply()
@@ -6338,7 +6416,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (!recordingStopping) {
             recordingStopping = true
             renderCameraChrome()
-            showMoonNotice("正在保存录像…", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "正在保存录像…"), Toast.LENGTH_SHORT)
             // Finalize 永不到达时不能永久卡在「录像中」：超时释放状态并明说去相册确认。
             val seq = ++recordingStopSeq
             binding.root.postDelayed({
@@ -6348,7 +6426,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     retroRecordingStarted = false
                     silentNextVideo = false
                     renderCameraChrome()
-                    showMoonNotice("录像保存超时，请到相册确认这段视频", Toast.LENGTH_LONG)
+                    showMoonNotice(MoonI18n.tr(this, "录像保存超时，请到相册确认这段视频"), Toast.LENGTH_LONG)
                     if (videoMode && isCameraViewVisible()) resumeCameraSession(rebind = true)
                 }
             }, 20_000L)
@@ -6385,7 +6463,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (!shutterGate.deferExit(action)) return false
         MoonCaptureTrace.log(this, "defer-exit",
             "busyMs=" + (SystemClock.elapsedRealtime() - shutterBusySinceMs))
-        showMoonNotice("上一张还在保存中，保存完成后自动打开", Toast.LENGTH_SHORT)
+        showMoonNotice(MoonI18n.tr(this, "上一张还在保存中，保存完成后自动打开"), Toast.LENGTH_SHORT)
         return true
     }
 
@@ -6419,7 +6497,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             return
         }
         if (usableStorageBytes() < PHOTO_MIN_FREE_BYTES) {
-            showError("存储空间不足", "剩余空间太少，这张拍了也存不下。腾出空间后再拍。")
+            showError(MoonI18n.tr(this, "存储空间不足"), "剩余空间太少，这张拍了也存不下。腾出空间后再拍。")
             return
         }
         val shutterTappedAt = SystemClock.elapsedRealtime()
@@ -6434,22 +6512,31 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         val directProvider = preparedProvider.takeIf { skipAiReason == null }
         if (directProvider != null && authorizedRevision != null) {
+            // 同意键含官方/自备与模型、分辨率：先同意自备再开官方、或 1K 改 4K，都要重新确认扣点。
             val acknowledged = "charge_consent_revision_" + directProvider.name +
-                "_self_" + activeImageModel(directProvider) + "_" + aiDirectResolution().longEdge
+                if (MoonCloud.enabled(this))
+                    "_cloud_" + MoonCloud.model(this).id + "_" + MoonCloud.resolution(this)
+                else "_self_" + activeImageModel(directProvider) + "_" + aiDirectResolution().longEdge
             if (framePrefs.getString(acknowledged, null) != authorizedRevision) {
-                AlertDialog.Builder(this).setTitle("启用 AI 直出")
-                    .setMessage(if (MoonSaveOptions.keepDirectOriginal(this))
-                        "按下快门会先保存原片，再向 ${directProvider.displayName} · ${activeImageModel(directProvider)} 发送一份图片副本。服务可能收费，实际以服务商账单为准。"
-                    else "已按设置不保留原图：按下快门直接向 ${directProvider.displayName} · ${activeImageModel(directProvider)} 发送照片。原图不进相册，生成失败也找不回。服务可能收费，实际以服务商账单为准。")
-                    .setPositiveButton("确认并拍摄") { _, _ ->
+                AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "启用 AI 直出"))
+                    .setMessage(if (MoonSaveOptions.keepDirectOriginal(this)) {
+                        if (MoonCloud.enabled(this))
+                            "按下快门会先保存原片，再发到官方冲洗（${MoonCloud.model(this).label} · ${MoonCloud.resolution(this)}），每张扣 ${MoonCloud.pointsFor(this)} 点，失败自动退点。原片不覆盖。"
+                        else "按下快门会先保存原片，再向 ${directProvider.displayName} · ${activeImageModel(directProvider)} 发送一份图片副本。服务可能收费，实际以服务商账单为准。"
+                    } else {
+                        if (MoonCloud.enabled(this))
+                            "已按设置不保留原图：按下快门直接发到官方冲洗（${MoonCloud.model(this).label} · ${MoonCloud.resolution(this)}），每张扣 ${MoonCloud.pointsFor(this)} 点，失败自动退点。原图不进相册，生成失败也找不回。"
+                        else "已按设置不保留原图：按下快门直接向 ${directProvider.displayName} · ${activeImageModel(directProvider)} 发送照片。原图不进相册，生成失败也找不回。服务可能收费，实际以服务商账单为准。"
+                    })
+                    .setPositiveButton(MoonI18n.tr(this, "确认并拍摄")) { _, _ ->
                         if (editingProvider() == directProvider &&
                             imageConfigRevision(directProvider) == authorizedRevision && directCapture) {
                             framePrefs.edit().putString(acknowledged, authorizedRevision).apply()
                             // This is the shoot-and-send action named on the confirmed button.
                             capturePhoto()
-                        } else showMoonNotice("服务配置或拍摄模式已变化，请重试", Toast.LENGTH_SHORT)
-                    }.setNeutralButton("仅拍原片") { _, _ -> capturePhoto(localOnly = true) }
-                    .setNegativeButton("取消", null).showMoonConfirmation(this, forceModern = settingsOpen)
+                        } else showMoonNotice(MoonI18n.tr(this, "服务配置或拍摄模式已变化，请重试"), Toast.LENGTH_SHORT)
+                    }.setNeutralButton(MoonI18n.tr(this, "仅拍原片")) { _, _ -> capturePhoto(localOnly = true) }
+                    .setNegativeButton(MoonI18n.tr(this, "取消"), null).showMoonConfirmation(this, forceModern = settingsOpen)
                 return
             }
         }
@@ -6475,7 +6562,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("uuuu.MM.dd",Locale.US))
         else null
         val handoffPreset: GradePreset? = null
-        val capturedPreset = if (directProvider != null) gradePresets.selected() else null
+        // 无默认时不冒充第一条：capturedPreset 为空，走跟随相机影调。
+        val capturedPreset = if (directProvider != null) gradePresets.selectedOrNull() else null
         val capturedPresetId = capturedPreset?.let(::coverId)
         val capturedRecipe = capturedPreset?.let { GradePresetStore.resolve(it, capturedLook) }
             ?: GradePresetStore.cameraRecipe(capturedLook)
@@ -6483,7 +6571,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             File.createTempFile("capture_", ".jpg", File(filesDir, "pending").apply { mkdirs() })
         }.onFailure { Log.w(CAMERA_LOG_TAG, "Unable to create shutter staging file", it) }.getOrNull()
         if (file == null) {
-            showError("无法保存原片", "手机无法创建拍摄文件，请先检查可用存储空间。")
+            showError(MoonI18n.tr(this, "无法保存原片"), "手机无法创建拍摄文件，请先检查可用存储空间。")
             return
         }
         check(shutterGate.begin())
@@ -6537,7 +6625,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     if (isDestroyed || isFinishing) return@runOnUiThread
                     binding.shutterButton.isEnabled = true
                     updateRetroControls()
-                    showError("拍摄超时",
+                    showError(MoonI18n.tr(this, "拍摄超时"),
                         "这张照片卡在「" + stage + "」阶段超过 " + (SHUTTER_BUSY_CAP_MS / 1000) +
                             " 秒，已释放快门，未提交冲洗、不扣点。原片如已拍到会自动存回相册。" +
                             "请把设置里的错误报告发回定位。")
@@ -6719,8 +6807,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         "${error.javaClass.simpleName}: ${error.message}") }
                     runOnUiThread {
                         finishShutter()
-                        if (!isDestroyed) showError("保存失败",
-                            "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。\n\n原因：" +
+                        if (!isDestroyed) showError(MoonI18n.tr(this, "保存失败"),
+                            MoonI18n.tr(this, "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。\n\n原因：") +
                                 error.javaClass.simpleName + ": " + error.message)
                     }
                 }
@@ -6945,7 +7033,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         if (isDestroyed || isFinishing) return@runOnUiThread
                         binding.shutterButton.isEnabled = true
                         updateRetroControls()
-                        showMoonNotice("这台手机的拍摄管线没响应，已切换兼容模式自动重拍",
+                        showMoonNotice(MoonI18n.tr(this, "这台手机的拍摄管线没响应，已切换兼容模式自动重拍"),
                             Toast.LENGTH_SHORT)
                         exit?.invoke()
                         if (!isAppResumed || !isCameraViewVisible()) return@runOnUiThread
@@ -6960,7 +7048,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             } else if (SystemClock.elapsedRealtime() < deadline) {
                                 binding.root.postDelayed(retry, 200L)
                             } else {
-                                showError("拍摄超时",
+                                showError(MoonI18n.tr(this, "拍摄超时"),
                                     "兼容模式重拍未能启动（阶段 compat-retry），未提交冲洗、不扣点。" +
                                         "请把设置里的错误报告发回定位。")
                             }
@@ -6998,11 +7086,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 disable200("未能取得 200 MP 照片，已退出该模式")
                 resumeCameraSession(rebind = true)
             } else if (isAppResumed && isCameraViewVisible()) {
-                if (storageError) showError("保存失败", "无法写入本次拍摄，请检查手机剩余存储后重试。")
+                if (storageError) showError(MoonI18n.tr(this, "保存失败"), "无法写入本次拍摄，请检查手机剩余存储后重试。")
                 else {
                     refreshCameraSettingLabels()
                     resumeCameraSession(rebind = true)
-                    showError("拍摄失败", "已切换到兼容拍摄模式。取景恢复后，请再按一次快门。")
+                    showError(MoonI18n.tr(this, "拍摄失败"), "已切换到兼容拍摄模式。取景恢复后，请再按一次快门。")
                 }
             }
         }
@@ -7055,7 +7143,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             error.javaClass.simpleName)
                         runOnUiThread {
                             finishShutter()
-                            if (!isDestroyed) showError("保存失败",
+                            if (!isDestroyed) showError(MoonI18n.tr(this, "保存失败"),
                                 "这张照片未能保存，未提交冲洗、不扣点。请再拍一次。")
                             resumeCameraSession()
                         }
@@ -7107,12 +7195,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 finishShutter()
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (kept != null) {
-                    AlertDialog.Builder(this).setTitle("已拍到，暂未保存到相册")
-                        .setMessage("原片还没保存到相册，已留在 Moon 里。未提交冲洗、不扣点。腾出空间后可重试保存，无需重拍。\n\n原因：" +
+                    AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "已拍到，暂未保存到相册"))
+                        .setMessage(MoonI18n.tr(this, "原片还没保存到相册，已留在 Moon 里。未提交冲洗、不扣点。腾出空间后可重试保存，无需重拍。\n\n原因：") +
                             error.javaClass.simpleName + ": " + error.message)
-                        .setPositiveButton("重试保存") { _, _ -> retryRecoveredOriginals() }
-                        .setNegativeButton("稍后", null).show()
-                } else showError("保存失败", "本次照片未能保存，未提交冲洗、不扣点。请确认存储空间后再拍摄。\n\n原因：" +
+                        .setPositiveButton(MoonI18n.tr(this, "重试保存")) { _, _ -> retryRecoveredOriginals() }
+                        .setNegativeButton(MoonI18n.tr(this, "稍后"), null).show()
+                } else showError(MoonI18n.tr(this, "保存失败"), MoonI18n.tr(this, "本次照片未能保存，未提交冲洗、不扣点。请确认存储空间后再拍摄。\n\n原因：") +
                     error.javaClass.simpleName + ": " + error.message)
             }
             MoonCaptureTrace.log(this, "prepare-save-failed",
@@ -7181,7 +7269,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 binding.importIcon.visibility = View.GONE
                 if (localFilm != null) enqueueLocalFilm(checkNotNull(originalUri), localFilm, localFilmStrength, dateImprint)
                 val reason = skipAiReason ?: if (provider != null) "未满足发送条件" else null
-                if (reason != null) showMoonNotice("原片已保存，未发送冲洗：$reason", Toast.LENGTH_LONG)
+                if (reason != null) showMoonNotice(MoonI18n.tr(this, "原片已保存，未发送冲洗：$reason"), Toast.LENGTH_LONG)
             }
         }
         return originalUri
@@ -7253,7 +7341,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun retryRecoveredOriginals() {
         if (isDestroyed) return
         if (recoverySaving || shutterGate.busy) {
-            showMoonNotice("正在处理照片，稍后再重试保存", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "正在处理照片，稍后再重试保存"), Toast.LENGTH_SHORT)
             return
         }
         recoverySaving = true
@@ -7276,7 +7364,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 recoverySaving = false
                 if (!isDestroyed && !isFinishing) {
                     if (count > 0) loadPhotoLibrary()
-                    showMoonNotice("已保存 $count 张，仍待保存 ${files.size - count} 张", Toast.LENGTH_LONG)
+                    showMoonNotice(MoonI18n.tr(this, "已保存 $count 张，仍待保存 ${files.size - count} 张"), Toast.LENGTH_LONG)
                 }
             }
         }
@@ -7302,12 +7390,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         textEdit: Boolean = false,
         outputLongEdge: Int? = null,
         discardOriginal: Boolean = false,
-        overwriteUri: Uri? = null
+        overwriteUri: Uri? = null,
+        forceFastTier: Boolean = false
     ): Boolean {
+        if (MoonCloud.enabled(this)) {
+            return enqueueCloudEnhancement(source, preview, look, quality, provider, recipe,
+                originalGalleryUri, useCaptureTimeContext, schedule, executionPrompt, inputUri,
+                presetId, textEdit, outputLongEdge, discardOriginal, overwriteUri, forceFastTier)
+        }
         val ticket = runCatching { imageProfiles.ticketForActive() }.getOrNull()
         if (ticket == null || ticket.provider != provider || ticket.version != expectedConfigRevision ||
             runCatching { imageProfiles.claim(ticket) }.getOrNull() == null) {
-            showMoonNotice("服务配置变更或不可用，未发送照片", Toast.LENGTH_LONG)
+            showMoonNotice(MoonI18n.tr(this, "服务配置变更或不可用，未发送照片"), Toast.LENGTH_LONG)
             return false
         }
         val routedQuality = quality.takeIf { provider.editModel(it) == ticket.model }
@@ -7342,7 +7436,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         )
         if (!generationStore.add(job.bindApiRoute(ticket))) {
             budgetStore.release(job, status = "queue_write_failed")
-            showMoonNotice("未能保存冲洗任务，照片未发送。请重试。", Toast.LENGTH_LONG)
+            showMoonNotice(MoonI18n.tr(this, "未能保存冲洗任务，照片未发送。请重试。"), Toast.LENGTH_LONG)
             return false
         }
         refreshPendingGenerations()
@@ -7357,6 +7451,62 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             // Never release its reservation or ask the caller to discard its staged photo.
             val removed = generationStore.removeIfStatus(job.id, GenerationStatus.QUEUED)
             if (removed != null) budgetStore.release(removed, status = "enqueue_failed")
+            refreshPendingGenerations()
+            showMoonNotice(if (removed != null) "无法启动后台冲洗" else "冲洗任务已保留，可在队列查看进度", Toast.LENGTH_LONG)
+            removed == null
+        }
+    }
+
+    /** Official cloud mode enqueue: no API ticket, no USD budget; points are charged server-side. */
+    private fun enqueueCloudEnhancement(
+        source: File, preview: File, look: PhotoLook, quality: PhotoQuality,
+        provider: ImageProvider, recipe: GradeRecipe, originalGalleryUri: Uri?,
+        useCaptureTimeContext: Boolean, schedule: Boolean, executionPrompt: String?,
+        inputUri: Uri?, presetId: String?, textEdit: Boolean, outputLongEdge: Int?,
+        discardOriginal: Boolean = false, overwriteUri: Uri? = null, forceFastTier: Boolean = false
+    ): Boolean {
+        // 画面修复固定快速档 1 点，不改用户原有档位选择。
+        val model = if (forceFastTier) MoonCloud.MODELS[0] else MoonCloud.model(this)
+        val job = PendingGeneration(
+            id = UUID.randomUUID().toString(),
+            sourcePath = source.absolutePath,
+            previewPath = preview.absolutePath,
+            look = look,
+            quality = quality,
+            createdAt = System.currentTimeMillis(),
+            captureZoneId = ZoneId.systemDefault().id,
+            status = GenerationStatus.QUEUED,
+            reservation = BudgetReservation(
+                monthKey = java.time.YearMonth.now().toString(),
+                amountUsd = 0.0,
+                qualityKey = quality.name
+            ),
+            provider = provider,
+            recipe = recipe,
+            originalGalleryUri = originalGalleryUri?.toString(),
+            useCaptureTimeContext = useCaptureTimeContext,
+            executionPrompt = executionPrompt,
+            inputUri = inputUri?.toString(),
+            presetId = presetId,
+            textEdit = textEdit,
+            outputLongEdge = outputLongEdge,
+            discardOriginal = discardOriginal,
+            overwriteUri = overwriteUri?.toString(),
+            cloudModel = model.id,
+            cloudResolution = if (forceFastTier) "1K" else MoonCloud.resolution(this)
+        )
+        if (!generationStore.add(job)) {
+            showMoonNotice(MoonI18n.tr(this, "未能保存冲洗任务，照片未发送。请重试。"), Toast.LENGTH_LONG)
+            return false
+        }
+        refreshPendingGenerations()
+        if (!schedule) return true
+        return try {
+            GenerationWorkScheduler.enqueue(this)
+            updateProcessingIndicators()
+            true
+        } catch (error: Exception) {
+            val removed = generationStore.removeIfStatus(job.id, GenerationStatus.QUEUED)
             refreshPendingGenerations()
             showMoonNotice(if (removed != null) "无法启动后台冲洗" else "冲洗任务已保留，可在队列查看进度", Toast.LENGTH_LONG)
             removed == null
@@ -7515,6 +7665,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun refreshGenerationState(completedUri: Uri? = null, reloadPhotos: Boolean = false) {
+        val refreshStartedAt = SystemClock.elapsedRealtime()
         val visibleId = currentViewerItem()?.stableId
         refreshPendingGenerations()
         updateBudgetIndicator()
@@ -7530,6 +7681,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             } else closePhotoViewer()
         }
         updateProcessingIndicators()
+        Log.i("MoonPerf", "generation state refresh ${SystemClock.elapsedRealtime() - refreshStartedAt}ms")
     }
 
     private fun cleanupOrphanPendingFiles() {
@@ -7624,7 +7776,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             returnAlbumAnchor = savedAnchor
                             viewerOpenedFromTimeline = restoreViewerFromAlbum
                             if (savedDraft != null) applyViewerLocalFilm(savedDraft)
-                        } else showMoonNotice("上次看的照片已不可读", Toast.LENGTH_SHORT)
+                        } else showMoonNotice(MoonI18n.tr(this, "上次看的照片已不可读"), Toast.LENGTH_SHORT)
                     }
                 }
                 if (preferredUri != null) animateThumbnail(fromHidden = false)
@@ -7706,10 +7858,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             galleryExecutor.execute {
                 val has = recoveryDirectory().list()?.isNotEmpty() == true || recoveryFallback.isNotEmpty()
                 if (has) runOnUiThread {
-                    if (!isDestroyed && !isFinishing) AlertDialog.Builder(this).setTitle("有原片还没保存")
-                        .setMessage("这些原片还在 Moon。可以重试保存到相册，不会重新拍摄或上传。")
-                        .setPositiveButton("重试保存") { _, _ -> retryRecoveredOriginals() }
-                        .setNegativeButton("稍后", null).show()
+                    if (!isDestroyed && !isFinishing) AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "有原片还没保存"))
+                        .setMessage(MoonI18n.tr(this, "这些原片还在 Moon。可以重试保存到相册，不会重新拍摄或上传。"))
+                        .setPositiveButton(MoonI18n.tr(this, "重试保存")) { _, _ -> retryRecoveredOriginals() }
+                        .setNegativeButton(MoonI18n.tr(this, "稍后"), null).show()
                 }
             }
         }
@@ -7805,8 +7957,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         val available = binding.timelineAlternate.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
         player.minimumHeight = (available * .55f).toInt()
-        val dialog = AlertDialog.Builder(this).setTitle("本机录像").setView(player)
-            .setPositiveButton("关闭",null).showMoonConfirmation(this, forceModern = true)
+        val dialog = AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "本机录像")).setView(player)
+            .setPositiveButton(MoonI18n.tr(this, "关闭"),null).showMoonConfirmation(this, forceModern = true)
         systemVideoDialog = dialog
         val controls = android.widget.MediaController(this).apply { setAnchorView(video) }
         video.setMediaController(controls)
@@ -7814,7 +7966,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         video.setOnErrorListener { _,_,_ ->
             if (systemVideoDialog === dialog) {
                 dialog.dismiss()
-                showError("无法播放", "请检查这段视频的访问权限或格式。")
+                showError(MoonI18n.tr(this, "无法播放"), "请检查这段视频的访问权限或格式。")
             }
             true
         }
@@ -7899,8 +8051,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }.getOrNull()
             runOnUiThread {
                 if (isDestroyed || isFinishing || uri != pendingImportOriginalUri) return@runOnUiThread
-                AlertDialog.Builder(this).setTitle("照片详情").setMessage(details ?: "系统未提供这张照片的详细资料。")
-                    .setPositiveButton("关闭",null).showMoonConfirmation(this, forceModern = true)
+                AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "照片详情")).setMessage(details ?: "系统未提供这张照片的详细资料。")
+                    .setPositiveButton(MoonI18n.tr(this, "关闭"),null).showMoonConfirmation(this, forceModern = true)
             }
         }
     }
@@ -7911,20 +8063,23 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         ++importTicket
         importingSource = false
         binding.importDevelopButton.isEnabled = true
-        binding.importDevelopButton.text = "AI 冲洗"
+        binding.importDevelopButton.text = MoonI18n.tr(this, "AI 冲洗")
         pendingImportOriginalUri = originalUri
-        refreshGradeLabels()
         val previewStartedAt = SystemClock.elapsedRealtime()
-        previews.show(binding.importPreviewImage, originalUri, 960, false) { loaded ->
-            if (loaded) Log.i(CAMERA_LOG_TAG, "Photo picker return to preview: ${SystemClock.elapsedRealtime() - previewStartedAt} ms")
-            if (!loaded && pendingImportOriginalUri == originalUri && binding.importEditorOverlay.visibility == View.VISIBLE) {
-                showError("预览不可用", "无法读取预览，可能是照片尚未下载或格式不受支持。")
-            }
-        }
+        // 界面先行（1.5.30）：覆盖层壳先出，预览解码与配方标签刷新后填，
+        // 不让 refreshGradeLabels 的相机侧重排挡在选图返回的第一帧前。
         binding.importEditorOverlay.visibility = View.VISIBLE
         syncScreenOrientation()
         binding.importEditorOverlay.bringToFront()
         playHaptic(HapticCue.CONFIRM)
+        Log.i("MoonPerf", "import pick shell ${SystemClock.elapsedRealtime() - previewStartedAt}ms")
+        previews.show(binding.importPreviewImage, originalUri, 960, false) { loaded ->
+            Log.i("MoonPerf", "import preview loaded=$loaded ${SystemClock.elapsedRealtime() - previewStartedAt}ms")
+            if (!loaded && pendingImportOriginalUri == originalUri && binding.importEditorOverlay.visibility == View.VISIBLE) {
+                showError(MoonI18n.tr(this, "预览不可用"), "无法读取预览，可能是照片尚未下载或格式不受支持。")
+            }
+        }
+        binding.importEditorOverlay.post { if (!isDestroyed) refreshGradeLabels() }
     }
 
     private fun editDevicePhotoLocally(restore: FilmDialogDraft? = null) {
@@ -7961,12 +8116,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.importEditorCloseButton.isEnabled = false
         binding.importFilmButton.alpha = .55f
         binding.importEditorCloseButton.alpha = .55f
-        binding.importDevelopButton.text = "正在导入…"
-        galleryExecutor.execute {
+        binding.importDevelopButton.text = MoonI18n.tr(this, "正在导入…")
+        val importStartedAt = SystemClock.elapsedRealtime()
+        // 专用线程：不再排在相册扫描/设备图库的单线程 galleryExecutor 后面。
+        importExecutor.execute {
             val saved = runCatching {
                 val file = ImageUtils.copyUriToPending(this, uri)
-                try { GallerySaver.saveImportedOriginal(this, file) } finally { file.delete() }
+                try {
+                    val imported = GallerySaver.saveImportedOriginal(this, file)
+                    // 保留这份拷贝供确认冲洗复用（原流程删掉后确认时再全量拷一遍）。
+                    pendingImportCopy?.second?.delete()
+                    pendingImportCopy = imported to file
+                    imported
+                } catch (t: Throwable) { file.delete(); throw t }
             }
+            Log.i("MoonPerf", "import copy+save ${SystemClock.elapsedRealtime() - importStartedAt}ms ok=${saved.isSuccess}")
             runOnUiThread {
                 if (isDestroyed || ticket != importTicket) return@runOnUiThread
                 importingSource = false
@@ -7975,14 +8139,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 binding.importEditorCloseButton.isEnabled = true
                 binding.importFilmButton.alpha = 1f
                 binding.importEditorCloseButton.alpha = 1f
-                binding.importDevelopButton.text = "AI 冲洗"
+                binding.importDevelopButton.text = MoonI18n.tr(this, "AI 冲洗")
                 saved.onSuccess { imported ->
                     cancelImportEditor()
                     setTimelineMedia(null)
-                    loadPhotoLibrary()
+                    // 配方面板先出；相册全量扫描延后，不与面板首帧抢主线程/IO。
                     showAgentPanel(imported, imported, browseAll = true)
+                    binding.rollTimelineOverlay.post { if (!isDestroyed) loadPhotoLibrary() }
                 }.onFailure {
-                    showError("导入失败", "无法读取或保存这张照片；手机原图没有改动。")
+                    showError(MoonI18n.tr(this, "导入失败"), "无法读取或保存这张照片；手机原图没有改动。")
                 }
             }
         }
@@ -8004,8 +8169,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.rollTimelineOverlay.bringToFront()
     }
 
+    private var lastTimelineRenderKey: String? = null
     private fun renderRollTimeline(anchor: MoonTimelineAnchor? = timelineRecycler.saveAnchor(), reset: Boolean = false) {
-        rollItems = viewerItems()
+        val timelineStartedAt = SystemClock.elapsedRealtime()
+        val itemsNow = viewerItems()
+        // 轮询/状态广播频繁触发时，条目+筛选+分页都没变就不全量重渲染。
+        val renderKey = "${itemsNow.size}|${itemsNow.firstOrNull()?.stableId}|${itemsNow.lastOrNull()?.stableId}|" +
+            "$rollFilter|$timelineLimit|$timelineMedia|${resultDetails.size}|${sourceLinks.size}|" +
+            "${pendingGenerations.size}|${pendingGenerations.firstOrNull()?.id}|${pendingGenerations.firstOrNull()?.status}"
+        if (!reset && renderKey == lastTimelineRenderKey &&
+            binding.rollTimelineOverlay.visibility == View.VISIBLE) return
+        lastTimelineRenderKey = renderKey
+        rollItems = itemsNow
         refreshSelectionControls()
         renderTimelineFilterChips()
         binding.timelineSubtitle.visibility = View.GONE
@@ -8016,7 +8191,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val rows = buildList<MoonTimelineRow> {
             if (count == 0) {
                 add(MoonTimelineRow.Action(
-                    if (rollFilter.kind == RollFilter.Kind.ALL) "还没有照片" else "这个分类还没有照片", false))
+                    MoonI18n.tr(this@MainActivity, if (rollFilter.kind == RollFilter.Kind.ALL) "还没有照片" else "这个分类还没有照片"), false))
             } else {
                 val groups = items.subList(0, count).groupBy {
                     YearMonth.from(java.time.Instant.ofEpochMilli(it.sortTime).atZone(zone)).toString()
@@ -8026,10 +8201,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     add(MoonTimelineRow.Header(month))
                     photos.asSequence().map(::timelineTile).chunked(3).forEach { add(MoonTimelineRow.Photos(month, it)) }
                 }
-                if (items.size > count) add(MoonTimelineRow.Action("加载更多照片", true))
+                if (items.size > count) add(MoonTimelineRow.Action(MoonI18n.tr(this@MainActivity, "加载更多照片"), true))
             }
         }
         timelineRecycler.setRows(rows, if (reset) null else anchor, reset)
+        Log.i("MoonPerf", "timeline render rows=${rows.size} ${SystemClock.elapsedRealtime() - timelineStartedAt}ms")
         timelineRecycler.activateImages(timelineMedia == null && isAppResumed)
         binding.timelineScroll.post { updateStickyMonthHeader() }
     }
@@ -8082,7 +8258,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val notYetDeveloped = !isAi && status == null && group.completed.isEmpty() &&
             group.cover.role == RollEntry.Role.ORIGINAL
         // 相册原图/成片区分（1.5.25）：每格都有明确标识，不靠猜。
-        val tag = if (isAi) "AI 成片" else if (group.cover.role == RollEntry.Role.LOCAL)
+        val tag = if (isAi && resultDetails[group.cover.key]?.title == VIEWER_REPAIR_TITLE) "修复成片"
+            else if (isAi) "AI 成片" else if (group.cover.role == RollEntry.Role.LOCAL)
             resultDetails[group.cover.key]?.title?.takeIf { it.isNotBlank() } ?: "本地滤镜"
             else status ?: if (notYetDeveloped) "原片 · 尚未冲洗" else "原片"
         val description = if (isAi) "打开 AI 成片" else if (status != null) "打开原片，$status"
@@ -8091,7 +8268,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             is ViewerItem.Pending -> Uri.fromFile(File(item.generation.previewPath))
             is ViewerItem.Saved -> item.photo.uri
         }
-        return MoonTimelineTile(group.id, item.stableId, uri, tag, isAi, description, group.source)
+        return MoonTimelineTile(group.id, item.stableId, uri, MoonI18n.tr(this, tag), isAi, MoonI18n.tr(this, description), group.source)
     }
 
     private var timelineChipState: Pair<RollFilter, String?>? = null
@@ -8267,14 +8444,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val offset = if (virtualRoot == null) 0 else 1
         val active = if (virtualRoot != null && visible == virtualRoot) 0
             else entries.indexOfFirst { it.value.stableId == viewingId }.takeIf { it >= 0 }?.plus(offset) ?: -1
-        val builder = AlertDialog.Builder(this).setTitle("照片版本")
+        val builder = AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "照片版本"))
             .setSingleChoiceItems(labels.toTypedArray(),active) { dialog,index ->
                 dialog.dismiss()
                 if (virtualRoot != null && index == 0) selectViewerOriginal()
                 else entries.getOrNull(index-offset)?.let(::selectViewerVersion)
-            }.setNegativeButton("关闭",null)
+            }.setNegativeButton(MoonI18n.tr(this, "关闭"),null)
         if (compare != null && target != null && compare != target)
-            builder.setNeutralButton("对照本次输入") { _,_ -> showSideBySide(compare,target) }
+            builder.setNeutralButton(MoonI18n.tr(this, "对照本次输入")) { _,_ -> showSideBySide(compare,target) }
         builder.showMoonConfirmation(this, forceModern = true)
     }
 
@@ -8317,14 +8494,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (queued > 0) {
                     gradePresets.noteUsed(presetId)
                     runCatching { GenerationWorkScheduler.enqueue(this) }.onFailure {
-                        showMoonNotice("已保存队列，请重新打开相机以恢复冲洗。", Toast.LENGTH_LONG)
+                        showMoonNotice(MoonI18n.tr(this, "已保存队列，请重新打开相机以恢复冲洗。"), Toast.LENGTH_LONG)
                     }
                 }
                 rollSelecting = false
                 selectedSources.clear()
                 refreshGenerationState()
                 refreshSelectionControls()
-                showMoonNotice("已排队 $queued 张" + if (queued < keys.size) "，未加入 ${keys.size - queued} 张" else "", Toast.LENGTH_LONG)
+                showMoonNotice(MoonI18n.tr(this, "已排队 $queued 张") + if (queued < keys.size) "，未加入 ${keys.size - queued} 张" else "", Toast.LENGTH_LONG)
             }
         }
     }
@@ -8395,7 +8572,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.stickyMonthHeader.translationY = 0f
         binding.stickyMonthHeader.tag = null
         clearTimelineTiles()
-        timelineRecycler.setRows(emptyList(), null)
+        timelineRecycler.setRows(emptyList(), null); lastTimelineRenderKey = null
         timelineLimit = TILE_PAGE_SIZE
         rollSelecting = false
         selectedSources.clear()
@@ -8419,11 +8596,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun refreshViewerPresentation(item: ViewerItem) {
+        val viewerStartedAt = SystemClock.elapsedRealtime()
         val group = activeRollGroup()
         updateViewerVersionTabs()
         binding.viewerVersionsButton.visibility = View.GONE
-        binding.viewerVersionsButton.text = if (group?.editions.isNullOrEmpty()) "版本" else "版本 ${group?.editions?.size}"
-        binding.viewerVersionsButton.contentDescription = "选择同一张照片的版本"
+        binding.viewerVersionsButton.text = MoonI18n.tr(this, if (group?.editions.isNullOrEmpty()) "版本" else "版本 ${group?.editions?.size}")
+        binding.viewerVersionsButton.contentDescription = MoonI18n.tr(this, "选择同一张照片的版本")
         val aiResult = isViewerAiResult(item)
         val readOnlyCompare = showingImportedOriginal &&
             sequenceOf(group?.source, (item as? ViewerItem.Saved)?.photo?.uri?.toString()?.let(sourceLinks::get))
@@ -8436,16 +8614,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.viewerDevelopButton.visibility =
             if ((editablePhoto && !aiResult) || pendingOrderable) View.VISIBLE else View.GONE
         binding.viewerTextEditButton.visibility = if (editablePhoto && !aiResult) View.VISIBLE else View.GONE
+        binding.viewerRepairButton.visibility = if (editablePhoto && !aiResult) View.VISIBLE else View.GONE
         bindViewerSourceActions((item as? ViewerItem.Saved)?.takeIf { showSourceActions })
         val showLocalFilm = (editablePhoto && !aiResult) ||
             (item as? ViewerItem.Pending)?.generation?.status == GenerationStatus.PAUSED
         binding.viewerFilmButton.visibility = if (showLocalFilm) View.VISIBLE else View.GONE
         val notYetDeveloped = item is ViewerItem.Saved && !aiResult &&
             group?.completed.isNullOrEmpty() && (group?.pending ?: 0) == 0
-        binding.viewerDevelopButton.text = if (notYetDeveloped) "冲洗这张" else "选方案"
+        binding.viewerDevelopButton.text = MoonI18n.tr(this, if (notYetDeveloped) "冲洗这张" else "选方案")
         binding.viewerDevelopButton.contentDescription =
-            if (notYetDeveloped) "这张尚未冲洗，选择 AI 冲洗方案" else "选择 AI 冲洗方案，包含我的提示词"
-        binding.viewerFilmButton.text = if (item is ViewerItem.Pending) "处理任务" else "滤镜"
+            MoonI18n.tr(this, if (notYetDeveloped) "这张尚未冲洗，选择 AI 冲洗方案" else "选择 AI 冲洗方案，包含我的提示词")
+        binding.viewerFilmButton.text = MoonI18n.tr(this, if (item is ViewerItem.Pending) "处理任务" else "滤镜")
         when (item) {
             is ViewerItem.Pending -> {
                 refreshPendingBadge(item.generation)
@@ -8462,7 +8641,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (original != null && showingImportedOriginal) {
                     showResultPreview(original, "原片")
                     binding.compareResultButton.visibility = View.VISIBLE
-                    binding.compareResultButton.text = "看成片"
+                    binding.compareResultButton.text = MoonI18n.tr(this, "看成片")
                     updateResultActions(canShare = true, canDelete = false)
                 } else {
                     showingImportedOriginal = false
@@ -8471,7 +8650,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         if (notYetDeveloped && baseLabel in setOf("原片", "照片")) "$baseLabel · 尚未冲洗"
                         else baseLabel)
                     binding.compareResultButton.visibility = if (original != null) View.VISIBLE else View.GONE
-                    binding.compareResultButton.text = "对比"
+                    binding.compareResultButton.text = MoonI18n.tr(this, "对比")
                     updateResultActions(canShare = true, canDelete = true)
                 }
             }
@@ -8499,20 +8678,21 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (more) {
                 val title = binding.resultTypeBadge.text.toString()
                 binding.resultTypeBadge.text = "$title  ⌄"
-                binding.resultTypeBadge.contentDescription = "$title，选择同一张照片的版本"
+                binding.resultTypeBadge.contentDescription = MoonI18n.tr(this, "$title，选择同一张照片的版本")
             } else binding.resultTypeBadge.contentDescription = null
             if (isViewerAiResult(item) && !showingImportedOriginal) {
                 val uri = (item as ViewerItem.Saved).photo.uri
                 val recipe = viewerRecipe(uri)
                 val record = resultDetails[uri.toString()]
-                val title = if (record?.textEdit == true) "文字改图"
+                val title = if (record?.title == VIEWER_REPAIR_TITLE) "修复成片"
+                    else if (record?.textEdit == true) "文字改图"
                     else record?.title?.takeIf { it.isNotBlank() } ?: recipe?.title ?: "方案未知"
                 binding.resultTypeBadge.visibility = View.GONE
-                binding.viewerRecipeTitle.text = title + if (more) "  ⌄" else ""
+                binding.viewerRecipeTitle.text = MoonI18n.tr(this, title) + if (more) "  ⌄" else ""
                 binding.viewerRecipeTitle.isClickable = more
                 binding.viewerRecipeTitle.isFocusable = more
                 binding.viewerRecipeTitle.contentDescription = if (more)
-                    "$title，选择同一张照片的版本" else null
+                    MoonI18n.tr(this, "$title，选择同一张照片的版本") else null
                 binding.viewerRecipeRow.visibility = View.VISIBLE
                 renderViewerRecipeFavorite(recipe)
                 fitViewerTitle()
@@ -8557,7 +8737,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         if (gradePresets.setFavorites(recipe.toggledFavorites(favorites))) {
             playHaptic(HapticCue.SELECT)
             showMoonNotice(if (recipe.isFavorite(favorites)) "已取消收藏方案" else "已收藏方案", Toast.LENGTH_SHORT)
-        } else showMoonNotice("收藏未保存，请重试", Toast.LENGTH_SHORT)
+        } else showMoonNotice(MoonI18n.tr(this, "收藏未保存，请重试"), Toast.LENGTH_SHORT)
         renderViewerRecipeFavorite(recipe)
     }
 
@@ -8643,19 +8823,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun showResultPreview(uri: Uri, label: String) {
         displayedPhotoUri = uri
         val isAi = label == "AI" || label.startsWith("AI ·")
-        binding.resultTypeBadge.text = label
+        binding.resultTypeBadge.text = MoonI18n.tr(this, label)
         binding.resultTypeBadge.visibility = if (isAi) View.GONE else View.VISIBLE
         binding.resultAiMark.visibility = if (isAi) View.VISIBLE else View.GONE
-        binding.resultImage.contentDescription = label
+        binding.resultImage.contentDescription = MoonI18n.tr(this, label)
         val edge = maxOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels).coerceIn(1080, 2400)
         previews.show(binding.resultImage, uri, edge, false) { loaded ->
             if (!loaded) {
                 if (!viewerChromeHidden && binding.viewerRecipeRow.visibility != View.VISIBLE) {
                     binding.resultTypeBadge.visibility = View.VISIBLE
-                    binding.resultTypeBadge.text = "$label · 无法读取"
+                    binding.resultTypeBadge.text = MoonI18n.tr(this, "$label · 无法读取")
                 }
                 binding.resultAiMark.visibility = View.GONE
-                binding.resultImage.contentDescription = "$label · 无法读取"
+                binding.resultImage.contentDescription = MoonI18n.tr(this, "$label · 无法读取")
             } else {
                 val zoom = resultScale
                 if (zoom > 1f) {
@@ -8703,11 +8883,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             panel.addView(label, LinearLayout.LayoutParams(-1, -2))
             panel.addView(photo, LinearLayout.LayoutParams(-1, photoHeight))
             row.addView(panel, LinearLayout.LayoutParams(0, -2, 1f))
-            previews.show(photo, uri, 720, false) { loaded -> if (!loaded) label.text = "$title · 无法读取" }
+            previews.show(photo, uri, 720, false) { loaded -> if (!loaded) label.text = MoonI18n.tr(this, "$title · 无法读取") }
             photo
         }
-        AlertDialog.Builder(this).setTitle("本次输入与 AI 成片").setView(row)
-            .setPositiveButton("关闭", null).showMoonConfirmation(this, forceModern = true)
+        AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "本次输入与 AI 成片")).setView(row)
+            .setPositiveButton(MoonI18n.tr(this, "关闭"), null).showMoonConfirmation(this, forceModern = true)
             .setOnDismissListener { photos.forEach(previews::clear) }
     }
 
@@ -8733,9 +8913,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             else -> "⏸ $paused"
         }
         binding.queueStatusDot.contentDescription =
-            "冲洗队列，" + queueSummary(pendingGenerations).ifBlank { "没有任务" }
+            MoonI18n.tr(this, "冲洗队列，") + queueSummary(pendingGenerations).ifBlank { "没有任务" }
         binding.timelineQueueButton.contentDescription =
-            "冲洗队列，" + queueSummary(pendingGenerations).ifBlank { "没有任务" }
+            MoonI18n.tr(this, "冲洗队列，") + queueSummary(pendingGenerations).ifBlank { "没有任务" }
     }
 
     private fun updateProcessingIndicators() {
@@ -8750,14 +8930,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         if (binding.resultOverlay.visibility == View.VISIBLE) {
             binding.thumbnailLoadingBorder.stop()
-            val isPendingPhoto = currentViewerItem() is ViewerItem.Pending
+            val currentItem = currentViewerItem()
+            val isPendingPhoto = currentItem is ViewerItem.Pending
             if (isPendingPhoto) {
                 binding.resultProcessingIndicator.visibility = View.VISIBLE
-                val pending = (currentViewerItem() as ViewerItem.Pending).generation
+                val pending = (currentItem as ViewerItem.Pending).generation
                 val isPaused = pending.status == GenerationStatus.PAUSED
                 binding.resultProcessingText.text = when (pending.status) {
                     GenerationStatus.PAUSED -> "冲洗已暂停 · 查看原因"
-                    GenerationStatus.QUEUED -> "等待联网或可用冲洗名额 · ${jobServiceLabel(pending)}"
+                    GenerationStatus.QUEUED -> if (pending.autoRecoverRounds > 0)
+                        "恢复冲洗中 · ${jobServiceLabel(pending)}"
+                    else "等待联网或可用冲洗名额 · ${jobServiceLabel(pending)}"
                     GenerationStatus.PROCESSING -> "正在处理 · ${jobServiceLabel(pending)}"
                     GenerationStatus.READY_TO_SAVE -> "正在保存成片"
                 }
@@ -8875,7 +9058,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private fun showViewerOriginalDevelop(item: ViewerItem.Saved) {
         if (viewerChromeHidden || showingImportedOriginal || checkingOriginalItem == item.stableId) return
         val original = viewerOriginalSource(item)
-        fun unavailable() = showError("无法读取原图",
+        fun unavailable() = showError(MoonI18n.tr(this, "无法读取原图"),
             "原图可能已删除、未关联或失去读取权限。当前成片不会被用来套方案。如果原图还在系统相册，可从原图重新发起冲洗。")
         if (original == null) { unavailable(); return }
         checkingOriginalItem = item.stableId
@@ -8907,10 +9090,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         ) ?: return
         val provider = editingProvider()
         if (provider == null) {
-            AlertDialog.Builder(this).setTitle("文字改图未配置")
-                .setMessage("文字改图需要已配置的在线图生图服务。当前未上传照片。")
-                .setNegativeButton("返回", null)
-                .setPositiveButton("设置 AI 服务") { _, _ ->
+            AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "文字改图未配置"))
+                .setMessage(MoonI18n.tr(this, "文字改图需要已配置的在线图生图服务。当前未上传照片。"))
+                .setNegativeButton(MoonI18n.tr(this, "返回"), null)
+                .setPositiveButton(MoonI18n.tr(this, "设置 AI 服务")) { _, _ ->
                     showSettings(firstRun = false); settingsUi.show(MoonSettingsPanel.Page.SERVICE)
                 }.showMoonConfirmation(this, forceModern = settingsOpen)
             return
@@ -8935,7 +9118,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         sourceRow.addView(image, LinearLayout.LayoutParams(dp(50f).toInt(), dp(50f).toInt()).apply { marginEnd = dp(12f).toInt() })
         val sourceLabel = TextView(this).apply {
-            text = "用$targetLabel"; textSize = 13f; setTextColor(ink)
+            text = MoonI18n.tr(this, "用$targetLabel"); textSize = 13f; setTextColor(ink)
         }
         sourceRow.addView(sourceLabel, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(sourceRow)
@@ -8943,8 +9126,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             setTextColor(ink)
             setHintTextColor(muted)
             textSize = 14f
-            hint = "例如：去掉右边的路人，其他内容不变"
-            contentDescription = "输入想改的内容"
+            hint = MoonI18n.tr(this, "例如：去掉右边的路人，其他内容不变")
+            contentDescription = MoonI18n.tr(this, "输入想改的内容")
             gravity = Gravity.TOP or Gravity.START
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 2
@@ -8953,13 +9136,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         content.addView(editor, LinearLayout.LayoutParams(-1, -2))
         content.addView(TextView(this).apply {
-            text = "确认后将照片副本和文字发给 ${provider.displayName} · ${activeImageModel(provider)}，可能扣费。成片另存为同组新版本，不覆盖旧图。"
+            text = if (MoonCloud.enabled(this@MainActivity))
+                "官方冲洗 · 本次扣 ${MoonCloud.pointsFor(this@MainActivity)} 点" +
+                    (MoonCloud.cachedPoints(this@MainActivity)?.let { "，余额约 $it 点" } ?: "") +
+                    "。确认才上传，失败自动退点。成片另存为同组新版本，不覆盖旧图。"
+            else "确认后将照片副本和文字发给 ${provider.displayName} · ${activeImageModel(provider)}，可能扣费。成片另存为同组新版本，不覆盖旧图。"
             setTextColor(muted)
             textSize = 11.5f
         }, LinearLayout.LayoutParams(-1, -2))
         val dialog = AlertDialog.Builder(this).setTitle(VIEWER_TEXT_EDIT_TITLE)
             .setView(android.widget.ScrollView(this).apply { addView(content) })
-            .setNegativeButton("取消", null).setPositiveButton("确认发送", null)
+            .setNegativeButton(MoonI18n.tr(this, "取消"), null).setPositiveButton(MoonI18n.tr(this, "确认发送"), null)
             .showMoonConfirmation(this, forceModern = settingsOpen)
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         dialog.setOnDismissListener { previews.clear(image) }
@@ -8974,7 +9161,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         submit.setOnClickListener {
             val recipe = viewerTextEditRecipe(editor.text.toString()) ?: return@setOnClickListener
             if (!ready || shown.stableId != currentViewerItem()?.stableId || displayedPhotoUri != target.input) {
-                showError("照片已切换", "请回到想改的图片再打开文字改图。没有发送。")
+                showError(MoonI18n.tr(this, "照片已切换"), "请回到想改的图片再打开文字改图。没有发送。")
                 return@setOnClickListener
             }
             confirmOnlineVersion(target.input, target.project, provider, recipe, presetId = null,
@@ -8984,10 +9171,72 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         previews.show(image, target.input, 180, true) { loaded ->
             ready = loaded
             if (!loaded) {
-                image.contentDescription = "$targetLabel · 无法读取"
-                sourceLabel.text = "${targetLabel}无法读取，未发送"
+                image.contentDescription = MoonI18n.tr(this, "$targetLabel · 无法读取")
+                sourceLabel.text = MoonI18n.tr(this, "${targetLabel}无法读取，未发送")
             }
             updateSubmit()
+        }
+    }
+
+    /** 画面修复：去杂物/去水印，仅限用户自己的图片，勾选声明后才可提交。 */
+    private fun showViewerRepair() {
+        val shown = currentViewerItem() as? ViewerItem.Saved ?: return
+        if (viewerChromeHidden || showingImportedOriginal) return
+        val group = activeRollGroup()
+        fun mediaUri(raw: String?) = raw?.let(Uri::parse)?.takeIf { it.scheme == "content" }
+        val target = viewerTextEditTarget(
+            displayedPhotoUri?.takeIf { it.scheme == "content" }, mediaUri(group?.source), mediaUri(group?.id)
+        ) ?: return
+        if (!MoonCloud.enabled(this)) {
+            AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "画面修复"))
+                .setMessage(MoonI18n.tr(this, "画面修复走官方冲洗通道（快速档，每次扣 1 点，失败自动退点）。请先在设置里开启官方冲洗。当前未上传照片。"))
+                .setNegativeButton(MoonI18n.tr(this, "返回"), null)
+                .setPositiveButton(MoonI18n.tr(this, "去设置")) { _, _ ->
+                    showSettings(firstRun = false); settingsUi.show(MoonSettingsPanel.Page.SERVICE)
+                }.showMoonConfirmation(this, forceModern = settingsOpen)
+            return
+        }
+        val provider = editingProvider() ?: return
+        val authorizedRevision = imageConfigRevision(provider)
+        val palette = retroPaletteOrNull()
+        val ink = palette?.ink ?: getColor(R.color.chrome_fg)
+        val muted = palette?.muted ?: getColor(R.color.muted_white)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f).toInt(), dp(6f).toInt(), dp(20f).toInt(), dp(4f).toInt())
+        }
+        content.addView(TextView(this).apply {
+            text = MoonI18n.tr(this, "去除画面中的水印文字与杂物，自然补全背景，主体与构图不变。结果另存为新图（修复成片），不覆盖原图。")
+            textSize = 13f; setTextColor(ink)
+        }, LinearLayout.LayoutParams(-1, -2))
+        val declaration = android.widget.CheckBox(this).apply {
+            text = MoonI18n.tr(this, "这是我自己的图片")
+            textSize = 14f; setTextColor(ink)
+            contentDescription = MoonI18n.tr(this, "声明这是我自己的图片")
+        }
+        content.addView(declaration, LinearLayout.LayoutParams(-1, -2))
+        content.addView(TextView(this).apply {
+            text = MoonI18n.tr(this, "官方冲洗 · 快速档，本次扣 1 点") +
+                (MoonCloud.cachedPoints(this@MainActivity)?.let { "，余额约 $it 点" } ?: "") +
+                "。确认才上传，失败自动退点。请勿用于去除他人作品的署名或版权标识。"
+            setTextColor(muted); textSize = 11.5f
+        }, LinearLayout.LayoutParams(-1, -2))
+        val dialog = AlertDialog.Builder(this).setTitle(VIEWER_REPAIR_TITLE)
+            .setView(android.widget.ScrollView(this).apply { addView(content) })
+            .setNegativeButton(MoonI18n.tr(this, "取消"), null).setPositiveButton(MoonI18n.tr(this, "开始修复"), null)
+            .showMoonConfirmation(this, forceModern = settingsOpen)
+        val submit = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        submit.isEnabled = false
+        declaration.setOnCheckedChangeListener { _, checked -> submit.isEnabled = checked }
+        submit.setOnClickListener {
+            if (!declaration.isChecked) return@setOnClickListener
+            if (shown.stableId != currentViewerItem()?.stableId || displayedPhotoUri != target.input) {
+                showError(MoonI18n.tr(this, "照片已切换"), "请回到想修复的图片再打开画面修复。没有发送。")
+                return@setOnClickListener
+            }
+            confirmOnlineVersion(target.input, target.project, provider, viewerRepairRecipe(),
+                presetId = null, confirmedRevision = authorizedRevision, textEdit = true,
+                forceFastTier = true, allowOverwrite = false) { dialog.dismiss() }
         }
     }
 
@@ -9026,7 +9275,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             setBackgroundColor(getColor(R.color.chrome_bg))
         }
         fun label(value: String, size: Float = 14f, muted: Boolean = false) = TextView(this).apply {
-            text = value; textSize = size
+            text = MoonI18n.tr(this, value); textSize = size
             setTextColor(getColor(if (muted) R.color.muted_white else R.color.chrome_fg))
         }
         val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -9066,11 +9315,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             setPadding(dp(8f).toInt(), 0, dp(8f).toInt(), 0)
             isFocusable = true
         }
+        // 新建入口与另两面板统一（QA UI-06）：关掉本面板进新建编辑。
+        val newRecipe = label(recipeCopy("＋ 新建"), 11.5f).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(48f).toInt()
+            minWidth = dp(44f).toInt()
+            setPadding(dp(8f).toInt(), 0, dp(8f).toInt(), 0)
+            isFocusable = true
+        }
         ui.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(recipeSearch, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(newRecipe)
             addView(refreshPack)
         }, LinearLayout.LayoutParams(-1, -2))
+        val scopeHint = label(recipeCopy("只搜当前分类；已关闭的分类和作者不会出现在「全部」里，可在设置里开启"), 10.5f, true)
+            .apply { visibility = View.GONE }
+        ui.addView(scopeHint)
+        val recipeCount = label("", 10.5f, true)
+        ui.addView(recipeCount)
         val tabs = LinearLayout(this)
         val tabScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }
         ui.addView(tabScroll)
@@ -9101,8 +9364,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val cards = androidx.recyclerview.widget.RecyclerView(this).apply {
             layoutManager = androidx.recyclerview.widget.LinearLayoutManager(this@MainActivity)
         }
-        ui.addView(cards, LinearLayout.LayoutParams(-1, dp(368f).toInt()))
-        val empty = label(recipeCopy("还没有收藏，可切换分类。"),12f,true).apply { setPadding(0,dp(8f).toInt(),0,dp(8f).toInt()) }
+        ui.addView(cards, LinearLayout.LayoutParams(-1, 0)) // 高度由 renderRecipes 按条数定
+        val empty = label(recipeCopy("还没有收藏 · 点方案右侧星标或长按即可收藏"),12f,true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0,dp(16f).toInt(),0,dp(16f).toInt())
+        }
         ui.addView(empty)
         val note = label("", 12f, true).apply { setPadding(0, dp(6f).toInt(), 0, dp(6f).toInt()) }
         ui.addView(note)
@@ -9121,6 +9387,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             visibility = View.GONE
         }
         ui.addView(viewPrompt, LinearLayout.LayoutParams(-1, -2))
+        val cloudQuota = androidx.appcompat.widget.AppCompatButton(this).apply {
+            text = recipeCopy("看额度")
+            isAllCaps = false
+            minHeight = dp(48f).toInt()
+            visibility = View.GONE
+        }
+        ui.addView(cloudQuota, LinearLayout.LayoutParams(-1, -2))
         val submit = androidx.appcompat.widget.AppCompatButton(this).apply { isAllCaps = false; minHeight = dp(48f).toInt() }
         ui.addView(submit, LinearLayout.LayoutParams(-1, -2))
         val backToList = androidx.appcompat.widget.AppCompatButton(this).apply {
@@ -9134,26 +9407,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val scroller = android.widget.ScrollView(this).apply { addView(ui) }
         val sheet = AlertDialog.Builder(this).setView(scroller).create()
         var subjectTag = ""
-        val choicesByTab = MoonRecipeSubjects.browseTabs().associateWith { tab ->
-            archive.browseRecipes(choices, tab, "", "", favoriteIds)
-        }
-        // Deep links from a photo may explicitly choose a recipe outside discovery.
-        val startingCategory = preset?.id?.let { id ->
-            choicesByTab.entries.firstOrNull { (tab, recipes) -> tab != "全部" && recipes.any { it.id == id } }?.key
-                ?: "全部".takeIf { tab -> choicesByTab.getValue(tab).any { it.id == id } }
-        }
+        // 1.5.30 导入链路卡顿主因：此前开面板前对全部 tab 逐个
+        // browseRecipes(800条) 全量扫描（相机配方库 1.5.26 已缓存，导入
+        // 面板没跟上）。改为只算当前分类且结果缓存；preset 深链直接进
+        // 所选方案，不再为找它所属分类扫全部 tab。
+        val panelStartedAt = SystemClock.elapsedRealtime()
+        val startingCategory: String? = null
         val suppliedCategory = "所选方案"
-        val selectableTabs = if (preset != null && startingCategory == null)
-            linkedMapOf(suppliedCategory to listOf(preset)) + choicesByTab else choicesByTab
+        val selectableTabs: Map<String, List<GradePreset>> =
+            if (preset != null) mapOf(suppliedCategory to listOf(preset)) else emptyMap()
+        // 三面板默认页签统一「全部」（QA UI-06），深链才进所选方案。
         var currentCategory = startingCategory ?: when {
             preset != null -> suppliedCategory
-            browseAll -> "全部"
-            else -> "收藏"
+            else -> "全部"
         }
-        fun visibleRecipes(): List<GradePreset> {
-            val query = recipeSearch.text.toString().trim()
+        var visibleCacheKey: String? = null
+        var visibleCache: List<GradePreset>? = null
+        fun computeVisibleRecipes(query: String): List<GradePreset> {
             if (currentCategory == suppliedCategory) return selectableTabs[currentCategory].orEmpty()
-                .filter { archive.matches(it, "", "", query, favoriteIds) }
+                .filter { MoonRecipePresentation.search(this, archive, it, currentCategory, "", query) }
             // 分类最多两级（Otto 2026-12-23）：非双格大类合并全部细分类，
             // 双格按作者选；不再有标签第三层。
             val top = MoonRecipeSubjects.topOf(currentCategory)
@@ -9167,14 +9439,26 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 MoonRecipePresentation.search(this, archive, it, currentCategory, "", query)
             }
         }
+        fun visibleRecipes(): List<GradePreset> {
+            val query = recipeSearch.text.toString().trim()
+            val cacheKey = "$currentCategory|$query|${favoriteIds.hashCode()}|" +
+                "${System.identityHashCode(choices)}|${System.identityHashCode(archive)}|" +
+                "${MoonRecipeSubjects.enabledGroups.hashCode()}"
+            visibleCache?.takeIf { visibleCacheKey == cacheKey }?.let { return it }
+            val computed = computeVisibleRecipes(query)
+            visibleCacheKey = cacheKey; visibleCache = computed
+            return computed
+        }
         var busy = false
         var confirming = false
         var sourceReadable = false
         var confirmationRevision: String? = null
         var scrollBeforeConfirmation = 0
         fun refreshAction() {
-            val existingJob = activeJob()
-            val paused = pausedJob()
+            // 一次取任务列表（此前 activeJob/pausedJob 各 generationStore.list() 一遍）
+            val jobs = matchingJobs()
+            val existingJob = jobs.firstOrNull { it.status != GenerationStatus.PAUSED }
+            val paused = jobs.firstOrNull { it.status == GenerationStatus.PAUSED }
             val selecting = pending == null && !confirming
             reviewPaused.visibility = if (paused != null && !confirming) View.VISIBLE else View.GONE
             reviewPaused.isEnabled = !busy
@@ -9204,11 +9488,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (diptychSwitch.visibility == View.VISIBLE) diptychSwitch.refresh(true)
             viewPrompt.visibility = if (confirming && chosenPreset != null) View.VISIBLE else View.GONE
             empty.visibility = if (selecting && visibleRecipes().isEmpty()) View.VISIBLE else View.GONE
+            scopeHint.visibility = if (selecting && recipeSearch.text.isNotBlank()) View.VISIBLE else View.GONE
+            recipeCount.text = if (selecting) getString(R.string.moon_recipe_group_count,
+                recipeCopy(MoonRecipeSubjects.topOf(currentCategory)), visibleRecipes().size) else ""
+            recipeCount.visibility = if (selecting) View.VISIBLE else View.GONE
+            val orphanFavorites = favoriteIds.count { id -> choices.none { it.id == id } }
             empty.text = when {
-                recipeSearch.text.isNotBlank() -> recipeCopy("没有匹配的方案")
-                currentCategory == "收藏" -> recipeCopy("还没有收藏，可切换分类。")
-                currentCategory == mine -> recipeCopy("还没有保存的提示词")
-                else -> recipeCopy("没有匹配方案")
+                recipeSearch.text.isNotBlank() -> recipeCopy("当前分类里没有匹配方案，切到「全部」再搜一次")
+                currentCategory == "收藏" && orphanFavorites > 0 ->
+                    recipeCopy("收藏的方案暂时不在库里（作者包未下载或方案已下架），开启作者或刷新提示词库后会回来")
+                currentCategory == "收藏" -> recipeCopy("还没有收藏 · 点方案右侧星标或长按即可收藏")
+                currentCategory == mine -> recipeCopy("还没有保存的提示词 · 点「＋ 新建」添加")
+                else -> recipeCopy("这个分类还没有方案")
             }
             newTask.visibility = if (!confirming && (existingJob != null || pending != null)) View.VISIBLE else View.GONE
             submit.text = when {
@@ -9228,12 +9519,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 existingJob != null && !confirming -> recipeCopy("这张已有冲洗任务，可再选其他方案排队；同方案不会重复提交。")
                 pending != null -> recipeCopy("这里只保存了冲洗草稿，无法确认照片已发送。已有成片可导入；没发出可返回选方案。")
                 confirming && !sourceReadable -> recipeCopy("照片暂不可读，未发送。")
+                confirming && provider != null && MoonCloud.enabled(this@MainActivity) ->
+                    getString(R.string.moon_official_note,
+                        MoonCloud.model(this@MainActivity).label,
+                        MoonCloud.resolution(this@MainActivity),
+                        MoonCloud.pointsFor(this@MainActivity),
+                        MoonCloud.cachedPoints(this@MainActivity)?.let {
+                            getString(R.string.moon_official_balance, it)
+                        } ?: "") +
+                        if (paused != null) "\n" + getString(R.string.moon_photo_develop_new_charge) else ""
                 confirming && provider != null -> getString(R.string.moon_recipe_notes_cost, provider.displayName) +
                     if (paused != null) "\n" + getString(R.string.moon_photo_develop_new_charge) else ""
                 confirming && external -> recipeCopy("确认后选择接收应用。发送不含定位信息的照片副本，在接收应用内启动生成。")
                 provider == null && !external -> recipeCopy("没有可用的图生图服务，仍可浏览方案；不会发送照片。")
                 else -> ""
             }
+            cloudQuota.visibility = if (confirming && provider != null && MoonCloud.enabled(this@MainActivity)) View.VISIBLE else View.GONE
             info.text = existingJob?.let { "$target\n${it.status.label()} · ${jobTitle(it)}" }
                 ?: pending?.let { "$target\n" + getString(R.string.moon_recipe_external, it.title) }
                 ?: chosen?.takeIf { confirming }?.let {
@@ -9293,7 +9594,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             }
                             if (bindRecipePreview(art, result.preset) ||
                                 MoonRecipeCoverFallback.bind(this@MainActivity, art, result.preset.id,
-                                    archive.find(result.preset)?.coverUrl))
+                                    archive.find(result.preset)?.localizedCoverUrl(this@MainActivity)?.takeIf { it.isNotBlank() } ?: result.preset.localizedCoverUrl(this@MainActivity)))
                                 addView(art, LinearLayout.LayoutParams(dp(64f).toInt(), dp(64f).toInt())
                                     .apply { marginEnd = dp(10f).toInt() })
                             addView(LinearLayout(this@MainActivity).apply {
@@ -9315,10 +9616,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }
         }
         class RecipeCard(root: LinearLayout, val art: ImageView, val name: TextView,
-                         val details: TextView, val summary: TextView, val marker: TextView) :
+                         val details: TextView, val summary: TextView, val marker: TextView,
+                         val star: TextView) :
             androidx.recyclerview.widget.RecyclerView.ViewHolder(root)
         fun renderRecipes() {
+            val renderStartedAt = SystemClock.elapsedRealtime()
             val rows = visibleRecipes()
+            val selectedId = gradePresets.selectedOrNull()?.id ?: ""
+            Log.i("MoonPerf", "import recipe render rows=${rows.size} ${SystemClock.elapsedRealtime() - renderStartedAt}ms")
             cards.adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<RecipeCard>() {
                 override fun getItemCount() = rows.size
                 override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecipeCard {
@@ -9336,6 +9641,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
                     }
                     val marker = label("", 11.5f)
+                    val star = label("", 19f).apply {
+                        gravity = Gravity.CENTER
+                        minWidth = dp(48f).toInt(); minHeight = dp(48f).toInt()
+                        isClickable = true; isFocusable = true
+                    }
                     val card = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
@@ -9351,41 +9661,63 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             addView(summary, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3f).toInt() })
                             addView(marker, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3f).toInt() })
                         }, LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(star, LinearLayout.LayoutParams(dp(48f).toInt(), dp(48f).toInt()))
                     }
-                    return RecipeCard(card, art, name, details, summary, marker)
+                    return RecipeCard(card, art, name, details, summary, marker, star)
                 }
                 override fun onBindViewHolder(holder: RecipeCard, position: Int) {
                     val item = rows[position]
-                    holder.art.setBackgroundColor(getColor(R.color.surface_container_high))
-                    if (!bindRecipePreview(holder.art, item))
+                    holder.art.background = MoonCoverPlaceholder(this@MainActivity)
+                    val baseDetails = archive.discoveryTags(item, currentCategory)
+                        .map { recipeCopy(it) }.joinToString(" · ")
+                        .ifBlank { MoonRecipePresentation.categoryLabel(this@MainActivity, item.recipe.category) }
+                    fun suffix(state: String) {
+                        if ((holder.art.tag as? String)?.startsWith(item.id + "|") == true) holder.details.text =
+                            baseDetails + recipeCopy(state)
+                    }
+                    val coverState = when {
+                        bindRecipePreview(holder.art, item) -> " · 效果示意"
                         MoonRecipeCoverFallback.bind(this@MainActivity, holder.art, item.id,
-                            archive.find(item)?.coverUrl)
+                            archive.find(item)?.localizedCoverUrl(this@MainActivity)?.takeIf { it.isNotBlank() } ?: item.localizedCoverUrl(this@MainActivity)) { ok ->
+                            suffix(if (ok) " · 效果示意" else " · 无参考图")
+                        } -> " · 参考图加载中"
+                        else -> " · 无参考图"
+                    }
                     holder.art.contentDescription = getString(R.string.moon_future_cover, recipeTitle(item, archive))
                     holder.name.text = recipeTitle(item, archive)
-                    holder.details.text = archive.discoveryTags(item, currentCategory)
-                        .map { recipeCopy(it) }.joinToString(" · ")
-                        .ifBlank { recipeCopy(item.recipe.category.label) }
+                    holder.details.text = baseDetails + recipeCopy(coverState)
                     holder.summary.text = MoonRecipePresentation.summary(this@MainActivity, item) ?: ""
                     holder.summary.visibility = if (holder.summary.text.isEmpty()) View.GONE else View.VISIBLE
                     holder.marker.text = listOfNotNull(
-                        recipeCopy("当前默认").takeIf { item.id == gradePresets.selected().id },
+                        recipeCopy("当前默认").takeIf { item.id == selectedId },
                         recipeCopy("★ 已收藏").takeIf { item.id in favoriteIds }
                     ).joinToString(" · ")
                     holder.marker.visibility = if (holder.marker.text.isEmpty()) View.GONE else View.VISIBLE
                     holder.itemView.setOnClickListener { showConfirmation(item) }
-                    holder.itemView.setOnLongClickListener {
+                    fun toggleStar() {
                         val next = favoriteIds.toMutableSet()
                         val enable = if (!next.remove(item.id)) next.add(item.id) else false
                         if (gradePresets.setFavorites(next)) {
                             favoriteIds = next
+                            refreshAction()
                             renderRecipes()
                             showMoonNotice(if (enable) recipeCopy("已收藏") else recipeCopy("已取消收藏"))
                         }
-                        true
                     }
+                    // 可见星标与长按同一入口（QA UI-06/UI-12）。
+                    holder.star.text = if (item.id in favoriteIds) "★" else "☆"
+                    holder.star.alpha = if (item.id in favoriteIds) 1f else .55f
+                    holder.star.contentDescription =
+                        recipeCopy(if (item.id in favoriteIds) "取消收藏：" else "收藏：") +
+                            recipeTitle(item, archive)
+                    holder.star.setOnClickListener { toggleStar() }
+                    holder.itemView.setOnLongClickListener { toggleStar(); true }
                 }
             }
-            cards.layoutParams = cards.layoutParams.apply { height = if (rows.isEmpty()) 0 else dp(368f).toInt() }
+            // 卡片区高度随条数（QA UI-03）：1-3 条不再留半截空块，最多 4 行滚动。
+            cards.layoutParams = cards.layoutParams.apply {
+                height = if (rows.isEmpty()) 0 else dp((rows.size.coerceAtMost(4) * 92).toFloat()).toInt()
+            }
         }
         fun refreshRecipeSelection() {
             val selected = chosen
@@ -9450,7 +9782,20 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
             }
         }
-        recipeSearch.doAfterTextChanged { if (!busy && !confirming) refreshRecipeSelection() }
+        var searchDebounce: Runnable? = null
+        recipeSearch.doAfterTextChanged {
+            // 与相机配方库一致 180ms 防抖：逐字全量过滤 800 条是输入卡顿源。
+            searchDebounce?.let(recipeSearch::removeCallbacks)
+            val task = Runnable { if (!busy && !confirming && sheet.isShowing) refreshRecipeSelection() }
+            searchDebounce = task
+            recipeSearch.postDelayed(task, 180)
+        }
+        newRecipe.setOnClickListener {
+            if (!busy && !confirming) {
+                sheet.dismiss()
+                gradeDialogs.quickInput(gradePresets.selectedOrNull()?.id ?: "") { refreshGradeLabels() }
+            }
+        }
         refreshPack.setOnClickListener {
             refreshPack.isEnabled = false
             refreshPack.text = recipeCopy("刷新中…")
@@ -9463,11 +9808,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         choices = gradePresets.all()
                         archive = gradePresets.archive
                         favoriteIds = gradePresets.favoriteIds()
+                        // 当前分类被包更新删掉/作者被关时回退，不落空列表。
+                        if (currentCategory != suppliedCategory &&
+                            currentCategory !in MoonRecipeSubjects.browseTabs()) {
+                            currentCategory = if (MoonRecipeSubjects.childrenOf("双格").isNotEmpty() &&
+                                MoonRecipeSubjects.isAuthorCode(currentCategory)) "双格" else "全部"
+                        }
                         renderTabs(); refreshRecipeSelection()
-                        showMoonNotice(recipeCopy("提示词库已更新到 v${result.version}"))
+                        showMoonNotice(getString(R.string.moon_recipe_updated, result.version))
                     }
                     is MoonPromptPack.FetchResult.UpToDate ->
-                        showMoonNotice(recipeCopy("提示词库已是最新 v${result.version}"))
+                        showMoonNotice(getString(R.string.moon_recipe_latest, result.version))
                     MoonPromptPack.FetchResult.Failed ->
                         showMoonNotice(recipeCopy("网络失败，继续用本地提示词库"))
                 }
@@ -9479,14 +9830,22 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 contentDescription = recipeCopy("参考图")
             }
+            cover.background = MoonCoverPlaceholder(this)
+            var coverView: ImageView? = null
             val hasCover = bindRecipePreview(cover, item) ||
-                MoonRecipeCoverFallback.bind(this, cover, item.id, archive.find(item)?.coverUrl)
+                MoonRecipeCoverFallback.bind(this, cover, item.id, archive.find(item)?.localizedCoverUrl(this)?.takeIf { it.isNotBlank() } ?: item.localizedCoverUrl(this)) { ok ->
+                    if (!ok) coverView?.visibility = View.GONE
+                }
             val content = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(16f).toInt(), dp(8f).toInt(), dp(16f).toInt(), dp(8f).toInt())
-                if (hasCover) addView(cover, LinearLayout.LayoutParams(-1, dp(320f).toInt()))
+                if (hasCover) { coverView = cover; addView(cover, LinearLayout.LayoutParams(-1, dp(320f).toInt())) }
+                // 弹窗恒深色底，正文浅色（QA UI-03）。
                 addView(label(MoonRecipePresentation.promptDetail(this@MainActivity, item), 13f)
-                    .apply { setPadding(0, dp(10f).toInt(), 0, 0) })
+                    .apply {
+                        setTextColor(0xffe8e8ec.toInt())
+                        setPadding(0, dp(10f).toInt(), 0, 0)
+                    })
             }
             AlertDialog.Builder(this)
                 .setTitle(recipeTitle(item, archive))
@@ -9509,6 +9868,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (pending != null) { pending = null; refreshAction(); renderTabs(); renderRecipes() }
             else { sheet.dismiss(); showQueueOverview() }
         }
+        cloudQuota.setOnClickListener {
+            sheet.dismiss()
+            showSettings(firstRun = false)
+            settingsUi.show(MoonSettingsPanel.Page.CLOUD)
+        }
         reviewPaused.setOnClickListener {
             if (busy || !sheet.isShowing) return@setOnClickListener
             val paused = pausedJob()
@@ -9526,7 +9890,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         .putExtra("moon_target_draft", draft.id))
                 }.onSuccess { sheet.dismiss() }.onFailure {
                     externalArchiveInput = null
-                    note.text = "无法打开导入器；照片未改动。"
+                    note.text = MoonI18n.tr(this, "无法打开导入器；照片未改动。")
                 }
             } else if (provider == null && !external) {
                 sheet.dismiss(); showSettings(firstRun = false); settingsUi.show(MoonSettingsPanel.Page.SERVICE)
@@ -9540,10 +9904,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                         confirmedRevision = revision) { sheet.dismiss() }
                 } else {
                     if (selectedImageProvider() != ImageProvider.LOCAL) {
-                        note.text = "冲洗服务已变化，请重新打开。照片未发送。"
+                        note.text = MoonI18n.tr(this, "冲洗服务已变化，请重新打开。照片未发送。")
                         return@setOnClickListener
                     }
-                    busy = true; refreshAction(); note.text = "正在准备照片副本…"
+                    busy = true; refreshAction(); note.text = MoonI18n.tr(this, "正在准备照片副本…")
                     galleryExecutor.execute {
                         val request = handoff.forSource(source, resolved, coverId(recipe)).copy(project = project)
                         val result = runCatching { handoff.prepareShare(request) }
@@ -9551,7 +9915,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             if (!sheet.isShowing || !samePhoto()) return@runOnUiThread
                             busy = false; refreshAction()
                             if (selectedImageProvider() != ImageProvider.LOCAL) {
-                                note.text = "冲洗服务已变化，请重新打开。照片未发送。"
+                                note.text = MoonI18n.tr(this, "冲洗服务已变化，请重新打开。照片未发送。")
                                 return@runOnUiThread
                             }
                             result.fold(onSuccess = { share ->
@@ -9561,9 +9925,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                                 }.onSuccess { sheet.dismiss() }
                                     .onFailure {
                                         handoff.forget(request.id)
-                                        note.text = "无法打开外部应用，照片未发送。"
+                                        note.text = MoonI18n.tr(this, "无法打开外部应用，照片未发送。")
                                     }
-                            }, onFailure = { note.text = "无法读取当前照片副本，照片未发送。" })
+                            }, onFailure = { note.text = MoonI18n.tr(this, "无法读取当前照片副本，照片未发送。") })
                         }
                     }
                 }
@@ -9581,8 +9945,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             sourceReadable = readable
             refreshAction()
         }
-        renderTabs(); refreshAction(); renderRecipes()
-        if (preset != null) showConfirmation(preset)
+        // 壳先出、内容下一帧填：点「AI冲洗」立即看到面板，不等配方扫描。
+        Log.i("MoonPerf", "import recipe panel shell ${SystemClock.elapsedRealtime() - panelStartedAt}ms")
+        scroller.post {
+            if (!sheet.isShowing || isDestroyed) return@post
+            renderTabs(); refreshAction(); renderRecipes()
+            Log.i("MoonPerf", "import recipe panel filled ${SystemClock.elapsedRealtime() - panelStartedAt}ms")
+            if (preset != null) showConfirmation(preset)
+        }
     }
 
     private fun photoDevelopJobs(input: Uri, project: Uri): List<PendingGeneration> =
@@ -9593,27 +9963,37 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun confirmOnlineVersion(
         input: Uri, project: Uri, provider: ImageProvider, recipe: GradeRecipe, presetId: String?,
-        confirmedRevision: String? = null, textEdit: Boolean = false, onSent: () -> Unit
+        confirmedRevision: String? = null, textEdit: Boolean = false,
+        forceFastTier: Boolean = false, allowOverwrite: Boolean = true, onSent: () -> Unit
     ) {
+        if (!allowOverwrite) {
+            // 画面修复：结果另存新图，永不覆盖原图，不走覆盖授权。
+            confirmOnlineVersionGranted(input, project, provider, recipe, presetId,
+                confirmedRevision, textEdit, overwriteUri = null,
+                forceFastTier = forceFastTier, onSent = onSent)
+            return
+        }
         // 修图覆盖原图：入队前先取得系统授权，拒绝则另存（不阻断冲洗）。
         withOverwriteConsent(listOf(input)) { granted ->
             confirmOnlineVersionGranted(input, project, provider, recipe, presetId,
-                confirmedRevision, textEdit, overwriteUri = input.takeIf { it in granted }, onSent)
+                confirmedRevision, textEdit, overwriteUri = input.takeIf { it in granted },
+                forceFastTier = forceFastTier, onSent = onSent)
         }
     }
 
     private fun confirmOnlineVersionGranted(
         input: Uri, project: Uri, provider: ImageProvider, recipe: GradeRecipe, presetId: String?,
-        confirmedRevision: String? = null, textEdit: Boolean = false, overwriteUri: Uri? = null, onSent: () -> Unit
+        confirmedRevision: String? = null, textEdit: Boolean = false, overwriteUri: Uri? = null,
+        forceFastTier: Boolean = false, onSent: () -> Unit
     ) {
         val prepareKey = "$input|$project|${presetId ?: recipe.title}|$textEdit"
         if (prepareKey in preparingManualKeys) {
-            showMoonNotice("这张正在加入队列，不用重复提交", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "这张正在加入队列，不用重复提交"), Toast.LENGTH_SHORT)
             return
         }
         if (editingProvider() != provider ||
             (confirmedRevision != null && imageConfigRevision(provider) != confirmedRevision)) {
-            showError("冲洗服务已变化", "请重新打开编辑界面并核对发送目的地。照片未发送。")
+            showError(MoonI18n.tr(this, "冲洗服务已变化"), "请重新打开编辑界面并核对发送目的地。照片未发送。")
             return
         }
         fun blockingJob() = photoDevelopJobs(input, project).firstOrNull { job ->
@@ -9628,13 +10008,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         fun showBlock(job: PendingGeneration) {
             if (job.status == GenerationStatus.PAUSED) showPausedJob(job)
-            else showError("同方案已在冲洗中", "这张的同方案任务还没完成，未重复提交；换个方案可以排队。")
+            else showError(MoonI18n.tr(this, "同方案已在冲洗中"), "这张的同方案任务还没完成，未重复提交；换个方案可以排队。")
         }
         blockingJob()?.let { showBlock(it); return }
         val quality = activeImageQuality(provider)
         val look = photoLook
         if (!budgetAllows(quality, provider)) {
-            showError("暂时无法启动冲洗", "已达到本机冲洗限制或无法确认额度，照片未发送。")
+            showError(MoonI18n.tr(this, "暂时无法启动冲洗"), "已达到本机冲洗限制或无法确认额度，照片未发送。")
             return
         }
         val expectedRevision = confirmedRevision ?: imageConfigRevision(provider)
@@ -9642,19 +10022,25 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         onSent()
         preparingManualKeys += prepareKey
         preparingManualCount++
-        runCatching { galleryExecutor.execute {
-            val copy = runCatching { ImageUtils.copyUriToPending(this, input) }.getOrNull()
+        val confirmStartedAt = SystemClock.elapsedRealtime()
+        runCatching { importExecutor.execute {
+            // 复用导入时已拷贝的 pending 文件，免第二次全量拷贝同一图。
+            val reused = pendingImportCopy?.takeIf { it.first == input && it.second.isFile }
+                ?.also { pendingImportCopy = null }?.second
+            val copy = reused ?: runCatching { ImageUtils.copyUriToPending(this, input) }.getOrNull()
+            Log.i("MoonPerf", "import confirm prep reused=${reused != null} ${SystemClock.elapsedRealtime() - confirmStartedAt}ms")
             runOnUiThread {
                 preparingManualKeys -= prepareKey
                 preparingManualCount = (preparingManualCount - 1).coerceAtLeast(0)
                 if (isDestroyed || isFinishing) { copy?.delete(); return@runOnUiThread }
                 if (copy == null) {
-                    showError("无法读取所选照片", "原片没有改动，请重新打开照片再试。")
+                    showError(MoonI18n.tr(this, "无法读取所选照片"), "原片没有改动，请重新打开照片再试。")
                 } else if (blockingJob()?.let { showBlock(it); true } == true) {
                     copy.delete()
                 } else if (enqueueEnhancement(copy, copy, look, quality, provider, recipe, project,
                         useCaptureTimeContext = false, expectedConfigRevision = expectedRevision, inputUri = input,
-                        presetId = canonicalCoverId, textEdit = textEdit, overwriteUri = overwriteUri)) {
+                        presetId = canonicalCoverId, textEdit = textEdit, overwriteUri = overwriteUri,
+                        forceFastTier = forceFastTier)) {
                     presetId?.let(gradePresets::noteUsed)
                     refreshGenerationState()
                     val ahead = (pendingGenerations.count { it.status != GenerationStatus.PAUSED } - 1)
@@ -9667,7 +10053,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         } }.onFailure {
             preparingManualKeys -= prepareKey
             preparingManualCount = (preparingManualCount - 1).coerceAtLeast(0)
-            showError("无法准备照片", "原片没有改动，请重试。")
+            showError(MoonI18n.tr(this, "无法准备照片"), "原片没有改动，请重试。")
         }
     }
 
@@ -9705,9 +10091,9 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 if (isDestroyed || isFinishing) return@runOnUiThread
                 outgoing.onSuccess {
                     runCatching { startActivity(Intent.createChooser(it, "分享不含定位的副本")) }
-                        .onFailure { showError("无法分享", "没有可接收照片的应用。") }
+                        .onFailure { showError(MoonI18n.tr(this, "无法分享"), "没有可接收照片的应用。") }
                 }
-                    .onFailure { showError("无法分享", "无法读取当前版本。") }
+                    .onFailure { showError(MoonI18n.tr(this, "无法分享"), "无法读取当前版本。") }
             }
         }
     }
@@ -9751,8 +10137,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val count = if (videoSelecting) videoSelectedUris.size else albumSelectedGroups.size
         val total = if (videoSelecting) videoRows.size else visibleRollGroups().size
         binding.albumSelectCount.text =
-            if (videoSelecting) "已选 $count 段" else "已选 $count 张"
-        binding.albumSelectAll.text = if (count > 0 && count >= total) "取消全选" else "全选"
+            MoonI18n.tr(this, if (videoSelecting) "已选 $count 段" else "已选 $count 张")
+        binding.albumSelectAll.text = MoonI18n.tr(this, if (count > 0 && count >= total) "取消全选" else "全选")
         binding.albumSelectDelete.isEnabled = count > 0
         binding.albumSelectDelete.alpha = if (count > 0) 1f else 0.4f
     }
@@ -9841,13 +10227,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         onDone: (Set<Uri>, Int) -> Pair<Int, Int>
     ) {
         if (pendingBatchDelete != null) {
-            showMoonNotice("已有删除授权请求进行中，稍等一下", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "已有删除授权请求进行中，稍等一下"), Toast.LENGTH_SHORT)
             return
         }
         playHaptic(HapticCue.SELECT)
         AlertDialog.Builder(this).setTitle(title).setMessage(message)
-            .setNegativeButton("取消", null)
-            .setPositiveButton("删除") { _, _ ->
+            .setNegativeButton(MoonI18n.tr(this, "取消"), null)
+            .setPositiveButton(MoonI18n.tr(this, "删除")) { _, _ ->
                 if (uris.isEmpty()) {
                     finishBatchDelete(emptySet(), 0, noun, onDone, cancelled = false)
                     return@setPositiveButton
@@ -9889,19 +10275,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         when {
             cancelled && done == 0 -> {
                 playHaptic(HapticCue.REJECT)
-                showMoonNotice("未删除，取消了系统授权，原文件还在。", Toast.LENGTH_LONG)
+                showMoonNotice(MoonI18n.tr(this, "未删除，取消了系统授权，原文件还在。"), Toast.LENGTH_LONG)
             }
             missed == 0 -> {
                 playHaptic(HapticCue.CONFIRM)
-                showMoonNotice("已删除 $done $noun", Toast.LENGTH_SHORT)
+                showMoonNotice(MoonI18n.tr(this, "已删除 $done $noun"), Toast.LENGTH_SHORT)
             }
             done == 0 -> {
                 playHaptic(HapticCue.REJECT)
-                showMoonNotice("$missed ${noun}没删掉，可在系统相册里删除。", Toast.LENGTH_LONG)
+                showMoonNotice(MoonI18n.tr(this, "$missed ${noun}没删掉，可在系统相册里删除。"), Toast.LENGTH_LONG)
             }
             else -> {
                 playHaptic(HapticCue.CONFIRM)
-                showMoonNotice("已删除 $done $noun，$missed ${noun}没删掉", Toast.LENGTH_LONG)
+                showMoonNotice(MoonI18n.tr(this, "已删除 $done $noun，$missed ${noun}没删掉"), Toast.LENGTH_LONG)
             }
         }
     }
@@ -9910,16 +10296,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         playHaptic(HapticCue.SELECT)
         when (val item = currentViewerItem()) {
             is ViewerItem.Saved -> AlertDialog.Builder(this)
-                .setTitle("删除这张照片？")
-                .setMessage("此照片将从手机永久删除。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("删除") { _, _ -> deletePhoto(item.photo) }
+                .setTitle(MoonI18n.tr(this, "删除这张照片？"))
+                .setMessage(MoonI18n.tr(this, "此照片将从手机永久删除。"))
+                .setNegativeButton(MoonI18n.tr(this, "取消"), null)
+                .setPositiveButton(MoonI18n.tr(this, "删除")) { _, _ -> deletePhoto(item.photo) }
                 .showMoonConfirmation(this, destructive = true, forceModern = settingsOpen)
             is ViewerItem.Pending -> AlertDialog.Builder(this)
-                .setTitle("删除这张待处理照片？")
-                .setMessage("将取消冲洗并删除临时文件。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("删除") { _, _ -> deletePendingGeneration(item.generation) }
+                .setTitle(MoonI18n.tr(this, "删除这张待处理照片？"))
+                .setMessage(MoonI18n.tr(this, "将取消冲洗并删除临时文件。"))
+                .setNegativeButton(MoonI18n.tr(this, "取消"), null)
+                .setPositiveButton(MoonI18n.tr(this, "删除")) { _, _ -> deletePendingGeneration(item.generation) }
                 .showMoonConfirmation(this, destructive = true, forceModern = settingsOpen)
             null -> Unit
         }
@@ -9946,7 +10332,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 when (result) {
                     is GallerySaver.DeleteResult.NeedsConsent -> {
                         if (afterConsent) {
-                            showError("删除失败", "已授权但系统仍未删除这张照片，可在系统相册里删除。")
+                            showError(MoonI18n.tr(this, "删除失败"), "已授权但系统仍未删除这张照片，可在系统相册里删除。")
                             return@runOnUiThread
                         }
                         pendingDeletePhoto = photo
@@ -9955,12 +10341,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                                 androidx.activity.result.IntentSenderRequest.Builder(result.sender).build())
                         }.onFailure {
                             pendingDeletePhoto = null
-                            showError("删除失败", "无法打开系统授权，请在系统相册里删除这张照片。")
+                            showError(MoonI18n.tr(this, "删除失败"), "无法打开系统授权，请在系统相册里删除这张照片。")
                         }
                         return@runOnUiThread
                     }
                     is GallerySaver.DeleteResult.Failed -> {
-                        showError("删除失败", result.reason)
+                        showError(MoonI18n.tr(this, "删除失败"), result.reason)
                         return@runOnUiThread
                     }
                     GallerySaver.DeleteResult.Deleted -> Unit
@@ -9998,7 +10384,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.resultOverlay.visibility = View.GONE
         bindViewerSourceActions(null)
         clearTimelineTiles()
-        timelineRecycler.setRows(emptyList(), null)
+        timelineRecycler.setRows(emptyList(), null); lastTimelineRenderKey = null
         returnAlbumAnchor = null
         binding.frontCameraButton.visibility = View.GONE
         previews.clear(binding.resultImage)
@@ -10048,19 +10434,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 }
 
     private fun confirmRetryAfterSend(id: String) {
-        AlertDialog.Builder(this).setTitle("只重试这张？")
-            .setMessage("上一单可能已被服务商接收或计费。请先核对服务商记录。确认后会用原配置再次发送这张，可能再次计费；其他图片不受影响。")
-            .setNegativeButton("返回", null)
-            .setPositiveButton("已核对，重试这张") { _, _ ->
+        AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "只重试这张？"))
+            .setMessage(MoonI18n.tr(this, "上一单可能已被服务商接收或计费。请先核对服务商记录。确认后会用原配置再次发送这张，可能再次计费；其他图片不受影响。"))
+            .setNegativeButton(MoonI18n.tr(this, "返回"), null)
+            .setPositiveButton(MoonI18n.tr(this, "已核对，重试这张")) { _, _ ->
                 val live = generationStore.find(id)
                 if (live == null || live.pausedAction != GenerationPausedAction.REVIEW_CHARGES ||
                     live.status != GenerationStatus.PAUSED || !File(live.sourcePath).isFile || !samePausedRoute(live)) {
-                    showMoonNotice("原照片副本、任务或 API 配置已变化，请从原片重新发起。", Toast.LENGTH_LONG)
+                    showMoonNotice(MoonI18n.tr(this, "原照片副本、任务或 API 配置已变化，请从原片重新发起。"), Toast.LENGTH_LONG)
                     return@setPositiveButton
                 }
                 val reservation = budgetStore.tryReserve(live.quality, live.provider)
                 if (reservation == null) {
-                    showError("无法预约重试额度", "本机预算不足或无法估价。前一次请求可能已计费，请先核对。")
+                    showError(MoonI18n.tr(this, "无法预约重试额度"), "本机预算不足或无法估价。前一次请求可能已计费，请先核对。")
                     return@setPositiveButton
                 }
                 val newId = UUID.randomUUID().toString()
@@ -10076,6 +10462,190 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             }.showMoonConfirmation(this, forceModern = settingsOpen)
     }
 
+    private fun showPausedCloudJob(current: PendingGeneration, details: String, onDismiss: () -> Unit) {
+        val hasJob = !current.cloudJobId.isNullOrBlank()
+        val points = MoonCloud.pointsFor(current.cloudModel, current.cloudResolution)
+        // 扣点去向单独一行说清：未扣、已退回，还是已扣待服务器判定。
+        val pointsNote = when {
+            details.contains("已退回") -> "扣点去向：$points 点已退回余额。"
+            details.contains("点数不够") || details.contains("未扣点") || details.contains("没扣") ->
+                "扣点去向：未扣点。"
+            details.contains("保留期") || details.contains("没有这张") ->
+                "扣点去向：本次 $points 点已扣且成片已过期清理。点「重试」重新冲洗会再扣 $points 点。"
+            details.contains("已清理") ->
+                "扣点去向：服务器上找不到这个任务，点数以余额为准。点「重试」重新冲洗会扣 $points 点。"
+            hasJob -> "扣点去向：本次 $points 点已扣。服务器判定失败时自动退回，勿重复提交同一张。"
+            else -> "扣点去向：未确认扣点。重试用同一任务号，不会重复扣点。"
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(MoonI18n.tr(this, "官方冲洗未完成"))
+            .setMessage(
+                MoonI18n.tr(this, "方案：${jobTitle(current)}\n服务：${jobServiceLabel(current)}") +
+                    (if (current.resultWidth > 0) MoonI18n.tr(this, "\n实际分辨率：${current.resultWidth}×${current.resultHeight}") else "") +
+                    MoonI18n.tr(this, "\n原因：") +
+                    MoonI18n.tr(this, details.ifBlank { "没记录具体原因。" }) +
+                    "\n\n" + MoonI18n.tr(this, pointsNote) +
+                    if (hasJob && !details.contains("已退回") && !details.contains("保留期") &&
+                        !details.contains("已清理") && !details.contains("没有这张"))
+                        MoonI18n.tr(this, "\n服务器保留结果 7 天。点「重新取结果」再取一次，不重复扣点。")
+                    else if (hasJob) MoonI18n.tr(this, "\n点「重试」重新冲洗这张。")
+                    else MoonI18n.tr(this, "\n这张还没确认提交到服务器。点「重试」用同一任务号再发。")
+            )
+            .setNegativeButton(MoonI18n.tr(this, "关闭"), null)
+            .setNeutralButton(MoonI18n.tr(this, "移除记录")) { _, _ ->
+                val live = generationStore.find(current.id)
+                if (live?.status == GenerationStatus.PAUSED) deletePendingGeneration(live)
+                refreshGenerationState()
+            }
+        if (hasJob && (details.contains("已退回") || details.contains("保留期") ||
+                details.contains("已清理") || details.contains("没有这张"))) {
+            // Server job is finished (refunded or result purged): refetching
+            // can only repeat the same answer. Offer the real retry, which
+            // bumps the attempt suffix so it cannot collide with the old job.
+            dialog.setPositiveButton(MoonI18n.tr(this, "重试")) { _, _ -> retryPausedCloudAfterFailure(current) }
+        } else if (hasJob) {
+            dialog.setPositiveButton(MoonI18n.tr(this, "重新取结果")) { _, _ -> refetchCloudResult(current) }
+        } else if (details.contains("点数不够")) {
+            dialog.setPositiveButton(MoonI18n.tr(this, "看额度")) { _, _ ->
+                showSettings(firstRun = false); settingsUi.show(MoonSettingsPanel.Page.CLOUD)
+            }
+            dialog.setNeutralButton(MoonI18n.tr(this, "重试")) { _, _ -> retryPausedCloudJob(current) }
+        } else {
+            dialog.setPositiveButton(MoonI18n.tr(this, "重试")) { _, _ -> retryPausedCloudJob(current) }
+        }
+        dialog.showMoonConfirmation(this, forceModern = settingsOpen).setOnDismissListener { onDismiss() }
+    }
+
+    /** 未提交到服务器的官方冲洗手动重试：同任务号幂等，不重复扣点。 */
+    private fun retryPausedCloudJob(job: PendingGeneration) {
+        val live = generationStore.find(job.id)
+        if (live == null || live.status != GenerationStatus.PAUSED || !live.cloudJobId.isNullOrBlank()) {
+            showMoonNotice(MoonI18n.tr(this, "任务状态已变化，不用重试了。"), Toast.LENGTH_LONG)
+            refreshGenerationState()
+            return
+        }
+        if (!File(live.sourcePath).isFile) {
+            showMoonNotice(MoonI18n.tr(this, "原照片副本不在了，请从原片重新发起。"), Toast.LENGTH_LONG)
+            return
+        }
+        if (!generationStore.requeuePausedCloud(live.id, manual = true)) {
+            showMoonNotice(MoonI18n.tr(this, "没排上重试，稍后再试。"), Toast.LENGTH_LONG)
+            return
+        }
+        val scheduled = runCatching { GenerationWorkScheduler.enqueue(this) }.isSuccess
+        refreshGenerationState()
+        showMoonNotice(
+            if (scheduled) "已重新排队，用同一任务号重试，不会重复扣点。"
+            else "已重新排队，网络恢复后会继续。不会重复扣点。",
+            Toast.LENGTH_LONG)
+    }
+
+    /** 服务器任务已失败退点/结果过期后的手动重试：新尝试号，不与旧任务撞幂等键。 */
+    private fun retryPausedCloudAfterFailure(job: PendingGeneration) {
+        val live = generationStore.find(job.id)
+        if (live == null || live.status != GenerationStatus.PAUSED || live.cloudJobId.isNullOrBlank()) {
+            showMoonNotice(MoonI18n.tr(this, "任务状态已变化，不用重试了。"), Toast.LENGTH_LONG)
+            refreshGenerationState()
+            return
+        }
+        if (!File(live.sourcePath).isFile) {
+            showMoonNotice(MoonI18n.tr(this, "原照片副本不在了，请从原片重新发起。"), Toast.LENGTH_LONG)
+            return
+        }
+        if (!generationStore.requeuePausedCloudAfterFailure(live.id, manual = true)) {
+            showMoonNotice(MoonI18n.tr(this, "没排上重试，稍后再试。"), Toast.LENGTH_LONG)
+            return
+        }
+        val scheduled = runCatching { GenerationWorkScheduler.enqueue(this) }.isSuccess
+        refreshGenerationState()
+        showMoonNotice(
+            if (scheduled) "已重新排队冲洗这张。"
+            else "已重新排队，网络恢复后会继续。",
+            Toast.LENGTH_LONG)
+    }
+
+    /** 凭服务器 job_id 再取一次结果：成功走现有保存流程，失败退点已由账本记录。 */
+    private fun refetchCloudResult(job: PendingGeneration) {
+        val jobId = job.cloudJobId ?: return
+        showMoonNotice(MoonI18n.tr(this, "正在向服务器取结果…"), Toast.LENGTH_SHORT)
+        galleryExecutor.execute {
+            val result = runCatching {
+                MoonCloud.fetchJobResult(this, jobId, job.cloudModel, job.cloudResolution)
+            }
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                result.fold(
+                    onSuccess = { refetched ->
+                        when (refetched) {
+                            is MoonCloud.RefetchResult.Done -> {
+                                val live = generationStore.find(job.id)
+                                if (live == null || live.status != GenerationStatus.PAUSED) {
+                                    showMoonNotice(MoonI18n.tr(this, "任务状态已变化，成片没重复保存。"), Toast.LENGTH_LONG)
+                                    return@fold
+                                }
+                                val resultFile = File(File(live.sourcePath).parentFile, "moon_result_${live.id}.jpg")
+                                val written = runCatching { resultFile.outputStream().use { it.write(MoonWatermark.apply(this, refetched.jpegBytes)) } }.isSuccess
+                                if (!written) {
+                                    showMoonNotice(MoonI18n.tr(this, "成片取回了，但写不进本机。稍后再取一次。"), Toast.LENGTH_LONG)
+                                    return@fold
+                                }
+                                generationStore.markResultReady(live.id, resultFile.absolutePath, null)
+                                runCatching { GenerationWorkScheduler.enqueueLocal(this) }
+                                refreshGenerationState()
+                                showMoonNotice(MoonI18n.tr(this, "成片取回来了，正在保存为新版本。"), Toast.LENGTH_LONG)
+                            }
+                            is MoonCloud.RefetchResult.Failed -> {
+                                generationStore.updatePausedError(job.id,
+                                    "官方冲洗失败，${refetched.pointsRefunded} 点已退回余额。")
+                                refreshGenerationState()
+                                showMoonNotice(MoonI18n.tr(this, "服务器那边冲洗失败，${refetched.pointsRefunded} 点已退回余额。点这张任务选「重试」可再冲。"), Toast.LENGTH_LONG)
+                                refreshCloudRows()
+                            }
+                            is MoonCloud.RefetchResult.Pending ->
+                                showMoonNotice(MoonI18n.tr(this, "服务器还在处理（${refetched.status}），过一会儿再取。"), Toast.LENGTH_LONG)
+                            MoonCloud.RefetchResult.Expired -> {
+                                generationStore.updatePausedError(job.id,
+                                    "这张成片已过服务器 7 天保留期，图片已清理。")
+                                refreshGenerationState()
+                                showMoonNotice(MoonI18n.tr(this, "服务器上已经没有这张的结果了（保留 7 天）。点这张任务选「重试」可再冲，会再扣点。"), Toast.LENGTH_LONG)
+                            }
+                        }
+                    },
+                    onFailure = { error ->
+                        if (error is MoonCloud.AuthExpiredException && MoonAccount.isLoggedIn(this))
+                            showMoonNotice(MoonI18n.tr(this, "登录过期了，去设置首页重新登录账号后再取结果。"), Toast.LENGTH_LONG)
+                        else if (error is MoonCloud.AuthExpiredException) confirmCloudReregister()
+                        else showMoonNotice(error.message ?: "没取到结果，检查网络后再试。", Toast.LENGTH_LONG)
+                    }
+                )
+            }
+        }
+    }
+
+    /** 401 自愈：明确告知旧余额找不回，确认后才重新注册。 */
+    private fun confirmCloudReregister() {
+        AlertDialog.Builder(this)
+            .setTitle(MoonI18n.tr(this, "官方冲洗登录失效"))
+            .setMessage(MoonI18n.tr(this, "设备登录已经作废，设备里的余额找不回。账号点数不受影响，登录账号就能继续冲。重新注册设备不送点。"))
+            .setNegativeButton(MoonI18n.tr(this, "先不"), null)
+            .setPositiveButton(MoonI18n.tr(this, "重新注册")) { _, _ ->
+                showMoonNotice(MoonI18n.tr(this, "正在重新注册…"), Toast.LENGTH_SHORT)
+                galleryExecutor.execute {
+                    val result = runCatching { MoonCloud.reregister(this) }
+                    runOnUiThread {
+                        if (isDestroyed || isFinishing) return@runOnUiThread
+                        refreshCloudRows()
+                        if (settingsOpen) settingsUi.show(MoonSettingsPanel.Page.CLOUD)
+                        result.fold(
+                            onSuccess = { showMoonNotice(MoonI18n.tr(this, "重新注册好了，剩余 $it 点。"), Toast.LENGTH_LONG) },
+                            onFailure = { showMoonNotice(it.message ?: "重新注册没成功，检查网络后再试。", Toast.LENGTH_LONG) }
+                        )
+                    }
+                }
+            }
+            .showMoonConfirmation(this, forceModern = settingsOpen)
+    }
+
     private fun showPausedJob(job: PendingGeneration, onDismiss: () -> Unit = {}) {
         val current = generationStore.find(job.id)?.takeIf { it.status == GenerationStatus.PAUSED }
         if (current == null) {
@@ -10084,48 +10654,52 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             return
         }
         val details = current.lastError.orEmpty()
-        val dialog = AlertDialog.Builder(this).setNegativeButton("关闭", null)
+        if (current.isCloud && current.pausedAction != GenerationPausedAction.RETRY_LOCAL_SAVE) {
+            showPausedCloudJob(current, details, onDismiss)
+            return
+        }
+        val dialog = AlertDialog.Builder(this).setNegativeButton(MoonI18n.tr(this, "关闭"), null)
         when (current.pausedAction) {
             GenerationPausedAction.RETRY_LOCAL_SAVE -> dialog
-                .setTitle("成片暂未保存")
-                .setMessage("${details.ifBlank { "成片已生成。" }}\n\n重试只保存到本机，不会重新上传或计费。")
-                .setPositiveButton("重试保存") { _, _ ->
+                .setTitle(MoonI18n.tr(this, "成片暂未保存"))
+                .setMessage(MoonI18n.tr(this, details.ifBlank { "成片已生成。" }) + MoonI18n.tr(this, " }}\n\n重试只保存到本机，不会重新上传或计费。").removePrefix(" }}"))
+                .setPositiveButton(MoonI18n.tr(this, "重试保存")) { _, _ ->
                     startPausedRetry(current.id, localOnly = true)
                 }
             GenerationPausedAction.RETRY_UNSENT -> {
                 val exactRoute = samePausedRoute(current)
-                dialog.setTitle("尚未发送")
-                    .setMessage("${details.ifBlank { "服务配置不可用，照片未发送。" }}\n\n" +
-                        if (exactRoute) "可按原服务配置重新提交。" else "若要更换服务，请先取消本任务，再从相册发起。")
-                    .setNeutralButton("取消任务") { _, _ ->
-                        AlertDialog.Builder(this).setTitle("取消这项未发送任务？")
-                            .setMessage("只移除任务及临时副本，不删除相册原片。")
-                            .setNegativeButton("返回", null)
-                            .setPositiveButton("取消任务") { _, _ ->
+                dialog.setTitle(MoonI18n.tr(this, "尚未发送"))
+                    .setMessage(MoonI18n.tr(this, details.ifBlank { "服务配置不可用，照片未发送。" }) + MoonI18n.tr(this, " }}\n\n扣点去向：未发送，未扣 Moon 点数，服务商未收到，不产生费用。\n").removePrefix(" }}") +
+                        MoonI18n.tr(this, if (exactRoute) "可按原服务配置重新提交。" else "若要更换服务，请先取消本任务，再从相册发起。"))
+                    .setNeutralButton(MoonI18n.tr(this, "取消任务")) { _, _ ->
+                        AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "取消这项未发送任务？"))
+                            .setMessage(MoonI18n.tr(this, "只移除任务及临时副本，不删除相册原片。"))
+                            .setNegativeButton(MoonI18n.tr(this, "返回"), null)
+                            .setPositiveButton(MoonI18n.tr(this, "取消任务")) { _, _ ->
                                 val live = generationStore.find(current.id)
                                 if (live?.pausedAction == GenerationPausedAction.RETRY_UNSENT) deletePendingGeneration(live)
                             }.showMoonConfirmation(this, destructive = true, forceModern = settingsOpen)
                     }
-                if (exactRoute) dialog.setPositiveButton("重新提交") { _, _ ->
+                if (exactRoute) dialog.setPositiveButton(MoonI18n.tr(this, "重新提交")) { _, _ ->
                     startPausedRetry(current.id, localOnly = false)
                 }
             }
             GenerationPausedAction.OUTPUT_MISSING -> dialog
-                .setTitle("成片文件不可用")
-                .setMessage("${details.ifBlank { "设备上已找不到成片文件。" }}\n\n此任务不会重新上传照片。记录会在 7 天后自动清除，也可现在移除。")
-                .setPositiveButton("移除记录") { _, _ ->
+                .setTitle(MoonI18n.tr(this, "成片文件不可用"))
+                .setMessage(MoonI18n.tr(this, details.ifBlank { "设备上已找不到成片文件。" }) + MoonI18n.tr(this, " }}\n\n扣点去向：未扣 Moon 点数，服务商费用以其账单为准。此任务不会重新上传照片。记录会在 7 天后自动清除，也可现在移除。").removePrefix(" }}"))
+                .setPositiveButton(MoonI18n.tr(this, "移除记录")) { _, _ ->
                     generationStore.dismissPaused(current.id)
                     refreshGenerationState()
                 }
             GenerationPausedAction.REVIEW_CHARGES -> {
                 val canRetry = File(current.sourcePath).isFile && samePausedRoute(current)
-                dialog.setTitle("这张冲洗未完成")
-                    .setMessage("方案：${jobTitle(current)}\n服务：${current.provider.displayName}\n原因："+
-                        details.ifBlank { "旧任务未记录具体原因，无法判断是图片、提示词还是服务问题。" } +
-                        "\n\n请先核对服务商记录或账单。"+
-                        if (canRetry) "不会自动重发。" else "当前原配置或临时副本不可用，请从相册原片调整后重新发起。")
-                if (canRetry) dialog.setPositiveButton("重试这张…") { _, _ -> confirmRetryAfterSend(current.id) }
-                dialog.setNeutralButton("移除记录") { _, _ ->
+                dialog.setTitle(MoonI18n.tr(this, "这张冲洗未完成"))
+                    .setMessage(MoonI18n.tr(this, "方案：${jobTitle(current)}\n服务：${jobServiceLabel(current)}\n原因：")+
+                        MoonI18n.tr(this, details.ifBlank { "旧任务未记录具体原因，无法判断是图片、提示词还是服务问题。" }) +
+                        MoonI18n.tr(this, "\n\n扣点去向：自备服务未扣 Moon 点数，服务商是否计费以其账单为准。\n请先核对服务商记录或账单。")+
+                        MoonI18n.tr(this, if (canRetry) "不会自动重发。" else "当前原配置或临时副本不可用，请从相册原片调整后重新发起。"))
+                if (canRetry) dialog.setPositiveButton(MoonI18n.tr(this, "重试这张…")) { _, _ -> confirmRetryAfterSend(current.id) }
+                dialog.setNeutralButton(MoonI18n.tr(this, "移除记录")) { _, _ ->
                     generationStore.dismissPaused(current.id)
                     refreshGenerationState()
                 }
@@ -10135,12 +10709,14 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun budgetAllows(quality: PhotoQuality, provider: ImageProvider): Boolean =
-        !(provider in listOf(ImageProvider.HUNYUAN, ImageProvider.BAIDU) && budgetStore.snapshot().limitUsd != null) &&
-            budgetStore.canReserve(quality, provider)
+        MoonCloud.enabled(this) ||
+            (!(provider in listOf(ImageProvider.HUNYUAN, ImageProvider.BAIDU) && budgetStore.snapshot().limitUsd != null) &&
+                budgetStore.canReserve(quality, provider))
 
     private fun ensureBudgetAvailable(quality: PhotoQuality, provider: ImageProvider): Boolean {
+        if (MoonCloud.enabled(this)) return true
         if (provider in listOf(ImageProvider.HUNYUAN, ImageProvider.BAIDU) && budgetStore.snapshot().limitUsd != null) {
-            showError("本机预算无法核验", "此服务暂无本机价格估算；旧预算限制生效时，请先选择有预估价格的服务。")
+            showError(MoonI18n.tr(this, "本机预算无法核验"), "此服务暂无本机价格估算；旧预算限制生效时，请先选择有预估价格的服务。")
             return false
         }
         if (budgetStore.canReserve(quality, provider)) return true
@@ -10153,16 +10729,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val limit = snapshot.limitUsd ?: return
         playHaptic(HapticCue.REJECT)
         AlertDialog.Builder(this)
-            .setTitle("本月额度已用完")
+            .setTitle(MoonI18n.tr(this, "本月额度已用完"))
             .setMessage(
                 "本机已记账 $${formatUsd(snapshot.spentUsd)}，月度估算限额 $${formatUsd(limit)}。这是你以前设置的本机限额；当前费用页不需输入预算。"
             )
-            .setPositiveButton("移除旧限额") { _, _ ->
+            .setPositiveButton(MoonI18n.tr(this, "移除旧限额")) { _, _ ->
                 budgetStore.setLimitUsd(null)
                 updateBudgetIndicator()
-                showMoonNotice("已移除旧限额，本次未自动重试", Toast.LENGTH_SHORT)
+                showMoonNotice(MoonI18n.tr(this, "已移除旧限额，本次未自动重试"), Toast.LENGTH_SHORT)
             }
-            .setNegativeButton("关闭", null)
+            .setNegativeButton(MoonI18n.tr(this, "关闭"), null)
             .show()
     }
 
@@ -10203,6 +10779,47 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    /** 举报 AI 成片（Play AI 内容政策）：App 内表单直达 Gateway，不跳邮件。 */
+    private fun showReportContent(jobId: String?, recipeTitle: String?) {
+        val reasons = listOf(
+            "sexual" to MoonI18n.t(this, "色情/裸露", "Sexual or nude content"),
+            "violent" to MoonI18n.t(this, "暴力/血腥", "Violent or graphic content"),
+            "hateful" to MoonI18n.t(this, "仇恨/歧视", "Hateful content"),
+            "child_safety" to MoonI18n.t(this, "涉及未成年人安全", "Child safety concern"),
+            "copyright" to MoonI18n.t(this, "版权/冒充", "Copyright or impersonation"),
+            "other" to MoonI18n.t(this, "其他", "Other"),
+        )
+        var picked = 0
+        val detail = android.widget.EditText(this).apply {
+            hint = MoonI18n.t(this@MainActivity, "补充说明（可选）", "Details (optional)")
+            minLines = 2
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f).toInt(), dp(4f).toInt(), dp(20f).toInt(), 0)
+            addView(detail)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(MoonI18n.t(this, "举报此成片", "Report this image"))
+            .setSingleChoiceItems(reasons.map { it.second }.toTypedArray(), 0) { _, i -> picked = i }
+            .setView(box)
+            .setNegativeButton(MoonI18n.t(this, "取消", "Cancel"), null)
+            .setPositiveButton(MoonI18n.t(this, "提交举报", "Submit report")) { _, _ ->
+                galleryExecutor.execute {
+                    val result = runCatching {
+                        MoonAccount.reportContent(applicationContext, reasons[picked].first,
+                            detail.text.toString().trim(), jobId, recipeTitle)
+                    }
+                    runOnUiThread {
+                        showMoonNotice(result.fold(
+                            onSuccess = { MoonI18n.t(this, "已收到举报，我们会审核处理。", "Report received. We will review it.") },
+                            onFailure = { it.message ?: MoonI18n.t(this, "没提交成功，检查网络后再试。", "Could not submit. Check your connection and try again.") },
+                        ), Toast.LENGTH_LONG)
+                    }
+                }
+            }.show()
+    }
+
     private fun showRecipeCoverMenu() {
         val item = currentViewerItem() as? ViewerItem.Saved ?: return
         val shownUri = viewedPhotoUri(item)
@@ -10216,44 +10833,127 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val previous = recipeCovers.get(id)
             if (previous == photo.uri) return
             if (!canReadPhotoUri(photo.uri)) {
-                showMoonNotice("照片无法读取，封面未更换", Toast.LENGTH_SHORT)
+                showMoonNotice(MoonI18n.tr(this, "照片无法读取，封面未更换"), Toast.LENGTH_SHORT)
                 return
             }
             recipeCovers.set(id, photo.uri)
             updateRetroControls()
-            showMoonNotice("已设置「${target.recipe.title}」的封面", Toast.LENGTH_SHORT)
+            showMoonNotice(MoonI18n.tr(this, "已设置「${target.recipe.title}」的封面"), Toast.LENGTH_SHORT)
         }
         val resetTargets = presets.filter { (it == preset && recipeCovers.get(coverId(it)) != null) ||
             photo != null && recipeCovers.get(coverId(it)) == photo.uri }
         androidx.appcompat.widget.PopupMenu(this, binding.viewerCoverMenu).apply {
             menu.add(0, 3, 0, R.string.moon_photo_param_title)
+            if (!showingImportedOriginal && PhotoKind.of(item.photo.displayName) == PhotoKind.GENERATED)
+                menu.add(0, 6, 5, MoonI18n.t(this@MainActivity, "举报此成片", "Report this image"))
+            menu.add(0, 5, 4, MoonI18n.tr(this@MainActivity, "分享到相册"))
             if (allowAi4k) menu.add(0, 4, 3, R.string.moon_ai_4k_action)
-            if (photo != null) menu.add(0, 1, 1, preset?.let { "设为「${it.recipe.title}」封面" } ?: "设为配方封面…")
-            if (resetTargets.isNotEmpty()) menu.add(0, 2, 2, "恢复默认封面")
+            if (photo != null) menu.add(0, 1, 1, MoonI18n.tr(this@MainActivity, preset?.let { "设为「${it.recipe.title}」封面" } ?: "设为配方封面…"))
+            if (resetTargets.isNotEmpty()) menu.add(0, 2, 2, MoonI18n.tr(this@MainActivity, "恢复默认封面"))
             setOnMenuItemClickListener { action ->
                 val current = currentViewerItem() as? ViewerItem.Saved ?: return@setOnMenuItemClickListener false
                 if (current.stableId != item.stableId || viewedPhotoUri(current) != shownUri) return@setOnMenuItemClickListener false
-                if (action.itemId == 3) {
+                if (action.itemId == 6) {
+                    showReportContent(null, resultDetails[item.photo.uri.toString()]?.title)
+                } else if (action.itemId == 5) {
+                    shareToAlbum(shownUri)
+                } else if (action.itemId == 3) {
                     showPhotoParameters(shownUri, item.stableId)
                 } else if (action.itemId == 4 && allowAi4k && !showingImportedOriginal) {
                     showAi4kExport(item.photo)
                 } else if (action.itemId == 1) {
                     if (preset != null) set(preset)
-                    else showPresetLibrary(gradePresets, recipeCopy("选择要设置封面的配方"), gradePresets.selected().id,
+                    else showPresetLibrary(gradePresets, recipeCopy("选择要设置封面的配方"), gradePresets.selectedOrNull()?.id ?: "",
                         onSelect = ::set, bindActualPreview = ::bindRecipePreview)
                 } else {
                     fun reset(target: GradePreset) {
                         recipeCovers.reset(coverId(target))
                         updateRetroControls()
-                        showMoonNotice("已恢复「${target.recipe.title}」的默认封面", Toast.LENGTH_SHORT)
+                        showMoonNotice(MoonI18n.tr(this@MainActivity, "已恢复「${target.recipe.title}」的默认封面"), Toast.LENGTH_SHORT)
                     }
                     if (resetTargets.size == 1) reset(resetTargets.single())
-                    else AlertDialog.Builder(this@MainActivity).setTitle("恢复哪个配方的封面？")
+                    else AlertDialog.Builder(this@MainActivity).setTitle(MoonI18n.tr(this@MainActivity, "恢复哪个配方的封面？"))
                         .setItems(resetTargets.map { it.recipe.title }.toTypedArray()) { _, i -> reset(resetTargets[i]) }.show()
                 }
                 true
             }
             show()
+        }
+    }
+
+    private fun shareToAlbum(uri: Uri) {
+        if (!MoonAccount.isLoggedIn(this)) {
+            showMoonNotice(MoonI18n.tr(this, "先在设置首页登录账号，再分享到相册。"), Toast.LENGTH_LONG); return
+        }
+        showMoonNotice(MoonI18n.tr(this, "正在读取相册…"), Toast.LENGTH_SHORT)
+        galleryExecutor.execute {
+            val albums = runCatching { MoonAccount.albums(applicationContext) }.getOrElse {
+                runOnUiThread { showMoonNotice(it.message ?: "没查到相册。", Toast.LENGTH_LONG) }; return@execute
+            }
+            runOnUiThread {
+                val labels = albums.map { "${it.title} · ${it.photos} 张" } + "新建相册…"
+                AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "分享到相册"))
+                    .setItems(labels.toTypedArray()) { _, i ->
+                        if (i < albums.size) uploadToAlbum(uri, albums[i])
+                        else {
+                            val field = android.widget.EditText(this).apply { hint = MoonI18n.tr(this, "相册名"); setSingleLine(true) }
+                            AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "新建相册")).setView(field)
+                                .setPositiveButton(MoonI18n.tr(this, "创建并分享")) { _, _ ->
+                                    val title = field.text.toString().trim().ifBlank { "未命名相册" }
+                                    galleryExecutor.execute {
+                                        runCatching { MoonAccount.createAlbum(applicationContext, title) }
+                                            .onSuccess { a -> runOnUiThread { uploadToAlbum(uri, a) } }
+                                            .onFailure { e -> runOnUiThread { showMoonNotice(e.message ?: "建相册没成功。", Toast.LENGTH_LONG) } }
+                                    }
+                                }.setNegativeButton(MoonI18n.tr(this, "取消"), null).show()
+                        }
+                    }.setNegativeButton(MoonI18n.tr(this, "取消"), null).show()
+            }
+        }
+    }
+
+    private var albumUploading = false
+    private fun uploadToAlbum(uri: Uri, album: MoonAccount.Album) {
+        if (albumUploading) {
+            showMoonNotice(MoonI18n.tr(this, "上一张还在上传，稍等一下"), Toast.LENGTH_SHORT); return
+        }
+        albumUploading = true
+        showMoonNotice(MoonI18n.tr(this, "正在上传到「${album.title}」…"), Toast.LENGTH_SHORT)
+        galleryExecutor.execute {
+            val bytes = runCatching {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        check(total <= 25L * 1024 * 1024) { "Photo too large for album upload" }
+                        out.write(buffer, 0, n)
+                    }
+                    out.toByteArray()
+                }
+            }.getOrNull()
+            if (bytes == null) {
+                runOnUiThread {
+                    albumUploading = false
+                    showMoonNotice(MoonI18n.tr(this, "照片读取失败或超过 25MB，未上传。"), Toast.LENGTH_LONG)
+                }
+                return@execute
+            }
+            runCatching { MoonAccount.uploadAlbumPhoto(applicationContext, album.id, bytes) }
+                .onSuccess { url -> runOnUiThread {
+                    albumUploading = false
+                    val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, "${album.title} · $url")
+                    runCatching { startActivity(Intent.createChooser(intent, "分享相册链接")) }
+                        .onFailure { showMoonNotice(MoonI18n.tr(this, "已上传：$url"), Toast.LENGTH_LONG) }
+                } }
+                .onFailure { e -> runOnUiThread {
+                    albumUploading = false
+                    showMoonNotice(e.message ?: "上传没成功。", Toast.LENGTH_LONG)
+                } }
         }
     }
 
@@ -10279,7 +10979,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                             MoonAi4kExport.Result.AlreadyAtLeast4k ->
                                 showMoonNotice(getString(R.string.moon_ai_4k_already), Toast.LENGTH_SHORT)
                             MoonAi4kExport.Result.FolderGrantMissing ->
-                                showMoonNotice("自定义文件夹授权已失效，请在设置里重新授权或改用 Moon 相册", Toast.LENGTH_LONG)
+                                showMoonNotice(MoonI18n.tr(this, "自定义文件夹授权已失效，请在设置里重新授权或改用 Moon 相册"), Toast.LENGTH_LONG)
                             MoonAi4kExport.Result.Failed ->
                                 showMoonNotice(getString(R.string.moon_ai_4k_failed), Toast.LENGTH_SHORT)
                         }
@@ -10291,6 +10991,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun bindRecipePreview(view: ImageView, preset: GradePreset): Boolean {
+        if (preset.id == GradePresetStore.DEFAULT_ID) {
+            view.background = MoonCoverPlaceholder(this)
+            view.setImageDrawable(null)
+            return false
+        }
+        view.background = MoonCoverPlaceholder(this)
         val id = coverId(preset)
         val custom = recipeCovers.get(id)
         if (custom == null) {
@@ -10323,7 +11029,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun showQuickPresets(onUse: ((GradePreset) -> Unit)? = null) {
-        val current = gradePresets.selected().id
+        val current = gradePresets.selectedOrNull()?.id ?: ""
         val auto = false
         val title = when {
             onUse != null -> recipeCopy("本次 AI 冲洗")
@@ -10333,27 +11039,28 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         showPresetLibrary(gradePresets, title, current, onSelect = { preset ->
             if (onUse != null) onUse(preset)
             else if (auto && preset.recipe.creative && preset.id != current) {
-                AlertDialog.Builder(this).setTitle("将创意方案用于自动冲洗？")
-                    .setMessage("启用自动冲洗且不使用本地滤镜或 200 MP 时，拍照会上传副本，按「${preset.recipe.title}」重新创作。")
-                    .setNegativeButton("取消", null).setPositiveButton("使用方案") { _, _ ->
+                AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "将创意方案用于自动冲洗？"))
+                    .setMessage(MoonI18n.tr(this, "启用自动冲洗且不使用本地滤镜或 200 MP 时，拍照会上传副本，按「${preset.recipe.title}」重新创作。"))
+                    .setNegativeButton(MoonI18n.tr(this, "取消"), null).setPositiveButton(MoonI18n.tr(this, "使用方案")) { _, _ ->
                         if (gradePresets.select(preset.id)) refreshGradeLabels()
                     }.showMoonConfirmation(this, forceModern = settingsOpen)
             } else if (gradePresets.select(preset.id)) refreshGradeLabels()
-        }, bindActualPreview = ::bindRecipePreview)
+        }, bindActualPreview = ::bindRecipePreview,
+            onExtra = { gradeDialogs.quickInput(gradePresets.selectedOrNull()?.id ?: "") { refreshGradeLabels() } })
     }
 
     private fun showPresetPackActions() {
-        AlertDialog.Builder(this).setTitle("Moon 方案包")
-            .setItems(arrayOf("导入提示词文件", "导出自定义方案 JSON")) { _, index ->
+        AlertDialog.Builder(this).setTitle(recipeCopy("Moon 方案包"))
+            .setItems(arrayOf(recipeCopy("导入提示词文件"), recipeCopy("导出自定义方案 JSON"))) { _, index ->
                 if (index == 0) {
                     openPromptDocument()
                 } else if (gradePresets.all().none { it.custom }) {
-                    showMoonNotice("暂无可导出的自定义方案", Toast.LENGTH_SHORT)
+                    showMoonNotice(recipeCopy("暂无可导出的自定义方案"), Toast.LENGTH_SHORT)
                 } else {
                     runCatching { exportPresetPackLauncher.launch("Moon-Cam-自定义方案.json") }
-                        .onFailure { showError("无法保存方案包", "请确认系统文件应用可用。") }
+                        .onFailure { showError(MoonI18n.tr(this, "无法保存方案包"), "请确认系统文件应用可用。") }
                 }
-            }.setNegativeButton("关闭", null).show()
+            }.setNegativeButton(recipeCopy("关闭"), null).showMoonConfirmation(this)
     }
 
     private fun confirmPresetPackImport(recipes: List<GradeRecipe>) {
@@ -10361,34 +11068,37 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         val (addition, skipped) = runCatching { gradePresets.previewImport(recipes) }
             .getOrElse {
                 MoonErrorLog.record(this, "preset-import", "preview: ${it.message}")
-                showError("未导入提示词", "方案库暂时不可用，现有方案未改动。")
+                showError(recipeCopy("未导入提示词"), recipeCopy("方案库暂时不可用，现有方案未改动。"))
                 return
             }
         if (addition.isEmpty()) {
-            showError("没有新增方案", "名称或提示词内容已存在，或自定义方案已达上限。现有方案未改动。")
+            showError(recipeCopy("没有新增方案"), recipeCopy("名称或提示词内容已存在，或自定义方案已达上限。现有方案未改动。"))
             return
         }
         val byCategory = addition.groupingBy { it.category }.eachCount()
         val details = PresetCategory.entries.mapNotNull { category ->
-            byCategory[category]?.let { "${category.label}：$it 套" }
+            byCategory[category]?.let {
+                getString(R.string.moon_pack_category_count,
+                    MoonRecipePresentation.categoryLabel(this, category), it)
+            }
         }.joinToString("\n")
         val preview = addition.take(8).joinToString("\n") { "• ${it.title}" } +
-            (if (addition.size > 8) "\n另有 ${addition.size - 8} 套" else "")
-        AlertDialog.Builder(this).setTitle("导入 ${addition.size} 套提示词？")
+            (if (addition.size > 8) "\n" + getString(R.string.moon_pack_more, addition.size - 8) else "")
+        AlertDialog.Builder(this).setTitle(getString(R.string.moon_pack_import_title, addition.size))
             .setMessage(preview + "\n\n" + details +
-                (if (skipped > 0) "\n跳过 $skipped 套同名、相同内容或超出容量的方案。" else "") +
-                "\n\n加入「我的提示词」。仅保存到本机，不会上传、生成或切换当前方案。")
-            .setPositiveButton("导入") { _, _ ->
+                (if (skipped > 0) "\n" + getString(R.string.moon_pack_skipped, skipped) else "") +
+                "\n\n" + recipeCopy("加入「我的提示词」。仅保存到本机，不会上传、生成或切换当前方案。生成方式按每条的分类处理，不是场景分类。"))
+            .setPositiveButton(recipeCopy("导入")) { _, _ ->
                 val result = runCatching { gradePresets.importRecipes(recipes) }
                     .getOrElse {
                         MoonErrorLog.record(this, "preset-import", "import: ${it.message}")
                         PresetImportResult(0, recipes.size, false)
                     }
                 if (result.saved) {
-                    showMoonNotice("已新增 ${result.added} 套，跳过 ${result.skipped} 套", Toast.LENGTH_LONG)
-                    gradeDialogs.open(gradePresets.selected().id, false) { refreshGradeLabels() }
-                } else showError("未导入方案包", "无法在本机保存方案。")
-            }.setNegativeButton("取消", null).show()
+                    showMoonNotice(getString(R.string.moon_pack_imported, result.added, result.skipped), Toast.LENGTH_LONG)
+                    gradeDialogs.open(gradePresets.selectedOrNull()?.id ?: "", false) { refreshGradeLabels() }
+                } else showError(recipeCopy("未导入方案包"), recipeCopy("无法在本机保存方案。"))
+            }.setNegativeButton(recipeCopy("取消"), null).showMoonConfirmation(this)
     }
 
     private fun usesLightChrome() = MoonAppearance.isDay(this)
@@ -10399,7 +11109,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             if (MoonAppearance.save(this, choice)) {
                 settingsUi.apiKey.text?.clear()
                 recreate()
-            } else showMoonNotice("未能保存外观设置", Toast.LENGTH_SHORT)
+            } else showMoonNotice(MoonI18n.tr(this, "未能保存外观设置"), Toast.LENGTH_SHORT)
         }
         if (providerDraftDirty()) confirmDiscardProviderDraft { apply() } else apply()
     }
@@ -10411,10 +11121,10 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 settingsModel != settingsProfile?.draft?.model))
 
     private fun confirmDiscardProviderDraft(onDiscard: () -> Unit) {
-        AlertDialog.Builder(this).setTitle("放弃未保存的服务配置？")
-            .setMessage("已保存的配置和密钥不会受影响。")
-            .setNegativeButton("继续编辑", null)
-            .setPositiveButton("放弃修改") { _, _ ->
+        AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "放弃未保存的服务配置？"))
+            .setMessage(MoonI18n.tr(this, "已保存的配置和密钥不会受影响。"))
+            .setNegativeButton(MoonI18n.tr(this, "继续编辑"), null)
+            .setPositiveButton(MoonI18n.tr(this, "放弃修改")) { _, _ ->
                 loadSettingsProfile(activeImageProfile())
                 updateProviderSettings()
                 onDiscard()
@@ -10675,7 +11385,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun removeImageProfile() {
-        val profile = settingsProfile ?: run { showMoonNotice("尚未选择 API 配置。先在上方选择或新增配置，再验证连接。", Toast.LENGTH_LONG); return }
+        val profile = settingsProfile ?: run { showMoonNotice(MoonI18n.tr(this, "尚未选择 API 配置。先在上方选择或新增配置，再验证连接。"), Toast.LENGTH_LONG); return }
         AlertDialog.Builder(this).setTitle(getString(R.string.moon_profile_remove_title, profile.draft.alias))
             .setMessage(R.string.moon_profile_remove_notice)
             .setNegativeButton(android.R.string.cancel, null)
@@ -10692,7 +11402,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun verifyImageProfile() {
-        val profile = settingsProfile ?: run { showMoonNotice("尚未选择 API 配置。先在上方选择或新增配置，再验证连接。", Toast.LENGTH_LONG); return }
+        val profile = settingsProfile ?: run { showMoonNotice(MoonI18n.tr(this, "尚未选择 API 配置。先在上方选择或新增配置，再验证连接。"), Toast.LENGTH_LONG); return }
         if (profile.id in pendingProfileProbes) return
         if (providerDraftDirty()) { showMoonNotice(getString(R.string.moon_profile_save_first)); return }
         if (!MoonImageConnectionProbe.supports(profile.draft.provider)) {
@@ -10727,9 +11437,11 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     }
 
     private fun refreshGradeLabels() {
-        val default = gradePresets.selected()
+        val default = gradePresets.selectedOrNull()
+        val defaultTitle = default?.let { recipeTitle(it, gradePresets.archive) }
+            ?: recipeCopy("未选默认方案")
         val flow = currentCaptureFlow()
-        renderCaptureChoices(recipeTitle(default, gradePresets.archive), flow)
+        renderCaptureChoices(defaultTitle, flow)
         updateDirectSummary()
         val detail = when (flow.kind) {
             CaptureFlow.Kind.AUTO -> "拍摄后上传副本 · 原片保存在本机"
@@ -10741,20 +11453,20 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
         if (settingsUiBuilt) {
             settingsUi.captureState(flow.kind.heading, detail)
-            settingsUi.presets.note(recipeTitle(default, gradePresets.archive))
+            settingsUi.presets.note(defaultTitle)
         }
     }
 
     private fun showLaunchModeOptions() {
         val choices = MoonLaunchMode.entries
         val selected = MoonLaunchMode.fromName(framePrefs.getString(MoonLaunchMode.PREF, null))
-        AlertDialog.Builder(this).setTitle("启动模式")
+        AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "启动模式"))
             .setSingleChoiceItems(choices.map { it.label }.toTypedArray(), choices.indexOf(selected)) { dialog, index ->
                 framePrefs.edit().putString(MoonLaunchMode.PREF, choices[index].name)
                     .putInt(MoonLaunchMode.LAST_MODE, cameraMode()).apply()
                 refreshCameraSettingLabels()
                 dialog.dismiss()
-            }.setNegativeButton("取消", null).showMoonConfirmation(this, forceModern = true)
+            }.setNegativeButton(MoonI18n.tr(this, "取消"), null).showMoonConfirmation(this, forceModern = true)
     }
 
     private fun aiDirectResolution(): MoonAiDirectResolution =
@@ -10796,9 +11508,193 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         settingsUi.grid.value(compositionGrid.label)
     }
 
+    private fun refreshCloudRows() {
+        if (!settingsUiBuilt) { updateDirectSummary(); return }
+        val on = MoonCloud.enabled(this)
+        settingsUi.cloudMode.value(if (on) "开启" else "关闭")
+        settingsUi.cloudMode.note(if (on) "成片由官方暗房处理，原片保留" else "仅本地滤镜，不扣点")
+        settingsUi.cloudBalance.value(MoonCloud.cachedPoints(this)?.let { "$it 点" } ?: "未查")
+        settingsUi.cloudModel.value("${MoonCloud.model(this).label} · ${MoonCloud.resolution(this)}")
+        settingsUi.cloudModel.note(MoonI18n.tr(this, "每张扣 ${MoonCloud.pointsFor(this)} 点 · ") + MoonI18n.tr(this, MoonCloud.etaText(MoonCloud.model(this).id)))
+        settingsUi.service.note(if (on) "官方冲洗 · ${MoonCloud.model(this).label}"
+            else activeImageProfile()?.draft?.alias ?: getString(R.string.moon_profile_local))
+        updateDirectSummary()
+    }
+
+    private fun toggleCloudMode() {
+        val next = !MoonCloud.enabled(this)
+        if (next && !MoonCloud.introSeen(this)) {
+            AlertDialog.Builder(this)
+                .setTitle(MoonI18n.tr(this, "官方冲洗"))
+                .setMessage(
+                    MoonI18n.tr(this, "无需配置 API，按点数计费。Moon 账号确认邮箱后发 10 点体验额度（同一设备一次），点数与提示词方案随账号保存。\n\n") +
+                        MoonI18n.tr(this, "计费：快速冲洗约 25 秒、1 点/张（默认）；精修冲洗约 1 分钟，1K 为 1 点、2K 为 2 点、4K 为 3 点；备用冲洗 2 点。冲洗失败自动退回，点数长期有效。\n\n") +
+                        MoonI18n.tr(this, "每张照片仍经确认才发送。确认后照片副本发到 moon.oblivia.cc，由服务器转发给上游生图服务商（原图副本在上游保留 72 小时）；成片在服务器保留 7 天方便取回，过期自动删除。原片不覆盖。")
+                )
+                .setNegativeButton(MoonI18n.tr(this, "取消"), null)
+                .setPositiveButton(MoonI18n.tr(this, "开启")) { _, _ ->
+                    MoonCloud.markIntroSeen(this)
+                    enableCloudMode()
+                }
+                .showMoonConfirmation(this, forceModern = true)
+            return
+        }
+        if (next) enableCloudMode() else {
+            MoonCloud.setEnabled(this, false)
+            refreshCloudRows()
+            showMoonNotice(MoonI18n.tr(this, "官方冲洗已关闭。"), Toast.LENGTH_SHORT)
+        }
+    }
+
+    private fun enableCloudMode() {
+        MoonCloud.setEnabled(this, true)
+        refreshCloudRows()
+        showMoonNotice(MoonI18n.tr(this, "官方冲洗已开启，正在查询点数"), Toast.LENGTH_SHORT)
+        refreshCloudBalance(showNotice = true)
+    }
+
+    private fun refreshCloudBalance(showNotice: Boolean) {
+        settingsUi.cloudBalance.value("查询中…")
+        galleryExecutor.execute {
+            val result = runCatching { MoonCloud.fetchBalance(this) }
+            runOnUiThread {
+                if (isDestroyed || isFinishing) return@runOnUiThread
+                refreshCloudRows()
+                if (showNotice) result.fold(
+                    onSuccess = { showMoonNotice(MoonI18n.tr(this, "剩余 $it 点"), Toast.LENGTH_SHORT) },
+                    onFailure = {
+                        if (it is MoonCloud.AuthExpiredException) confirmCloudReregister()
+                        else showMoonNotice(it.message ?: "未能查询点数，请检查网络。", Toast.LENGTH_LONG)
+                    }
+                )
+            }
+        }
+    }
+
+    private fun chooseCloudModel() {
+        // Tier cards + resolution chips (Otto 2026-12-21): high
+        // resolution stays selectable, but never as six wrapping
+        // radio lines. Picking a tier/resolution applies immediately.
+        val density = resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        val dark = !MoonAppearance.isDay(this)
+        val ink = if (dark) 0xFFF2EFE9.toInt() else 0xFF1C1A17.toInt()
+        val sub = if (dark) 0xFF9B968C.toInt() else 0xFF6E6A61.toInt()
+        val cardBg = if (dark) 0xFF1E1C19.toInt() else 0xFFF4F1EA.toInt()
+        val accent = if (dark) 0xFFFFFFFF.toInt() else 0xFF111111.toInt()
+        val accentInk = if (dark) 0xFF0A0A0A.toInt() else 0xFFFFFFFF.toInt()
+        var selectedModel = MoonCloud.model(this)
+        var selectedRes = MoonCloud.resolution(this)
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        val tierViews = mutableListOf<android.view.View>()
+        val chipRow = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            setPadding(dp(16), dp(2), dp(16), dp(10))
+        }
+        fun rounded(bg: Int, stroke: Int): android.graphics.drawable.GradientDrawable =
+            android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(bg)
+                setStroke(dp(1), stroke)
+            }
+        fun renderChips() {
+            chipRow.removeAllViews()
+            if (selectedModel.resolutions.size <= 1) {
+                chipRow.visibility = android.view.View.GONE
+                return
+            }
+            chipRow.visibility = android.view.View.VISIBLE
+            selectedModel.resolutions.forEach { res ->
+                val active = res == selectedRes
+                chipRow.addView(android.widget.TextView(this).apply {
+                    text = res + " · " + selectedModel.points[res] + " 点"
+                    textSize = 12f
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(if (active) accentInk else ink)
+                    background = rounded(
+                        if (active) accent else cardBg,
+                        if (active) accent else sub)
+                    setPadding(dp(14), dp(7), dp(14), dp(7))
+                    setOnClickListener {
+                        selectedRes = res
+                        MoonCloud.select(this@MainActivity, selectedModel, res)
+                        refreshCloudRows()
+                        renderChips()
+                    }
+                }, android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(8) })
+            }
+        }
+        fun renderTiers() {
+            tierViews.forEachIndexed { i, view ->
+                val active = MoonCloud.MODELS[i].id == selectedModel.id
+                view.background = rounded(cardBg, if (active) accent else sub)
+                (view as android.widget.LinearLayout).getChildAt(0).let {
+                    (it as android.widget.TextView).setTextColor(if (active) accent else sub)
+                    it.text = if (active) "●" else "○"
+                }
+            }
+            renderChips()
+        }
+        MoonCloud.MODELS.forEach { model ->
+            val row = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                isClickable = true
+                setOnClickListener {
+                    selectedModel = model
+                    if (selectedRes !in model.resolutions) {
+                        selectedRes = if ("1K" in model.resolutions) "1K"
+                            else model.resolutions.first()
+                    }
+                    MoonCloud.select(this@MainActivity, model, selectedRes)
+                    refreshCloudRows()
+                    renderTiers()
+                }
+            }
+            row.addView(android.widget.TextView(this).apply {
+                textSize = 14f
+                setPadding(0, 0, dp(12), 0)
+            })
+            row.addView(android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                addView(android.widget.TextView(this@MainActivity).apply {
+                    text = model.label
+                    textSize = 14f
+                    setTextColor(ink)
+                })
+                addView(android.widget.TextView(this@MainActivity).apply {
+                    text = when (model.id) {
+                        "nano-banana-2-lite" -> "约 25 秒出图 · 1 点/张"
+                        "nano-banana-2.1" -> "约 1 分钟，细节更好 · 按分辨率扣点"
+                        else -> "约 25 秒 · 2 点/张"
+                    }
+                    textSize = 12f
+                    setTextColor(sub)
+                })
+            })
+            root.addView(row, android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) })
+            tierViews += row
+        }
+        root.addView(chipRow)
+        renderTiers()
+        AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "冲洗方式")).setView(root)
+            .setPositiveButton(MoonI18n.tr(this, "完成"), null)
+            .showMoonConfirmation(this, forceModern = true)
+    }
     private fun updateSettingsContent() {
         refreshCameraSettingLabels()
         updateProviderSettings()
+        refreshCloudRows()
         refreshGradeLabels()
         settingsUi.theme(MoonAppearance.choice(this))
         settingsUi.cameraStyle(retroChrome)
@@ -10853,7 +11749,12 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun budgetMonthLabel(monthKey: String): String = runCatching {
         val month = YearMonth.parse(monthKey)
-        "${month.year} 年 ${month.monthValue} 月"
+        when (MoonI18n.lang(this)) {
+            "zh" -> "${month.year} 年 ${month.monthValue} 月"
+            "fr" -> month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRENCH))
+            "ja" -> "${month.year}年${month.monthValue}月"
+            else -> month.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH))
+        }
     }.getOrDefault(monthKey)
 
     private fun formatUsd(value: Double): String = String.format(Locale.US, "%.2f", value)
@@ -10866,7 +11767,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         binding.quickLocalFilmButton.apply {
             isSelected = activeLocal
             tooltipText = "本地滤镜 · $filmLabel"
-            contentDescription = "本地滤镜：$filmLabel，不联网"
+            contentDescription = MoonI18n.tr(this, "本地滤镜：$filmLabel，不联网")
         }
         binding.quickPresetButton.apply {
             isSelected = activeAi
@@ -10877,11 +11778,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun updateBudgetIndicator() {
         val flow = currentCaptureFlow()
-        renderCaptureChoices(recipeTitle(gradePresets.selected(), gradePresets.archive), flow)
+        renderCaptureChoices(gradePresets.selectedOrNull()?.let { recipeTitle(it, gradePresets.archive) }
+            ?: recipeCopy("未选默认方案"), flow)
         if (settingsOpen) updateCostSummary()
     }
 
     private fun showQueueOverview() {
+        android.util.Log.i("MoonPerf", "queue open")
         // 进任务页顺带触发一轮自动恢复（暂停任务全自动恢复，1.5.21）。
         runCatching { GenerationWorkScheduler.enqueue(this) }
         if (generationQueuePanel?.isShowing == true) {
@@ -10893,7 +11796,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             setPadding(dp(18f).toInt(), dp(8f).toInt(), dp(18f).toInt(), dp(12f).toInt())
         }
         val scroll = ScrollView(this).apply { addView(body) }
-        val panel = AlertDialog.Builder(this).setTitle("冲洗进度").setView(scroll).setNegativeButton("关闭", null).create()
+        val panel = AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "冲洗进度")).setView(scroll).setNegativeButton(MoonI18n.tr(this, "关闭"), null).create()
         var rendered: List<PendingGeneration>? = null
         var completionRendered = false
         fun renderQueue() {
@@ -10911,15 +11814,15 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
             val scrollBeforeRefresh = scroll.scrollY
             body.removeAllViews()
             if (completionRendered) body.addView(TextView(this).apply {
-                text = "新版本已保存，可在相册查看。"
+                text = MoonI18n.tr(this, "新版本已保存，可在相册查看。")
                 textSize = 13f
                 setPadding(0, dp(8f).toInt(), 0, dp(8f).toInt())
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             })
-            if (jobs.isEmpty() && !completionRendered) body.addView(TextView(this).apply { text = "没有进行中的在线冲洗。外部成片请从对应照片导入。"; textSize = 13f })
+            if (jobs.isEmpty() && !completionRendered) body.addView(TextView(this).apply { text = MoonI18n.tr(this, "没有进行中的在线冲洗。外部成片请从对应照片导入。"); textSize = 13f })
             val pausedCount = jobs.count { it.status == GenerationStatus.PAUSED }
             if (pausedCount > 0) body.addView(TextView(this).apply {
-                text = "全部重试（$pausedCount）"
+                text = MoonI18n.tr(this, "全部重试（$pausedCount）")
                 textSize = 15f
                 gravity = Gravity.CENTER
                 minHeight = dp(48f).toInt()
@@ -10947,14 +11850,16 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                 item.addView(TextView(this).apply {
                     text = when (job.status) {
                         GenerationStatus.PROCESSING -> "正在处理 · ${jobServiceLabel(job)}"
-                        GenerationStatus.READY_TO_SAVE -> "正在另存为新版本"
+                        GenerationStatus.READY_TO_SAVE -> if (job.resultWidth > 0)
+                            "正在另存为新版本 · 实际 ${job.resultWidth}×${job.resultHeight}"
+                        else "正在另存为新版本"
                         GenerationStatus.QUEUED -> "等待联网或可用冲洗名额 · ${jobServiceLabel(job)}"
                         GenerationStatus.PAUSED -> job.lastError?.takeIf { it.isNotBlank() }?.take(200) ?: "旧任务未记录具体原因"
                     }
                     textSize = 11.5f; setTextColor(getColor(R.color.muted_white))
                 })
                 if (job.status == GenerationStatus.PAUSED) item.addView(TextView(this).apply {
-                    text = "查看详情与重试 · #${job.id.takeLast(6)}"
+                    text = MoonI18n.tr(this, "查看详情与重试 · #${job.id.takeLast(6)}")
                     gravity = Gravity.CENTER_VERTICAL
                     minHeight = dp(48f).toInt()
                     setOnClickListener {
@@ -10966,13 +11871,26 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
                     }
                 })
                 if (job.status == GenerationStatus.QUEUED) item.addView(TextView(this).apply {
-                    text = "取消排队"; gravity = Gravity.CENTER_VERTICAL
+                    text = MoonI18n.tr(this, "取消排队"); gravity = Gravity.CENTER_VERTICAL
                     minHeight = dp(48f).toInt()
                     setOnClickListener {
-                        if (!deletePendingGeneration(job, queuedOnly = true))
-                            showMoonNotice("任务已开始，未取消。", Toast.LENGTH_SHORT)
+                        val live = generationStore.find(job.id)
+                        if (live != null && live.isCloud && !live.cloudJobId.isNullOrBlank()) {
+                            // Already submitted and charged server-side (e.g.
+                            // requeued after a process kill): removing the
+                            // local row would orphan the paid result.
+                            showMoonNotice(MoonI18n.tr(this, "这张已提交到服务器并扣点，取消不了。等它出图，或完成后在任务里取结果。"), Toast.LENGTH_LONG)
+                        } else if (!deletePendingGeneration(job, queuedOnly = true)) {
+                            showMoonNotice(MoonI18n.tr(this, "任务已开始，未取消。"), Toast.LENGTH_SHORT)
+                        }
                         renderQueue()
                     }
+                })
+                item.addView(TextView(this).apply {
+                    text = MoonI18n.t(this@MainActivity, "举报此成片", "Report this image")
+                    gravity = Gravity.CENTER_VERTICAL
+                    minHeight = dp(48f).toInt()
+                    setOnClickListener { showReportContent(job.cloudJobId ?: job.id, jobTitle(job)) }
                 })
                 body.addView(item)
             }
@@ -11001,17 +11919,17 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun showCameraPermissionError() {
         playHaptic(HapticCue.REJECT)
-        val dialog = AlertDialog.Builder(this).setTitle("相机权限未开启")
-            .setMessage("开启权限后可继续拍摄；相册不需要开启相机权限。")
-            .setNeutralButton("去相册") { _, _ -> openPhotoLibrary() }
-            .setNegativeButton("稍后", null)
+        val dialog = AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "相机权限未开启"))
+            .setMessage(MoonI18n.tr(this, "开启权限后可继续拍摄；相册不需要开启相机权限。"))
+            .setNeutralButton(MoonI18n.tr(this, "去相册")) { _, _ -> openPhotoLibrary() }
+            .setNegativeButton(MoonI18n.tr(this, "稍后"), null)
         if (shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-            dialog.setPositiveButton("允许相机") { _, _ -> permissionLauncher.launch(Manifest.permission.CAMERA) }
+            dialog.setPositiveButton(MoonI18n.tr(this, "允许相机")) { _, _ -> permissionLauncher.launch(Manifest.permission.CAMERA) }
         } else {
-            dialog.setPositiveButton("打开系统设置") { _, _ ->
+            dialog.setPositiveButton(MoonI18n.tr(this, "打开系统设置")) { _, _ ->
                 runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.fromParts("package", packageName, null))) }
-                    .onFailure { showMoonNotice("请在系统应用设置中开启 Moon 的相机权限", Toast.LENGTH_LONG) }
+                    .onFailure { showMoonNotice(MoonI18n.tr(this, "请在系统应用设置中开启 Moon 的相机权限"), Toast.LENGTH_LONG) }
             }
         }
         dialog.showMoonConfirmation(this, forceModern = settingsOpen)
@@ -11019,7 +11937,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private fun showError(title: String, message: String) {
         playHaptic(HapticCue.REJECT)
-        AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("确定", null).showMoonConfirmation(this, forceModern = settingsOpen)
+        AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton(MoonI18n.tr(this, "确定"), null).showMoonConfirmation(this, forceModern = settingsOpen)
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -11048,19 +11966,19 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         }
     }
 
+    private var nightAvailableCache: Boolean? = null
     private fun updateNightExtensionForLux(lux: Float) {
+        if (captureProfile != OriginalCaptureProfile.AUTO || videoMode || recording != null) return
         val manager = extensionsManager ?: return
         val selector = if (usingFrontCamera) {
             CameraSelector.DEFAULT_FRONT_CAMERA
         } else {
             CameraSelector.DEFAULT_BACK_CAMERA
         }
-        val nightAvailable = runCatching {
+        val nightAvailable = nightAvailableCache ?: runCatching {
             manager.isExtensionAvailable(selector, ExtensionMode.NIGHT)
-        }.getOrDefault(false)
+        }.getOrDefault(false).also { nightAvailableCache = it }
         if (!nightAvailable) return
-
-        if (captureProfile != OriginalCaptureProfile.AUTO || videoMode || recording != null) return
         val shouldUseNight = if (nightExtensionRequested) {
             lux < NIGHT_EXIT_LUX
         } else {

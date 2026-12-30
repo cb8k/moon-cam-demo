@@ -116,7 +116,7 @@ internal class MoonDirectorPanel(
         addView(palette.material(content), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         content.addView(FrameLayout(context).apply {
             val collapse = FrameLayout(context).apply {
-                contentDescription = "收起构图推荐"
+                contentDescription = MoonI18n.tr(context, "收起构图推荐")
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                 isClickable = true
                 isFocusable = true
@@ -135,7 +135,7 @@ internal class MoonDirectorPanel(
                 setTextColor(palette.quiet)
                 minWidth = palette.dp(66)
                 maxLines = 1
-                contentDescription = "自由拍摄，清除构图参考"
+                contentDescription = MoonI18n.tr(context, "自由拍摄，清除构图参考")
                 isFocusable = true
                 background = palette.hit(Color.TRANSPARENT)
                 setOnClickListener {
@@ -193,22 +193,29 @@ internal class MoonDirectorPanel(
         render()
     }
 
+    private fun trSubtitle(s: String): String {
+        val parts = s.split(" · 冲洗：", limit = 2)
+        return if (parts.size == 2)
+            MoonI18n.tr(context, parts[0]) + MoonI18n.tr(context, " · 冲洗：") + MoonI18n.tr(context, parts[1])
+        else MoonI18n.tr(context, s)
+    }
+
     private fun updateDetail() {
         val item = templates.firstOrNull { it.id == currentId }
         detailThumb.removeAllViews()
         if (item == null || item.id == "moon_director_clear") {
-            detailTitle.text = "自由拍摄"
-            detailBody.text = "清除构图参考线，按自己的取景拍。"
+            detailTitle.text = MoonI18n.tr(context, "自由拍摄")
+            detailBody.text = MoonI18n.tr(context, "清除构图参考线，按自己的取景拍。")
             detailThumb.addView(palette.label("自由", 12).apply {
                 gravity = Gravity.CENTER
                 setTextColor(palette.quiet)
             }, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             return
         }
-        detailTitle.text = item.title
+        detailTitle.text = MoonI18n.tr(context, item.title)
         val recipe = (item.customGuide?.category ?: MoonDirectorTemplate.find(item.id)?.category)
-            ?.let { "\n冲洗建议：" + MoonDirectorTemplate.recipeHint(it) } ?: ""
-        detailBody.text = item.subtitle + recipe
+            ?.let { MoonI18n.tr(context, "\n冲洗建议：") + MoonI18n.tr(context, MoonDirectorTemplate.recipeHint(it)) } ?: ""
+        detailBody.text = trSubtitle(item.subtitle) + recipe
         val real = MoonLicensedDirectorPhotos.find(item.id)
         val fashion = MoonDirectorFashion.art(item.id)
         val visual: View = when {
@@ -274,8 +281,11 @@ internal class MoonDirectorPanel(
                 orientation = VERTICAL
                 isFocusable = true
                 isSelected = selected
-                contentDescription = listOfNotNull(item.title, item.category.takeIf(String::isNotBlank),
-                    item.subtitle.takeIf(String::isNotBlank), context.getString(item.source().label), "已选择".takeIf { selected }).joinToString("，")
+                contentDescription = listOfNotNull(MoonI18n.tr(context, item.title),
+                    item.category.takeIf(String::isNotBlank)?.let { MoonI18n.category(context, it) },
+                    item.subtitle.takeIf(String::isNotBlank)?.let { trSubtitle(it) },
+                    context.getString(item.source().label),
+                    MoonI18n.tr(context, "已选择").takeIf { selected }).joinToString("，")
                 foreground = palette.hit(Color.TRANSPARENT)
                 setOnClickListener {
                     currentId = item.id
@@ -399,7 +409,7 @@ internal class DirectorPalette(val context: Context, val night: Boolean) {
         shape(fill, 12, edge),
         shape(Color.WHITE, 12))
     fun label(value: String, sp: Int) = TextView(context).apply {
-        text = value
+        text = MoonI18n.tr(context, value)
         textSize = sp.toFloat()
         setTextColor(ink)
     }

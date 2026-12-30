@@ -250,21 +250,21 @@ internal object MoonAppUpdate {
             else -> ""
         }
         val message = buildString {
-            append("当前 ${MoonAbout.versionName(activity)} → 新版 ${release.versionName}$sizeText")
+            append(MoonI18n.tr(activity, "当前 ${MoonAbout.versionName(activity)} → 新版 ${release.versionName}$sizeText"))
             if (release.notes.isNotBlank()) append("\n\n").append(release.notes)
-            append("\n\n下载后校验完整性，再调系统安装器覆盖安装，原片与设置都保留。")
+            append(MoonI18n.tr(activity, "\n\n下载后校验完整性，再调系统安装器覆盖安装，原片与设置都保留。"))
         }
         val builder = AlertDialog.Builder(activity)
-            .setTitle("Moon-Cam ${release.versionName} 可更新")
+            .setTitle(MoonI18n.tr(activity, "Moon-Cam ${release.versionName} 可更新"))
             .setMessage(message)
             .setCancelable(!release.force)
-            .setPositiveButton("立即更新") { _, _ -> downloadAndInstall(activity, release) }
+            .setPositiveButton(MoonI18n.tr(activity, "立即更新")) { _, _ -> downloadAndInstall(activity, release) }
         if (!release.force) {
             val dismissLater = {
                 activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putLong(KEY_DISMISSED, release.versionCode).apply()
             }
-            builder.setNegativeButton("稍后") { _, _ -> dismissLater() }
+            builder.setNegativeButton(MoonI18n.tr(activity, "稍后")) { _, _ -> dismissLater() }
             // 返回键/点外面关掉也算「稍后」，否则下次自动检查又弹同一版。
             builder.setOnCancelListener { dismissLater() }
         }
@@ -278,18 +278,18 @@ internal object MoonAppUpdate {
 
     private fun downloadAndInstall(activity: Activity, release: Release) {
         if (downloading) {
-            Toast.makeText(activity, "正在下载更新…", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, MoonI18n.tr(activity, "正在下载更新…"), Toast.LENGTH_SHORT).show()
             return
         }
         downloading = true
         downloadCanceled = false
         downloadCalls.clear()
         val progress = AlertDialog.Builder(activity)
-            .setTitle("正在下载 Moon-Cam ${release.versionName}")
-            .setMessage("准备中…")
+            .setTitle(MoonI18n.tr(activity, "正在下载 Moon-Cam ${release.versionName}"))
+            .setMessage(MoonI18n.tr(activity, "准备中…"))
             .setCancelable(false)
-            .setNegativeButton("后台下载") { dialog, _ -> dialog.dismiss() }
-            .setPositiveButton("取消下载") { _, _ ->
+            .setNegativeButton(MoonI18n.tr(activity, "后台下载")) { dialog, _ -> dialog.dismiss() }
+            .setPositiveButton(MoonI18n.tr(activity, "取消下载")) { _, _ ->
                 downloadCanceled = true
                 downloadCalls.forEach { it.cancel() }
             }
@@ -326,7 +326,7 @@ internal object MoonAppUpdate {
                 if (progress.isShowing) progress.dismiss()
                 if (activity.isDestroyed) return@runOnUiThread
                 if (downloadCanceled) {
-                    Toast.makeText(activity, "已取消下载，已下载部分保留，下次更新可续传", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, MoonI18n.tr(activity, "已取消下载，已下载部分保留，下次更新可续传"), Toast.LENGTH_LONG).show()
                 } else if (error != null) {
                     val apk = apkFile(activity, release)
                     val part = File(apk.parentFile, apk.name + ".part")
@@ -339,10 +339,10 @@ internal object MoonAppUpdate {
                         "没有可续传的部分，点重试会重新下载。"
                     }
                     AlertDialog.Builder(activity)
-                        .setTitle("更新下载失败")
-                        .setMessage("${error.message ?: "网络中断"}\n\n$resumeNote")
-                        .setPositiveButton("重试") { _, _ -> downloadAndInstall(activity, release) }
-                        .setNegativeButton("取消", null)
+                        .setTitle(MoonI18n.tr(activity, "更新下载失败"))
+                        .setMessage(MoonI18n.tr(activity, error.message ?: "网络中断") + "\n\n" + MoonI18n.tr(activity, resumeNote))
+                        .setPositiveButton(MoonI18n.tr(activity, "重试")) { _, _ -> downloadAndInstall(activity, release) }
+                        .setNegativeButton(MoonI18n.tr(activity, "取消"), null)
                         .show()
                 } else {
                     install(activity, release)
@@ -375,7 +375,7 @@ internal object MoonAppUpdate {
                 MoonErrorLog.record(c, "app-update-delta",
                     "增量失败回落全量 ${release.versionName}: $reason")
                 Handler(Looper.getMainLooper()).post {
-                    Toast.makeText(c, "增量更新没走通（$reason），改为全量下载",
+                    Toast.makeText(c, MoonI18n.tr(c, "增量更新没走通（$reason），改为全量下载"),
                         Toast.LENGTH_LONG).show()
                 }
             }
@@ -746,9 +746,9 @@ internal object MoonAppUpdate {
             !activity.packageManager.canRequestPackageInstalls()
         ) {
             AlertDialog.Builder(activity)
-                .setTitle("需要允许安装更新")
-                .setMessage("系统需要你允许 Moon-Cam 安装应用，才能在 App 内更新。点「去设置」打开「允许安装未知应用」，回来再点检查更新即可，更新包已下载好不用重下。")
-                .setPositiveButton("去设置") { _, _ ->
+                .setTitle(MoonI18n.tr(activity, "需要允许安装更新"))
+                .setMessage(MoonI18n.tr(activity, "系统需要你允许 Moon-Cam 安装应用，才能在 App 内更新。点「去设置」打开「允许安装未知应用」，回来再点检查更新即可，更新包已下载好不用重下。"))
+                .setPositiveButton(MoonI18n.tr(activity, "去设置")) { _, _ ->
                     runCatching {
                         activity.startActivity(
                             Intent(
@@ -758,11 +758,11 @@ internal object MoonAppUpdate {
                         )
                     }.onFailure {
                         Toast.makeText(activity,
-                            "打不开系统设置页，去系统设置里搜「安装未知应用」给 Moon-Cam 开启",
+                            MoonI18n.tr(activity, "打不开系统设置页，去系统设置里搜「安装未知应用」给 Moon-Cam 开启"),
                             Toast.LENGTH_LONG).show()
                     }
                 }
-                .setNegativeButton("取消", null)
+                .setNegativeButton(MoonI18n.tr(activity, "取消"), null)
                 .show()
             return
         }
@@ -777,7 +777,7 @@ internal object MoonAppUpdate {
             }
             activity.startActivity(intent)
         }.onFailure {
-            Toast.makeText(activity, "没能拉起系统安装器，请重试", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, MoonI18n.tr(activity, "没能拉起系统安装器，请重试"), Toast.LENGTH_LONG).show()
         }
     }
 }

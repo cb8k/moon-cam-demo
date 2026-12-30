@@ -29,10 +29,12 @@
     <string name="moon_nav_settings">Settings</string>
     <string name="moon_nav_shoot">Capture</string>
     <string name="moon_nav_shooting">Capture and video</string>
+    <string name="moon_nav_account">Account and credits</string>
     <string name="moon_nav_support">Help and about</string>
     <string name="moon_nav_develop">Processing and recipes</string>
     <string name="moon_nav_appearance">Appearance and language</string>
     <string name="moon_nav_usage">Usage</string>
+    <string name="moon_nav_cloud">Credits</string>
     <string name="moon_nav_privacy">Privacy</string>
     <string name="moon_nav_connection">Advanced: your own API</string>
     <string name="moon_nav_storage">Gallery and storage</string>
@@ -128,4 +130,22 @@
     <string name="moon_import_preview_description">Photo awaiting develop</string>
     <string name="moon_camera_tools">Tools</string>
     <string name="moon_nav_categories">Recipe categories</string>
+    <string name="moon_layout_new_roll">New roll ready</string>
+    <string name="moon_layout_queue">Develop queue</string>
+    <string name="moon_layout_director_switch">Composition director switch</string>
+    <string name="moon_layout_month">Month</string>
+    <string name="moon_layout_zero_photos">0 photos</string>
+    <string name="moon_layout_exit_multi">Exit multi-select</string>
+    <string name="moon_layout_selected_zero">0 selected</string>
+    <string name="moon_layout_select_all">Select all</string>
+    <string name="moon_layout_delete">Delete</string>
+    <string name="moon_layout_ai_develop">AI develop</string>
+    <string name="moon_layout_ai_developing">AI developing</string>
+    <string name="moon_layout_original">Original</string>
+    <string name="moon_layout_local">Local</string>
+    <string name="moon_layout_versions">Versions</string>
+    <string name="moon_layout_text_edit">Text edit</string>
+    <string name="moon_layout_repair">Repair</string>
+    <string name="moon_layout_filter">Filter</string>
+    <string name="moon_layout_share">Share</string>
 </resources>

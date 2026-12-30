@@ -11,7 +11,7 @@ import java.nio.charset.CodingErrorAction
 internal object MoonPromptIntake {
     private const val prefix = "io.github.mooncam.app.shortcut."
     private const val sharedText = "io.github.mooncam.app.prompt_text"
-    const val MAX_TEXT = 6000
+    const val MAX_TEXT = 12000
 
     enum class Route(val suffix: String) {
         PHOTO("PHOTO"), AI("AI"), WRITE("WRITE"), IMPORT("IMPORT"), SHARED("SHARED")
@@ -59,7 +59,7 @@ internal object MoonPromptIntake {
     fun checkedText(value: String?): String {
         val text = value.orEmpty().removePrefix("\uFEFF").trim()
         require(text.length in 1..MAX_TEXT && text.none { it.isISOControl() && it !in "\n\r\t" }) {
-            "请选择 1–6000 字的纯文本提示词。"
+            "请选择 1–12000 字的纯文本提示词。"
         }
         return text
     }
@@ -67,7 +67,7 @@ internal object MoonPromptIntake {
     fun readText(input: InputStream): String {
         val limit = MAX_TEXT * 4 + 3
         val bytes = input.readNBytesCompat(limit + 1)
-        require(bytes.size <= limit) { "提示词文件过大，最多 6000 字。" }
+        require(bytes.size <= limit) { "提示词文件过大，最多 12000 字。" }
         val decoded = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
         return checkedText(decoded)

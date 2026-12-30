@@ -2,11 +2,15 @@
 <resources>
     <string name="moon_help2_group_shoot">"撮影"</string>
     <string name="moon_help2_group_develop">"現像と結果"</string>
+    <string name="moon_help2_group_points">"クレジットと支払い"</string>
     <string name="moon_help2_group_library">"レシピライブラリ"</string>
+    <string name="moon_help2_group_account">"アカウント"</string>
     <string name="moon_help2_group_trouble">"トラブルとプライバシー"</string>
-    <string name="moon_help2_hint">"検索：結果、API、音なし"</string>
-    <string name="moon_help2_status_api">"自分のAPI設定"</string>
-    <string name="moon_help2_status_api_sub">"提供元を選び、キーを入れて接続確認"</string>
+    <string name="moon_help2_hint">"検索：結果、クレジット、コード"</string>
+    <string name="moon_help2_status_create">"アカウント作成、10点分付き"</string>
+    <string name="moon_help2_status_create_sub">"公式現像はAPI設定不要。メール確認後に付与"</string>
+    <string name="moon_help2_status_points">"クレジットと注文"</string>
+    <string name="moon_help2_status_points_sub">"残高、パック、購入履歴と使用量"</string>
     <string name="moon_help2_replay">"はじめの紹介をもう一度"</string>
     <string name="moon_help2_replay_sub">"スワイプして見る"</string>
     <string name="moon_help2_goto">"該当する設定を開く"</string>
@@ -49,13 +53,18 @@
 2. それでも撮れない場合はカメラ権限と空き容量を確認。
 3. 倍率は使える段だけ表示され、バーのドラッグやピンチで調整できます。
 シャッター反応は保存の証明ではないので、アルバムでファイルを開いて確認を。"</string>
-    <string name="moon_help2_develop_q">"自分のAPIで現像するには"</string>
-    <string name="moon_help2_develop_a">"AI現像は任意機能で、料金は提供元の規定によります。
-1. 設定の「自分のAPI」で提供元を選びキーを入れる。
-2. 接続確認後、写真を開き「AI現像」をタップ。
-3. レシピを選び、送る写真とサービスを確認してコピーを送信。
+    <string name="moon_help2_develop_q">"公式現像の使い方"</string>
+    <string name="moon_help2_develop_a">"公式現像はAPI設定不要、クレジット課金で失敗時は返却されます。
+1. 設定ホームでアカウントを作成しメール確認すると10点分が付きます。
+2. 写真を開き「AI現像」をタップしてレシピを選ぶ。
+3. 送る写真・レシピ・消費点を確認してコピーを送信。
 4. 結果はアルバムに別保存され、原片はそのまま。
-キーは端末に暗号化保存され、設定しなくても撮影は完全に使えます。"</string>
+API設定不要でも送信なしではなく、送られるのは確認済みコピーです。"</string>
+    <string name="moon_help2_vs_api_q">"公式現像と自分のAPIの違い"</string>
+    <string name="moon_help2_vs_api_a">"公式現像をオンにするとデフォルトになり、自分のAPIは上級オプションです。
+公式：キー設定不要、点数課金、失敗返却、点数とレシピはアカウントに保持。
+自分のAPI：設定に提供元のキーを入れ、料金は提供元規定で点数は消費しません。
+どちらも1枚ごとに確認してからコピーを送り、原片を上書きしません。"</string>
     <string name="moon_help2_results_q">"結果の場所と原片との比較"</string>
     <string name="moon_help2_results_a">"結果はMoonアルバムの「AI結果」に原片と分けて保存されます。
 1. アルバムを開き「AI結果」へ切替。
@@ -68,6 +77,42 @@
 2. 「現在の結果を編集」は今の版を元に、変えたい所を書く。
 3. 確認すると新バージョンが生成されます。
 「原片が使えない」と出たら先に原片を復旧してください。結果で代用はできません。"</string>
+    <string name="moon_help2_share_q">"共有アルバムリンクで相手に見えるもの"</string>
+    <string name="moon_help2_share_a">"相手に見えるのはアルバムに入れた結果だけで、原片は見えません。
+1. クレジットページの「マイ共有アルバム」で作成済みを確認。
+2. アルバムは30日保持され、期限後はリンクが無効になります。
+3. 入れていない写真はリンクに出ません。
+共有前に1枚ずつ確認を。リンクはアルバム内容そのまま表示されます。"</string>
+    <string name="moon_help2_points_when_q">"10点分はいつ付与され、どう数えるか"</string>
+    <string name="moon_help2_points_when_a">"メール確認後に付与され、モデルと解像度で消費が決まります。
+1. アカウント作成後、メールのコードを確認。
+2. アカウントカードにコードを入れて確認。
+3. 10点分が残高に入り、期限はありません。
+消費：高速は1枚1点、HDは1Kが1点・2Kが2点・4Kが3点、予備は1枚2点。"</string>
+    <string name="moon_help2_points_buy_q">"クレジットの買い方"</string>
+    <string name="moon_help2_points_buy_a">"クレジットページでパックを選び、AlipayのQRで支払います。
+1. クレジットページで10点・50点・200点パックを選ぶ。
+2. 注文金額ぴったりをスキャン支払い。末尾数字が照合に使われます。
+3. 着金後、自動で残高に入ります。
+クレジットは長期有効で、失敗時は自動返却されます。"</string>
+    <string name="moon_help2_points_missing_q">"支払ったのにクレジットが入らない"</string>
+    <string name="moon_help2_points_missing_a">"再支払いせず待ってください。照合は通常1〜3分で着金します。
+1. 注文ページで結果を待つか、後でクレジットページの残高を更新。
+2. 支払額が注文とぴったり合っているか確認。
+3. 30分を超えて入らなければ、注文番号を添えてメール連絡を。
+注文番号はクレジットページの購入履歴にあります。"</string>
+    <string name="moon_help2_points_refund_q">"失敗したらクレジットは戻るか"</string>
+    <string name="moon_help2_points_refund_a">"失敗時は自動返却され、申請は不要です。
+1. 送信前失敗やサーバー拒否：未課金。
+2. 課金後に失敗：残高へ自動返却。
+3. 長く結果が出ない場合：同じ写真を再送信せず、タスク詳細で「結果を再取得」を。二重課金はありません。
+返却記録はクレジットページの使用履歴にあり、残高はサーバーが正です。"</string>
+    <string name="moon_help2_points_ledger_q">"クレジット明細の場所"</string>
+    <string name="moon_help2_points_ledger_a">"残高・パック・購入・使用量はすべてクレジットページにあります。
+1. クレジットページで残高と撮れる目安枚数を確認。
+2. 「購入履歴」で金額・点数・着金状態を見る。
+3. 「使用履歴」で消費・返却・付与を見る。
+使用履歴は端末保存で、残高はサーバーが正です。"</string>
     <string name="moon_help2_library_find_q">"二百以上のレシピの探し方"</string>
     <string name="moon_help2_library_find_a">"カテゴリで探すか、名前で検索します。
 1. ライブラリを開き、上部カテゴリタブでシーン別に見る。
@@ -82,28 +127,46 @@
 4. 保存後の「表示」で新項目へ移動。
 「プロンプトを逆生成」を押したときだけ、メタデータ除去・縮小した参考画像が確認ページの読図サービスへ送られます。"</string>
     <string name="moon_help2_personal_q">"マイプロンプトの保存先と機種変更"</string>
-    <string name="moon_help2_personal_a">"レシピは端末内に保存されます。機種変更前に書き出してください。
+    <string name="moon_help2_personal_a">"ログインすればレシピはアカウントに保持され、新端末でもログインで戻ります。
 1. 自分のレシピはライブラリの「マイプロンプト」にあり、検索でも見つかります。
-2. 新端末や再インストール前に、カスタムレシピをJSONパックで書き出す。
-3. 新端末でそのファイルを取り込めば復元できます。
-保存も書き出しも送信せず、ファイルは手元で保管を。"</string>
+2. ログイン時・起動時・変更後に自動同期。
+3. 両方で同じセットを変えた場合は両方残ります。
+未ログイン時は端末内だけなので、アンインストール前にログインして同期を。"</string>
     <string name="moon_help2_favorites_q">"お気に入りとカバー変更"</string>
     <string name="moon_help2_favorites_a">"お気に入りとカバー変更は互いに影響せず、生成も始まりません。
 1. レシピ記録のあるAI結果を開き、レシピ名横の星をタップ。
 2. レシピ名をタップすると今の画像をカバーにできます。
 お気に入りが空のときは、カテゴリでレシピを長押しすると追加できます。フィルターパネルでフィルターを長押ししても同じです。
 レシピ記録のない古い結果は「レシピ不明」と表示され、お気に入りできません。"</string>
+    <string name="moon_help2_account_create_q">"アカウント作成とログイン"</string>
+    <string name="moon_help2_account_create_a">"アカウントカードは設定ホームにあり、ローカルフィルムはログイン不要です。
+1. 設定を開き、メールとパスワード（6文字以上）を入力。
+2. 「アカウント作成」を押し、メールのコードを確認。
+3. コードを入れて確認すると10点分が付きます。
+既存アカウントは同じメールとパスワードで「ログイン」を。"</string>
+    <string name="moon_help2_account_code_q">"確認コードが届かない"</string>
+    <string name="moon_help2_account_code_a">"まず迷惑メールを確認。コードは10分間有効です。
+1. 迷惑メールやプロモーションフォルダを見る。
+2. 60秒待ってアカウントカードで「コードを再送」。
+3. メールを間違えたらログアウトし、正しいアドレスで作り直す。
+10点分は確認後に入ります。未確認でも撮影とローカルフィルターは使えます。"</string>
+    <string name="moon_help2_account_restore_q">"機種変更・再インストール後の復元"</string>
+    <string name="moon_help2_account_restore_a">"ログインすれば点数とレシピが戻り、買い直しは不要です。
+1. 新端末で設定を開き、同じメールとパスワードでログイン。
+2. 残高と「マイプロンプト」が自動で同期されます。
+3. 同期が足りなければアカウントカードで「今すぐ同期」。
+原片と結果ファイルは端末アルバムにあるため、機種変更前に写真のバックアップを。"</string>
     <string name="moon_help2_api_config_q">"自分のAPIの設定方法"</string>
-    <string name="moon_help2_api_config_a">"設定で構成し、キーは端末に暗号化保存されます。
+    <string name="moon_help2_api_config_a">"自分のAPIは上級オプションで、料金は提供元規定です。
 1. 設定の「自分のAPI」を開く。
 2. 提供元を選びキーを入れる。ワークスペース等の項目は画面の指示に従う。
 3. 接続確認が通れば現像できます。
-一覧にあることはアカウント開通や接続確認済みを意味せず、料金は提供元規定です。"</string>
+キーは端末に暗号化保存されます。一覧にあることは、アカウント開通や接続確認済みを意味しません。"</string>
     <string name="moon_help2_privacy_q">"写真は送信されるか"</string>
     <string name="moon_help2_privacy_a">"ローカルでは送信せず、現像確認後にコピーを送ります。
 1. 撮影とローカルフィルターはオフラインで、原片を上書きしません。
-2. 自分のAPIでは確認済みコピーが提供元へ直行し、保持と料金は提供元規定です。
-3. API未設定なら写真は端末から出ません。
+2. 公式現像の確認後、コピーはサーバー経由で上流処理へ。上流保持は72時間、結果は取得用にサーバーで7日保持されます。
+3. 自分のAPIではコピーが提供元へ直行します。
 送信前に位置情報を除去し、位置権限も要求しません。詳細はプライバシーページへ。"</string>
     <string name="moon_help2_telemetry_q">"匿名レポートの内容とオフ方法"</string>
     <string name="moon_help2_telemetry_a">"エラーログとレシピ使用カウントだけで、写真やプロンプトは含みません。

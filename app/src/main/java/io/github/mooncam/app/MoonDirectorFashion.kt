@@ -123,7 +123,7 @@ internal class MoonDirectorWaterfall(
             fun refresh() {
                 val active = item.id in favorites
                 text = if (active) "★" else "☆"
-                contentDescription = if (active) "取消收藏 ${item.title}" else "收藏 ${item.title}"
+                contentDescription = MoonI18n.tr(context, if (active) "取消收藏 ${item.title}" else "收藏 ${item.title}")
                 isSelected = active
             }
             refresh()
@@ -159,7 +159,7 @@ internal class MoonDirectorWaterfall(
     private var detailOpen = false
     private fun header(title: String, action: View? = null, back: ()->Unit) {
         val bar = LinearLayout(context).apply { gravity=Gravity.CENTER_VERTICAL }
-        bar.addView(button("‹",back).apply { contentDescription="返回" }, LinearLayout.LayoutParams(dp(48),dp(48)))
+        bar.addView(button("‹",back).apply { contentDescription=MoonI18n.tr(context, "返回") }, LinearLayout.LayoutParams(dp(48),dp(48)))
         bar.addView(palette.label(title,22).apply {
             gravity=Gravity.CENTER_VERTICAL
             setTypeface(null, android.graphics.Typeface.BOLD)
@@ -217,7 +217,7 @@ internal class MoonDirectorWaterfall(
             gallery()
         }) { dialog.dismiss() }
         val search = if (searchOpen) EditText(context).apply {
-            hint = "搜索构图"
+            hint = MoonI18n.tr(context, "搜索构图")
             inputType = android.text.InputType.TYPE_CLASS_TEXT
             filters = arrayOf(InputFilter.LengthFilter(120))
             setSingleLine()
@@ -469,17 +469,17 @@ internal class MoonDirectorWaterfall(
         root.addView(wide,LinearLayout.LayoutParams(-1,0,1f))
         root.addView(caption)
         if (slot >= 0 && atlas != null) {
-            val mode=button("查看风格图") {}
+            val mode=button(MoonI18n.tr(context, "查看风格图")) {}
             mode.setOnClickListener {
                 style=!style
-                mode.text=if (style) "返回取景线" else "查看风格图"
+                mode.text=MoonI18n.tr(context, if (style) "返回取景线" else "查看风格图")
                 render()
             }
             root.addView(mode,LinearLayout.LayoutParams(-1,dp(48)))
         }
         root.addView(palette.label(item.subtitle,14).apply { setPadding(dp(10),dp(4),dp(10),dp(10)) })
         if (MoonUpstreamPoseGuides.contains(item.id)) {
-            root.addView(button("坐标来源：DokaCam · MIT") {
+            root.addView(button(MoonI18n.tr(context, "坐标来源：DokaCam · MIT")) {
                 runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                     android.net.Uri.parse(MoonUpstreamPoseGuides.source))) }
             }, LinearLayout.LayoutParams(-1,dp(48)))
@@ -542,7 +542,7 @@ internal class MoonDirectorGuideCard(context: Context, template: MoonDirectorTem
         }, LayoutParams(-1,-1))
         // Small cards still make clear they're diagrams, not black image placeholders.
         addView(TextView(context).apply {
-            text = "取景线"
+            text = MoonI18n.tr(context, "取景线")
             textSize = 9f
             setTextColor(0xffd6d6d6.toInt())
             setPadding(5,1,5,2)

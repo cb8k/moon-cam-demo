@@ -5,7 +5,21 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-data class GradePreset(val id: String, val recipe: GradeRecipe, val custom: Boolean = false, val imported: Boolean = false)
+data class GradePreset(val id: String, val recipe: GradeRecipe, val custom: Boolean = false, val imported: Boolean = false,
+    val englishTitle: String = "", val coverUrl: String = "",
+    // Localized display copy from the cloud pack (2026-12-29): fr/ja titles
+    // and one-line descriptions in zh/en/fr/ja. Generation always uses
+    // recipe.direction (original prompt), never these.
+    val titleFr: String = "", val titleJa: String = "",
+    val descZh: String = "", val descEn: String = "", val descFr: String = "", val descJa: String = "",
+    // Multilingual design covers (2026-12-30): coverUrl is the zh cover;
+    // en/fr/ja variants from the cloud pack, missing -> zh fallback.
+    val coverEn: String = "", val coverFr: String = "", val coverJa: String = "") {
+    fun localizedCoverUrl(context: android.content.Context): String =
+        when (MoonI18n.lang(context)) {
+            "en" -> coverEn; "fr" -> coverFr; "ja" -> coverJa; else -> coverUrl
+        }.ifBlank { coverUrl }
+}
 
 class GradePresetStore(context: Context) {
     private val appContext = context.applicationContext
@@ -65,17 +79,14 @@ class GradePresetStore(context: Context) {
             val pack = MoonPromptPack.current(appContext)
             if (pack == null) {
                 val bundledIds = bundledArchive.entries.mapTo(hashSetOf()) { it.preset.id }
-                return BUILT_INS + bundledArchive.entries.map { it.preset } +
+                return bundledArchive.entries.map { it.preset } +
                     MoonAuthorPacks.loadedEntries().map { it.preset }
                         .filter { it.id !in bundledIds }
             }
-            // 云端 presets 整体替换内置；只兜底补回功能性的基础五套
-            // （跟随相机影调等被 selected()/resolve() 依赖），云端没带也不消失。
-            val cloudIds = pack.presets.mapTo(hashSetOf()) { it.id }
-            val base = BUILT_INS.take(BASE_COUNT).filter { it.id !in cloudIds }
-            val mainIds = (base + pack.presets + pack.archive.entries.map { it.preset })
+            // 1.5.35 Otto: 基础五套自生成全删，App 只留爬取+作者提示词。
+            val mainIds = (pack.presets + pack.archive.entries.map { it.preset })
                 .mapTo(hashSetOf()) { it.id }
-            return base + pack.presets + pack.archive.entries.map { it.preset } +
+            return pack.presets + pack.archive.entries.map { it.preset } +
                 MoonAuthorPacks.loadedEntries().map { it.preset }
                     .filter { it.id !in mainIds }
         }
@@ -110,20 +121,32 @@ class GradePresetStore(context: Context) {
         }
     }
 
-    fun selected(): GradePreset {
-        val id = preferences.getString("selected", DEFAULT_ID)
-        return all().firstOrNull { it.id == id } ?: BUILT_INS.first()
+    /**
+     * 真正选过的默认方案；没选过/已删/已下架时返回 null（QA UI-05）。
+     * 基础五套删除后 DEFAULT_ID 不在库里，绝不拿包内第一条冒充当前默认。
+     */
+    fun selectedOrNull(): GradePreset? {
+        val id = preferences.getString("selected", null) ?: return null
+        if (id == DEFAULT_ID) return null
+        return all().firstOrNull { it.id == id }
     }
+
+    /**
+     * 兼容旧调用点的非空版本：无默认时返回 id=DEFAULT_ID 的合成条目，
+     * 标题明说未选，resolve() 把它映射回跟随相机影调，不冒充任何库内方案。
+     */
+    fun selected(): GradePreset = selectedOrNull()
+        ?: GradePreset(DEFAULT_ID, GradeRecipe("未选默认方案", cameraRecipe(PhotoLook.COLOR).direction, false))
 
     fun select(id: String): Boolean {
         if (all().none { it.id == id }) return false
         val recent = nextRecents(id)
-        return preferences.edit().putString("selected", id).putString("recent_ids", JSONArray(recent).toString()).commit()
+        preferences.edit().putString("selected", id).putString("recent_ids", JSONArray(recent).toString()).apply(); return true
     }
 
     fun noteUsed(id: String): Boolean {
         val preset = all().firstOrNull { it.id == id } ?: return false
-        val saved = preferences.edit().putString("recent_ids", JSONArray(nextRecents(id)).toString()).commit()
+        preferences.edit().putString("recent_ids", JSONArray(nextRecents(id)).toString()).apply(); val saved = true
         // 匿名方案用量计数（默认开、可关；自定义只记 custom，不报本地 id）。
         if (saved) MoonTelemetry.notePresetUse(appContext, preset)
         return saved
@@ -139,8 +162,52 @@ class GradePresetStore(context: Context) {
     fun favoriteIds(): Set<String> = preferences.getStringSet("favorite_ids", emptySet()).orEmpty().toSet()
 
     /** 用户收藏变更：落盘后触发账号同步（未登录时 scheduleSync 自行忽略）。 */
-    fun setFavorites(ids: Set<String>): Boolean =
-        preferences.edit().putStringSet("favorite_ids", ids.toSet()).commit()
+    fun setFavorites(ids: Set<String>): Boolean {
+        val saved = replaceFavoritesFromSync(ids)
+        if (saved) MoonPromptSync.scheduleSync(appContext)
+        return saved
+    }
+
+    /** 同步合并结果写回收藏：不触发再次同步，防回路。 */
+    internal fun replaceFavoritesFromSync(ids: Set<String>): Boolean =
+        preferences.edit().putStringSet("favorite_ids", ids.toSet()).apply().let { true }
+
+    /**
+     * 本机收藏 → 同步键。自定义方案 id 是本地 UUID、跨设备/重装不稳定，
+     * 用 title:小写标题作键（与方案同步同以标题为身份）；内置/云端 id 稳定，原样。
+     * 已删自定义方案留下的孤儿 UUID、超长坏 id 不上账号，避免垃圾键被基线锁死；
+     * 当前包里不存在的非 UUID id（云端包暂时下架等）保留原样，不误删其他设备收藏。
+     */
+    internal fun favoriteSyncKeys(): Set<String> {
+        val customById = customPresets().associateBy { it.id }
+        return favoriteIds().mapNotNull { id ->
+            val custom = customById[id]
+            when {
+                custom != null -> FAVORITE_TITLE_PREFIX +
+                    custom.recipe.title.trim().lowercase(java.util.Locale.ROOT)
+                id.length > PresetPack.MAX_FAVORITE_KEY_LENGTH || ORPHAN_UUID.matches(id) -> null
+                else -> id
+            }
+        }.toSet()
+    }
+
+    /**
+     * 同步键 → 本机收藏 id 并写回。须在 replaceCustomRecipes 之后调用，
+     * title:键按当前自定义方案解析回本地 id；解析不到的（方案已被合并删除等
+     * 悬空收藏）丢弃，其余键（内置/云端 id）原样保留。
+     */
+    internal fun applyFavoriteSyncKeys(keys: Set<String>): Boolean {
+        val customByTitle = customPresets()
+            .associateBy { it.recipe.title.trim().lowercase(java.util.Locale.ROOT) }
+        val ids = keys.mapNotNull { key ->
+            if (key.startsWith(FAVORITE_TITLE_PREFIX)) {
+                val title = key.removePrefix(FAVORITE_TITLE_PREFIX)
+                    .trim().lowercase(java.util.Locale.ROOT)
+                customByTitle[title]?.id
+            } else key
+        }.toSet()
+        return replaceFavoritesFromSync(ids)
+    }
 
     fun save(id: String?, title: String, direction: String, creative: Boolean): GradePreset? =
         save(id, title, direction, PresetCategory.read("", creative))
@@ -149,7 +216,7 @@ class GradePresetStore(context: Context) {
         val list = customPresets().toMutableList()
         val cleanTitle = title.trim()
         val cleanDirection = direction.trim()
-        if (cleanTitle.length !in 1..32 || cleanDirection.length !in 1..6000 ||
+        if (cleanTitle.length !in 1..32 || cleanDirection.length !in 1..12000 ||
             cleanTitle.any(Char::isISOControl) || cleanDirection.any { it.isISOControl() && it !in "\n\r\t" }) return null
         if (all().any { it.id != id && it.recipe.title.equals(cleanTitle, ignoreCase = true) }) return null
         if (id == null && list.size >= MAX_CUSTOM) return null
@@ -157,18 +224,28 @@ class GradePresetStore(context: Context) {
         if (id != null && index < 0) return null
         val preset = GradePreset(id ?: UUID.randomUUID().toString(), GradeRecipe(cleanTitle, cleanDirection, category.creative, category),
             custom = true, imported = markImported || list.getOrNull(index)?.imported == true)
-        if (index < 0) list.add(preset) else list[index] = preset
-        return preset.takeIf { preferences.edit().putString("presets", encode(list)).commit() }
+        // 编辑过的条目挪到队尾：browseRecipes 对 personal 反转，
+        // 刚改完的排最前，用户回去一眼能找到（QA UI-12）。
+        if (index < 0) list.add(preset) else { list.removeAt(index); list.add(preset) }
+        val saved = preset.takeIf { preferences.edit().putString("presets", encode(list)).commit() }
+        if (saved != null) MoonPromptSync.scheduleSync(appContext)
+        return saved
     }
 
     fun delete(id: String): Boolean {
         val list = customPresets()
         if (list.none { it.id == id }) return false
-        val selected = preferences.getString("selected", DEFAULT_ID)
-        return preferences.edit()
+        val selected = preferences.getString("selected", null)
+        val editor = preferences.edit()
             .putString("presets", encode(list.filterNot { it.id == id }))
-            .putString("selected", if (id == selected) DEFAULT_ID else selected)
-            .commit()
+            // 删掉当前默认就回到未选，不写 DEFAULT_ID 残留、不冒充第一条。
+            .apply { if (id == selected) remove("selected") }
+            // 同步清收藏/最近里的孤儿 id，收藏页不再误报「还没有收藏」。
+            .putStringSet("favorite_ids", favoriteIds() - id)
+            .putString("recent_ids", JSONArray(recentIds() - id).toString())
+        val deleted = editor.commit()
+        if (deleted) MoonPromptSync.scheduleSync(appContext)
+        return deleted
     }
 
     internal fun importRecipes(recipes: List<GradeRecipe>): PresetImportResult {
@@ -177,6 +254,7 @@ class GradePresetStore(context: Context) {
         if (addition.isEmpty()) return PresetImportResult(0, skipped, true)
         addition.mapTo(custom) { GradePreset(UUID.randomUUID().toString(), it, custom = true, imported = true) }
         val saved = preferences.edit().putString("presets", encode(custom)).commit()
+        if (saved) MoonPromptSync.scheduleSync(appContext)
         return PresetImportResult(if (saved) addition.size else 0, skipped, saved)
     }
 
@@ -187,10 +265,33 @@ class GradePresetStore(context: Context) {
 
     internal fun exportPack(): String = PresetPack.write(customPresets().map { it.recipe })
 
+    /** 自动同步用：本机自定义方案列表。 */
+    internal fun customRecipes(): List<GradeRecipe> = customPresets().map { it.recipe }
+
+    /**
+     * 自动同步用：以合并结果整体替换本机自定义方案。
+     * 同名保留原 id 与 imported 标记；不触发再次同步（防回路）。
+     */
+    internal fun replaceCustomRecipes(recipes: List<GradeRecipe>): Boolean {
+        val existing = customPresets().associateBy { it.recipe.title.trim().lowercase(java.util.Locale.ROOT) }
+        val list = recipes.take(MAX_CUSTOM).map { recipe ->
+            val old = existing[recipe.title.trim().lowercase(java.util.Locale.ROOT)]
+            GradePreset(old?.id ?: UUID.randomUUID().toString(), recipe,
+                custom = true, imported = old?.imported ?: true)
+        }
+        val selected = preferences.getString("selected", null)
+        val editor = preferences.edit().putString("presets", encode(list))
+        if (selected != null && list.none { it.id == selected } &&
+            all().none { it.id == selected }) {
+            editor.remove("selected")
+        }
+        return editor.commit()
+    }
+
     private fun customPresets(): List<GradePreset> = try {
         val data = JSONArray(preferences.getString("presets", "[]") ?: "[]")
         val seenIds = hashSetOf<String>()
-        // 逐项隔离+去重+限量：旧版导入的坏条目只跳过它自己，
+        // 逐项隔离+去重+限量：旧版导入/同步写回的坏条目只跳过它自己，
         // 重复 id、超量、控制字符都不能拖垮方案库「我的提示词」。
         (0 until minOf(data.length(), MAX_CUSTOM * 2)).mapNotNull { i ->
             try {
@@ -200,7 +301,7 @@ class GradePresetStore(context: Context) {
                 val direction = entry.optString("direction")
                     .filter { !it.isISOControl() || it in "\n\r\t" }.trim()
                 if (id.isBlank() || id.length > 128 || !seenIds.add(id) ||
-                    title.length !in 1..32 || direction.length !in 1..6000) null
+                    title.length !in 1..32 || direction.length !in 1..12000) null
                 else {
                     val creative = entry.optBoolean("creative")
                     GradePreset(id, GradeRecipe(title, direction, creative,
@@ -221,15 +322,15 @@ class GradePresetStore(context: Context) {
     companion object {
         const val DEFAULT_ID = "camera_look"
         const val MAX_CUSTOM = 500
-        /** BUILT_INS 头部的基础五套（功能性，不随云端包增删）。 */
-        private const val BASE_COUNT = 5
-        val BUILT_INS = listOf(
-            GradePreset(DEFAULT_ID, GradeRecipe("跟随相机影调", "跟随取景页的彩色、黑白或人像。", false)),
-            GradePreset("natural", GradeRecipe("自然还原", "校正白平衡和轻微偏色，尽量贴近现场。柔和高光，保留阴影与肤色。", false)),
-            GradePreset("film", GradeRecipe("清透日系胶片", "明快但不过曝，柔化高光，轻抬黑位，控制绿色与青色饱和度，暖肤色不偏橙。", false)),
-            GradePreset("stage", GradeRecipe("夜场舞台", "保留现场舞台光颜色，保护亮灯和 LED 高光，增加中间调层次，肤色不染成大块紫或红。", false)),
-            GradePreset("mono", GradeRecipe("高反差黑白", "中性黑白，以曲线增加黑白反差，保留头发、黑衣和墙面的暗部层次。", false))
-        ) + ImportedCreativePresets.all + MoonPresetCatalog.all
+        /** 自定义方案收藏的同步键前缀，后接小写标题。 */
+        private const val FAVORITE_TITLE_PREFIX = "title:"
+        /** 自定义方案 id 的 UUID 形状；不在当前自定义列表里的即已删方案的孤儿收藏。 */
+        private val ORPHAN_UUID =
+            Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+        val BUILT_INS: List<GradePreset> = emptyList()
+        // 1.5.33: BUILT_INS 只留基础五套功能性方案。自生成目录
+        // (MoonPresetCatalog/ImportedCreativePresets)已删除，离线回退走
+        // assets/prompt-pack.json 内置 v15 包，不再回退自生成条目。
 
         fun cameraRecipe(look: PhotoLook): GradeRecipe = when (look) {
             PhotoLook.COLOR -> GradeRecipe.COLOR

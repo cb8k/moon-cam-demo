@@ -4,16 +4,16 @@
     <shortcut android:shortcutId="moon_photo" android:enabled="true"
         android:icon="@drawable/ic_shortcut_photo" android:shortcutShortLabel="@string/shortcut_photo">
         <intent android:action="io.github.mooncam.app.shortcut.PHOTO"
-            android:targetPackage="io.github.kinggoer2088.mooncam" android:targetClass="io.github.mooncam.app.LaunchActivity" />
+            android:targetPackage="io.github.noisystyle.nxtcam.cn.paralleltest" android:targetClass="io.github.mooncam.app.LaunchActivity" />
     </shortcut>
     <shortcut android:shortcutId="moon_ai" android:enabled="true"
         android:icon="@drawable/ic_shortcut_ai" android:shortcutShortLabel="@string/shortcut_ai">
         <intent android:action="io.github.mooncam.app.shortcut.AI"
-            android:targetPackage="io.github.kinggoer2088.mooncam" android:targetClass="io.github.mooncam.app.LaunchActivity" />
+            android:targetPackage="io.github.noisystyle.nxtcam.cn.paralleltest" android:targetClass="io.github.mooncam.app.LaunchActivity" />
     </shortcut>
     <shortcut android:shortcutId="moon_prompt_import" android:enabled="true"
         android:icon="@drawable/ic_shortcut_import" android:shortcutShortLabel="@string/shortcut_import">
         <intent android:action="io.github.mooncam.app.shortcut.IMPORT"
-            android:targetPackage="io.github.kinggoer2088.mooncam" android:targetClass="io.github.mooncam.app.LaunchActivity" />
+            android:targetPackage="io.github.noisystyle.nxtcam.cn.paralleltest" android:targetClass="io.github.mooncam.app.LaunchActivity" />
     </shortcut>
 </shortcuts>

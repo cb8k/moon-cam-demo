@@ -11,13 +11,20 @@ internal object MoonAbout {
     const val ISSUES_URL = "$REPO_URL/issues"
     const val NOTICES_URL = "$REPO_URL/blob/main/THIRD_PARTY_NOTICES.md"
     const val FEEDBACK_EMAIL = "kinggoer@gmail.com"
+    /** 国内直下分享页（Otto 2026-12-28）：稳定链接，页面按钮直下最新版 APK，
+     *  微信内打开也有引导，不随版本号变化。 */
+    const val DOWNLOAD_URL = "https://moon.oblivia.cc/download"
+    const val SHARE_TEXT =
+        "Moon-Cam 月光相机：胶片的手感，AI 的暗房。拍照选配方，AI 冲洗成片。\n" +
+        "安卓下载（国内直下）：$DOWNLOAD_URL"
     const val INTRO =
         "胶片的手感，AI 的暗房。\n\n" +
         "你的原片，永远是你的。离线胶片在本机完成，不联网；AI 冲洗可选，手动冲洗逐张确认，AI 直出在首次确认后按快门自动发送。\n\n" +
         "默认原片与处理版分开保存、不覆盖原图；只有你在设置 · 存储里主动开启「修图覆盖原图」后才会写回原文件。相册里可以切换原片、滤镜版和 AI 成片，逐张比较。\n\n" +
-        "AI 冲洗用你自己的 API 账号，照片副本直连所选服务商。配方、预算和用量都在本机管理。"
+        "AI 冲洗两种方式：官方冲洗按点数计费、无需配置；也可以用你自己的 API 账号，配方、预算和用量都在本机管理。"
 
     const val CHANGELOG =
+        "1.5.32\n· 设置新增「分享 App」：国内直下链接，一键分享或复制\n\n" +
         "1.5.13\n· 魅族等机型拍照修复：照片确认进系统相册\n· 冲洗方式改卡片选择，分辨率一目了然\n· 新增远程诊断日志开关（默认关，开启后异常自动上传定位）\n\n" +
         "1.5.10\n· App 内更新多段并行下载，断点续传\n\n" +
         "1.5.9\n· 机型兼容自动降级：任何手机都能拍，不再卡保存中\n· 广角不可用时明说原因\n\n" +
@@ -30,11 +37,11 @@ internal object MoonAbout {
         "1.5.0\n· 构图导演姿势线条（64 模板，面部线）\n· 拍照画质：人像/高动态/弱光多帧/Ultra HDR\n· 成片签名水印\n· 横屏图标旋转修复\n· 收藏同步与参考图补齐\n\n" +
         "1.4.1\n· 方案封面人物统一东亚审美\n\n" +
         "1.4.0\n· 首次介绍 AI 直出打头，全部人物示例图换新面孔\n\n" +
-        "1.3.9\n· 首次介绍四页与帮助按任务分组重梳\n\n" +
-        "1.2.3\n· 设置重构：拍摄、冲洗、配方、外观与语言分层清晰\n· 文案与帮助更新，新增隐私说明\n\n" +
+        "1.3.9\n· 首次介绍四页与帮助六组重梳，点数与账号问题专区\n\n" +
+        "1.1.5\n· 官方冲洗补齐：额度页、用量筛选、重新取结果、登录失效重新注册\n· 新增隐私说明，界面细节打磨\n\n" +
         "1.1.2\n· 设置新增「关于」：版本号、检查更新、更新日志\n· 新增邮件反馈，自动带上版本与机型\n\n" +
         "1.1.1\n· 后台生图等待确认，逐张重试，防重复计费\n· 错误原因直接显示，不再只报失败\n\n" +
-        "1.1.0\n· 源码公开（MIT），包名 io.github.kinggoer2088.mooncam"
+        "1.1.0\n· 源码公开（MIT），包名 io.github.noisystyle.nxtcam.cn.paralleltest"
 
     fun versionName(c: Context): String = runCatching {
         c.packageManager.getPackageInfo(c.packageName, 0).versionName

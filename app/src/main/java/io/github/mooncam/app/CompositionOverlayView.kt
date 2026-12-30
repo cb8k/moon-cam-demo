@@ -53,7 +53,10 @@ class CompositionOverlayView @JvmOverloads constructor(
 
     var previewBounds: RectF? = null
         set(value) {
-            if (field == value) return
+            val old = field
+            if (old === value) return
+            if (old != null && value != null && old.left == value.left && old.top == value.top &&
+                old.right == value.right && old.bottom == value.bottom) return
             field = value
             invalidate()
         }

@@ -30,6 +30,14 @@ open class GenerationWorker(
     private val budgetStore = MonthlyBudgetStore(appContext)
     private val imageEditor = lazy { OpenAiImageEditor(appContext) }
 
+    // Expedited work requests call getForegroundInfo() before doWork();
+    // without this override WorkManager fails the request outright
+    // (IllegalStateException) and queued develops never run.
+    override fun getForegroundInfo(): ForegroundInfo {
+        createNotificationChannel()
+        return foregroundInfo("正在冲洗照片")
+    }
+
     override fun onStopped() {
         if (imageEditor.isInitialized()) imageEditor.value.cancelRequests()
         GenerationWorkScheduler.remoteWake.signal()
@@ -79,6 +87,13 @@ open class GenerationWorker(
             }
             if (isStopped) return@withLock Result.retry()
             generationStore.recoverInterruptedJobs()
+            // 1.5.21: every paused develop auto-recovers (Otto: paused jobs
+            // must not sit waiting for a tap, the bug will recur). Runs on
+            // app start (MainActivity enqueues when jobs exist), on network
+            // recovery (WorkManager CONNECTED constraint) and after each
+            // successful develop below. Serial, capped at 3 rounds per job.
+            runCatching { autoRecoverPaused() }
+                .onFailure { Log.w(LOG_TAG, "Auto-recover scan failed", it) }
             val queue = GenerationParallelQueue(
                 slots = if (applicationContext.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true) 1 else REMOTE_SLOTS,
                 wake = GenerationWorkScheduler.remoteWake,
@@ -90,7 +105,16 @@ open class GenerationWorker(
                 key = PendingGeneration::id,
                 stopped = { isStopped },
                 process = { job ->
-                    try { processQueuedJob(job) }
+                    try {
+                        processQueuedJob(job)
+                        // A success proves the route works right now: sweep
+                        // paused jobs again while conditions are good.
+                        val after = generationStore.find(job.id)
+                        if (after == null || after.status == GenerationStatus.READY_TO_SAVE) {
+                            runCatching { autoRecoverPaused() }
+                                .onFailure { Log.w(LOG_TAG, "Auto-recover sweep failed", it) }
+                        }
+                    }
                     // OOM is an Error, not an Exception: without this the process
                     // dies, the job is requeued on restart, and it crashes again.
                     catch (error: OutOfMemoryError) {
@@ -163,6 +187,171 @@ open class GenerationWorker(
         generationStore.pause(job.id, finalMessage, evidence)
     }
 
+    /**
+     * 自动恢复所有已暂停冲洗（1.5.21，Otto 要求全自动、不等用户点）：
+     * 串行逐个处理，单任务最多 3 轮（落盘计数+退避，见 GenerationStore）。
+     * 唯一不自动重冲：成片已过 7 天保留期且当时已扣点（重冲=再扣一次）；
+     * 401/402 试一次失败即停。自有密钥（非官方）发送不确定/成片丢失的
+     * 无法证明没扣费，不自动重发，保留手动核对。
+     */
+    private fun autoRecoverPaused() {
+        if (!recoverLock.tryLock()) return
+        try {
+            val paused = generationStore.list()
+                .filter { it.status == GenerationStatus.PAUSED }
+                .sortedWith(compareBy(PendingGeneration::createdAt, PendingGeneration::id))
+            for (snapshot in paused) {
+                if (isStopped || Thread.currentThread().isInterrupted) return
+                val job = generationStore.find(snapshot.id) ?: continue
+                if (job.status != GenerationStatus.PAUSED) continue
+                runCatching { autoRecoverOne(job) }
+                    .onFailure { Log.w(LOG_TAG, "Auto-recover ${job.id} failed", it) }
+            }
+        } finally {
+            recoverLock.unlock()
+        }
+    }
+
+    private fun autoRecoverOne(job: PendingGeneration) {
+        val error = job.lastError.orEmpty()
+        val hasCloudJob = !job.cloudJobId.isNullOrBlank()
+        // 成片已过期清理且当时已扣点：自动重冲等于再扣一次钱，保持暂停说清。
+        if (hasCloudJob && (error.contains("保留期") || error.contains("已清理") ||
+                error.contains("没有这张"))) {
+            generationStore.exhaustAutoRecover(job.id,
+                "这张成片已过服务器 7 天保留期被清理，当时已扣点。自动重冲会再扣一次，所以先暂停；点这张任务选「重试」可手动再冲。原片已保留。")
+            return
+        }
+        // 401/402 已自动试过一轮仍失败：停下指引额度页，不无限循环。
+        val authOrPoints = error.contains("登录失效") || error.contains("点数不够")
+        if (authOrPoints && job.autoRecoverRounds >= 1) {
+            generationStore.exhaustAutoRecover(job.id,
+                if (error.contains("点数不够"))
+                    "点数不够，已自动恢复试过一次仍未成功。去设置 · 点数页充值后点这张任务重试，原片已保留，没扣点。"
+                else
+                    "官方冲洗登录失效，已自动恢复试过一次仍未成功。去额度页登录账号后点这张任务重试，不会重复扣点。")
+            return
+        }
+        when (job.pausedAction) {
+            GenerationPausedAction.RETRY_LOCAL_SAVE -> {
+                if (!generationStore.claimAutoRecover(job.id)) return
+                notifyRecovering(job)
+                if (generationStore.retryLocalSave(job.id)) {
+                    runCatching { GenerationWorkScheduler.enqueueLocal(applicationContext) }
+                } else {
+                    generationStore.updatePausedError(job.id, "成片保存自动恢复没排上，稍后会再试。原片已保留。")
+                }
+            }
+            GenerationPausedAction.RETRY_UNSENT -> {
+                if (!generationStore.claimAutoRecover(job.id)) return
+                notifyRecovering(job)
+                // 确认没发出去：同幂等键重新排队（官方）/原样重排（自有密钥）。
+                val queued = if (job.isCloud && !hasCloudJob) generationStore.requeuePausedCloud(job.id)
+                    else if (job.isCloud) { fetchAndFinish(job); return }
+                    else generationStore.markQueued(job.id)
+                if (!queued) generationStore.updatePausedError(job.id,
+                    "自动恢复没排上队，稍后会再试。原片已保留，不会重复扣点。")
+            }
+            GenerationPausedAction.REVIEW_CHARGES -> {
+                if (!job.isCloud) return // 自有密钥发送不确定，无法证明没扣费，不自动重发
+                if (!generationStore.claimAutoRecover(job.id)) return
+                notifyRecovering(job)
+                if (hasCloudJob) fetchAndFinish(job)
+                else if (!generationStore.requeuePausedCloud(job.id)) {
+                    // 发送不确定但无服务器任务号：同幂等键重提，服务器已有同键任务原样返回。
+                    generationStore.updatePausedError(job.id,
+                        "自动恢复没排上队，稍后会再试。原片已保留，不会重复扣点。")
+                }
+            }
+            GenerationPausedAction.OUTPUT_MISSING -> {
+                // 成片文件其实还在：直接走保存；有服务器任务号：取回；
+                // 都没有说明成片已丢且可能已扣费，不自动重冲防重复扣。
+                when {
+                    job.resultPath?.let { File(it).isFile } == true -> {
+                        if (!generationStore.claimAutoRecover(job.id)) return
+                        notifyRecovering(job)
+                        if (generationStore.forceReadyToSave(job.id)) {
+                            runCatching { GenerationWorkScheduler.enqueueLocal(applicationContext) }
+                        }
+                    }
+                    hasCloudJob -> {
+                        if (!generationStore.claimAutoRecover(job.id)) return
+                        notifyRecovering(job)
+                        fetchAndFinish(job)
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun notifyRecovering(job: PendingGeneration) {
+        GenerationEvents.notify(applicationContext, job.id,
+            GenerationEvents.STATUS_WAITING, error = "恢复冲洗中…")
+    }
+
+    /** 有服务器任务号的暂停任务：取回成片/等完成/失败退点后自动重冲。 */
+    private fun fetchAndFinish(job: PendingGeneration) {
+        val jobId = job.cloudJobId ?: return
+        val deadline = System.currentTimeMillis() + 5 * 60 * 1000L
+        while (!isStopped && !Thread.currentThread().isInterrupted) {
+            val result = try {
+                MoonCloud.fetchJobResult(applicationContext, jobId, job.cloudModel, job.cloudResolution)
+            } catch (error: MoonCloud.AuthExpiredException) {
+                generationStore.exhaustAutoRecover(job.id,
+                    "官方冲洗登录失效，自动恢复已停。去额度页登录账号后点这张任务重新取结果，不会重复扣点。")
+                return
+            } catch (error: Exception) {
+                generationStore.updatePausedError(job.id,
+                    "自动恢复时没取到结果（${error.message?.take(80) ?: "网络中断"}），稍后会再试。原片已保留，不会重复扣点。")
+                return
+            }
+            when (result) {
+                is MoonCloud.RefetchResult.Done -> {
+                    val live = generationStore.find(job.id)
+                    if (live == null || live.status != GenerationStatus.PAUSED) return
+                    val resultFile = File(File(live.sourcePath).parentFile, "moon_result_${live.id}.jpg")
+                    val written = runCatching {
+                        val bytes = MoonWatermark.apply(applicationContext, result.jpegBytes)
+                        check(bytes.isNotEmpty()) { "empty result" }
+                        resultFile.outputStream().use { it.write(bytes) }
+                        check(resultFile.length() == bytes.size.toLong()) { "truncated" }
+                    }.isSuccess
+                    if (!written) {
+                        generationStore.updatePausedError(job.id,
+                            "成片取回了但写不进本机，稍后会自动再取。原片已保留，不会重复扣点。")
+                        return
+                    }
+                    generationStore.markResultReady(live.id, resultFile.absolutePath, null)
+                    GenerationEvents.notify(applicationContext, live.id, GenerationEvents.STATUS_SAVING)
+                    runCatching { GenerationWorkScheduler.enqueueLocal(applicationContext) }
+                    return
+                }
+                is MoonCloud.RefetchResult.Failed -> {
+                    // 已失败退点：换新 attempt 自动重冲，净扣一次。
+                    if (!generationStore.requeuePausedCloudAfterFailure(job.id)) {
+                        generationStore.updatePausedError(job.id,
+                            "服务器冲洗失败，${result.pointsRefunded} 点已退回。自动重冲没排上，稍后会再试。")
+                    }
+                    return
+                }
+                is MoonCloud.RefetchResult.Pending -> {
+                    if (System.currentTimeMillis() >= deadline) {
+                        generationStore.updatePausedError(job.id,
+                            "服务器还在处理这张，稍后会自动再取结果。原片已保留，不会重复扣点。")
+                        return
+                    }
+                    Thread.sleep(5_000L)
+                }
+                MoonCloud.RefetchResult.Expired -> {
+                    generationStore.exhaustAutoRecover(job.id,
+                        "这张成片已过服务器 7 天保留期被清理，当时已扣点。自动重冲会再扣一次，所以先暂停；点这张任务选「重试」可手动再冲。原片已保留。")
+                    return
+                }
+            }
+        }
+    }
+
     private fun processQueuedJob(job: PendingGeneration): Result {
         if (isStopped || Thread.currentThread().isInterrupted || !generationStore.claimQueued(job.id)) return Result.success()
         val source = File(job.sourcePath)
@@ -180,6 +369,8 @@ open class GenerationWorker(
             )
             return Result.success()
         }
+
+        if (job.isCloud) return processCloudJob(job, source)
 
         val configuration = SecureApiKeyStore(applicationContext)
         val profiles = openMoonApiProfiles(applicationContext)
@@ -269,7 +460,68 @@ open class GenerationWorker(
         }
     }
 
+    /** Official cloud mode: Moon Gateway charges points, no user API key involved. */
+    private fun processCloudJob(job: PendingGeneration, source: File): Result {
+        GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_PROCESSING)
+        // 前台服务常驻通知显示进度：返回桌面后继续联网生成，不被强杀。
+        runCatching {
+            setForegroundAsync(foregroundInfo(
+                (MoonI18n.tr(applicationContext, "官方冲洗中 · ") + MoonI18n.tr(applicationContext, MoonCloud.modelLabel(job.cloudModel)) + " ${job.cloudResolution ?: ""} · " + MoonI18n.tr(applicationContext, "预计") + MoonI18n.tr(applicationContext, MoonCloud.etaText(job.cloudModel))).trim()
+            )).get(10, TimeUnit.SECONDS)
+        }
+        val recipe = job.recipe ?: GradePresetStore.cameraRecipe(job.look)
+        val prompt = job.executionPrompt?.let(MoonPromptGuard::apply) ?: recipe.promptForDelivery()
+        val promptWithWatermark = prompt + MoonWatermark.promptNote(applicationContext)
+        return try {
+            val result = MoonCloud.develop(
+                context = applicationContext,
+                source = source,
+                prompt = promptWithWatermark,
+                modelId = requireNotNull(job.cloudModel),
+                resolution = job.cloudResolution ?: "2K",
+                quality = job.quality,
+                idempotencyKey = if (job.cloudAttempt == 0) job.id else "${job.id}-r${job.cloudAttempt}",
+                canSend = { !isStopped && !Thread.currentThread().isInterrupted },
+                onJobSubmitted = { jobId -> generationStore.noteCloudJobId(job.id, jobId) },
+                presetId = job.presetId
+            )
+            val resultFile = File(source.parentFile, "moon_result_${job.id}.jpg")
+            val resultBytes = MoonWatermark.apply(applicationContext, result.jpegBytes)
+            check(resultBytes.isNotEmpty()) { "Provider returned an empty image" }
+            resultFile.outputStream().use { it.write(resultBytes) }
+            check(resultFile.length() == resultBytes.size.toLong()) { "Result file write truncated" }
+            generationStore.markResultReady(job.id, resultFile.absolutePath, null)
+            GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_SAVING)
+            runCatching { GenerationWorkScheduler.enqueueLocal(applicationContext) }
+                .onFailure { Log.w(LOG_TAG, "Local result retained for next start", it) }
+            Result.success()
+        } catch (error: ImageEditException) {
+            val message = honest(job, error.message ?: "官方冲洗已暂停")
+            MoonErrorLog.record(applicationContext, "develop:moon-cloud",
+                "preset=${job.presetId ?: "custom"} $message")
+            if (error.safeToRetryUnsent && generationStore.requeueUnsent(job.id, message)) {
+                runCatching { GenerationWorkScheduler.enqueue(applicationContext) }
+                return Result.success()
+            }
+            val evidence = if (error.safeToRetryUnsent) GenerationPauseEvidence.NOT_SENT
+                           else GenerationPauseEvidence.SEND_UNCERTAIN
+            pauseWithRescue(job, message, evidence)
+            GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
+            Result.success()
+        } catch (error: Exception) {
+            val message = honest(job, if (error is java.io.IOException)
+                "成片可能已取得但本机写入失败（多为存储空间不足）。原片已保留，请腾空间后重试，不会重复扣点。"
+            else "官方冲洗中断，点数状态以余额为准。原片已保留。")
+            MoonErrorLog.record(applicationContext, "develop:moon-cloud",
+                "preset=${job.presetId ?: "custom"} ${error.javaClass.simpleName}: ${error.message ?: message}")
+            pauseWithRescue(job, message)
+            GenerationEvents.notify(applicationContext, job.id, GenerationEvents.STATUS_FAILED, error = message)
+            Result.success()
+        }
+    }
+
     private fun saveReadyResult(job: PendingGeneration) {
+        val saveStartedAt = android.os.SystemClock.elapsedRealtime()
         val source = File(job.sourcePath)
         val resultFile = job.resultPath?.let(::File)
         try {
@@ -336,6 +588,7 @@ open class GenerationWorker(
             RecipeCoverStore(applicationContext).first(job.presetId, uri)
             generationStore.remove(job.id)
             deleteTemporaryFiles(job)
+            Log.i("MoonPerf", "import result save ${android.os.SystemClock.elapsedRealtime() - saveStartedAt}ms")
             GenerationEvents.notify(
                 applicationContext,
                 job.id,
@@ -368,7 +621,7 @@ open class GenerationWorker(
     private fun foregroundInfo(message: String): ForegroundInfo {
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_moon_camera)
-            .setContentTitle("Moon 数字冲洗")
+            .setContentTitle(MoonI18n.tr(applicationContext, "Moon 数字冲洗"))
             .setContentText(message)
             .setContentIntent(
                 PendingIntent.getActivity(
@@ -416,5 +669,6 @@ open class GenerationWorker(
         const val LOG_TAG = "MoonProcessing"
         const val REMOTE_SLOTS = 2
         val remoteOwner = ReentrantLock()
+        val recoverLock = ReentrantLock()
     }
 }

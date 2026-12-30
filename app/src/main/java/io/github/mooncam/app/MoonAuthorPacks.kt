@@ -51,7 +51,12 @@ internal object MoonAuthorPacks {
     private val builtinCatalog = listOf(
         AuthorInfo("VAE", "Vaeen Ai Design", 154, 0, 0, available = true, bundled = true),
         AuthorInfo("XQB", "星期八", 0, 0, 0, available = false, bundled = false),
-        AuthorInfo("XXD", "小小东", 0, 0, 0, available = false, bundled = false)
+        AuthorInfo("XXD", "小小东", 0, 0, 0, available = false, bundled = false),
+        AuthorInfo("BER", "Berryxia.AI", 0, 0, 0, available = false, bundled = false),
+        AuthorInfo("YIZ", "一泽Eze", 0, 0, 0, available = false, bundled = false),
+        AuthorInfo("JSH", "Just_sharon7", 0, 0, 0, available = false, bundled = false),
+        AuthorInfo("SIP", "sipteaandcoffee", 0, 0, 0, available = false, bundled = false),
+        AuthorInfo("ZHO", "ZHO", 0, 0, 0, available = false, bundled = false)
     )
 
     private val client = OkHttpClient.Builder()
@@ -97,8 +102,12 @@ internal object MoonAuthorPacks {
                         runCatching { parse(file.readText(Charsets.UTF_8), author.code) }
                             .onSuccess { loaded[author.code] = it }
                             .onFailure {
+                                // 缓存损坏：删文件+记失败，状态行如实报
+                                // 下载失败可重试，不再假报「已下载」。
                                 android.util.Log.w("MoonAuthorPacks",
                                     "Cached ${author.code} pack unreadable: ${it.message}")
+                                runCatching { file.delete() }
+                                failed += author.code
                             }
                     }
                 }
@@ -117,7 +126,8 @@ internal object MoonAuthorPacks {
             if (code in downloading) return State.DOWNLOADING
             if (code in failed) return State.FAILED
         }
-        if (cacheFile(context, code).isFile) return State.READY
+        // 缓存文件在但没载入（作者开启时才启用/上次载入失败）不算
+        // READY：如实报未下载，点按走 download 先试本地缓存再联网。
         return if (author.available) State.NOT_DOWNLOADED else State.UNAVAILABLE
     }
 
@@ -159,6 +169,7 @@ internal object MoonAuthorPacks {
         synchronized(lock) {
             entriesCache?.takeIf { entriesCacheStamp == stamp }?.let { return it }
             val entries = loaded.values.flatMap { it.archive.entries }
+                .filter { !BuildConfig.PLAY_BUILD || it.preset.id !in MoonPromptPack.PLAY_HIDDEN_IDS }
             entriesCacheStamp = stamp; entriesCache = entries
             return entries
         }
@@ -172,8 +183,23 @@ internal object MoonAuthorPacks {
         val app = context.applicationContext
         ensureLoaded(app)
         if (isLoaded(code)) { mainHandler.post { onResult(true) }; return }
+        // 已开启但未载入时先试本地缓存（离线也能恢复），坏缓存删掉再联网。
+        val cache = cacheFile(app, code)
+        if (cache.isFile && cache.length() in 1..MAX_BYTES) {
+            val pack = runCatching { parse(cache.readText(Charsets.UTF_8), code) }.getOrNull()
+            if (pack != null) {
+                synchronized(lock) { loaded[code] = pack; failed.remove(code) }
+                mainHandler.post { onResult(true) }
+                return
+            }
+            runCatching { cache.delete() }
+        }
         synchronized(lock) {
-            if (!downloading.add(code)) return
+            if (!downloading.add(code)) {
+                // 已在下载：回调仍要通知调用方刷新状态，不静默吞掉。
+                mainHandler.post { onResult(false) }
+                return
+            }
             failed.remove(code)
         }
         Thread {

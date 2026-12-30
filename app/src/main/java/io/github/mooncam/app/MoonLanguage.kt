@@ -34,6 +34,6 @@ internal object MoonLanguage {
                 }
             }
             .setNegativeButton(R.string.moon_short_close, null)
-            .show()
+            .showMoonConfirmation(context)
     }
 }

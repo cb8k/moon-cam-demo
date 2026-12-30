@@ -2,18 +2,20 @@
 <resources>
     <color name="white">#FFFFFF</color>
     <color name="accent_red">#ED1C24</color>
-    <color name="chrome_bg">#FFFFFF</color>
+    <!-- 日间不用纯白整面（Otto 死规矩：无大白块），统一浅灰面。 -->
+    <color name="chrome_bg">#E6E6E6</color>
     <color name="chrome_fg">#111111</color>
-    <color name="chrome_selected_fg">#FFFFFF</color>
+    <color name="chrome_selected_fg">#E6E6E6</color>
     <color name="chrome_line">#66111111</color>
-    <color name="chrome_faint">#E5E5E5</color>
-    <color name="chrome_recess">#F5F5F5</color>
-    <color name="chrome_dialog">#FFFFFF</color>
-    <color name="chrome_scrim_start">#DDFFFFFF</color>
-    <color name="chrome_scrim_end">#00FFFFFF</color>
-    <color name="panel_black">#F8FFFFFF</color>
-    <color name="surface_container">#F8FFFFFF</color>
-    <color name="surface_container_high">#F6F6F6</color>
+    <color name="chrome_faint">#D8D8D8</color>
+    <color name="chrome_recess">#DEDEDE</color>
+    <!-- 普通 AlertDialog 与确认弹窗统一深色面（QA UI-03）。 -->
+    <color name="chrome_dialog">#FF141416</color>
+    <color name="chrome_scrim_start">#DDE6E6E6</color>
+    <color name="chrome_scrim_end">#00E6E6E6</color>
+    <color name="panel_black">#F2E6E6E6</color>
+    <color name="surface_container">#EDEDED</color>
+    <color name="surface_container_high">#DEDEDE</color>
     <color name="surface_outline">#B3111111</color>
     <color name="selected_surface">#111111</color>
     <color name="muted_white">#4A4A4A</color>

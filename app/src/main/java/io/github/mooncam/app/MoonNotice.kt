@@ -34,7 +34,7 @@ internal fun Activity.showMoonNotice(
     val d = resources.displayMetrics.density
     fun px(n: Int) = (n * d).roundToInt()
     val banner = TextView(this).apply {
-        text = message
+        text = MoonI18n.tr(this@showMoonNotice, message.toString())
         textSize = 13f
         gravity = Gravity.CENTER_VERTICAL
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)

@@ -2,11 +2,15 @@
 <resources>
     <string name="moon_help2_group_shoot">"Prise de vue"</string>
     <string name="moon_help2_group_develop">"Développement et résultats"</string>
+    <string name="moon_help2_group_points">"Crédits et paiement"</string>
     <string name="moon_help2_group_library">"Bibliothèque de recettes"</string>
+    <string name="moon_help2_group_account">"Compte"</string>
     <string name="moon_help2_group_trouble">"Dépannage et confidentialité"</string>
-    <string name="moon_help2_hint">"Chercher : résultats, API, sans son"</string>
-    <string name="moon_help2_status_api">"Configuration de votre API"</string>
-    <string name="moon_help2_status_api_sub">"Choisissez un fournisseur, ajoutez votre clé, vérifiez la connexion"</string>
+    <string name="moon_help2_hint">"Chercher : résultats, crédits, codes"</string>
+    <string name="moon_help2_status_create">"Créer un compte, 10 crédits inclus"</string>
+    <string name="moon_help2_status_create_sub">"Le développement officiel ne demande aucune API ; les crédits arrivent après vérification de l'e-mail"</string>
+    <string name="moon_help2_status_points">"Crédits et commandes"</string>
+    <string name="moon_help2_status_points_sub">"Solde, packs, historique et usage"</string>
     <string name="moon_help2_replay">"Revoir l'introduction"</string>
     <string name="moon_help2_replay_sub">"Balayez pour parcourir"</string>
     <string name="moon_help2_goto">"Ouvrir le réglage correspondant"</string>
@@ -49,13 +53,18 @@ Le son demande le micro ; l'enregistrement n'est muet que si vous le choisissez 
 2. Si cela bloque encore, vérifiez l'autorisation caméra et l'espace libre.
 3. Seuls les zooms utilisables s'affichent ; glissez la barre ou pincez pour zoomer.
 Le retour du déclencheur ne prouve pas l'enregistrement ; ouvrez le fichier dans l'album."</string>
-    <string name="moon_help2_develop_q">"Développer avec votre propre API"</string>
-    <string name="moon_help2_develop_a">"Le développement IA est optionnel, et la facturation suit votre fournisseur.
-1. Dans les Réglages, ouvrez Votre API, choisissez un fournisseur et ajoutez votre clé.
-2. Une fois la connexion vérifiée, ouvrez une photo et touchez Développement IA.
-3. Choisissez une recette, vérifiez photo et service, puis confirmez l'envoi d'une copie.
+    <string name="moon_help2_develop_q">"Comment marche le développement officiel"</string>
+    <string name="moon_help2_develop_a">"Le développement officiel ne demande aucune API, débite des crédits et rembourse les échecs.
+1. Créez un compte sur l'accueil des Réglages et vérifiez l'e-mail ; 10 crédits arrivent.
+2. Ouvrez une photo, touchez Développement IA et choisissez une recette.
+3. Vérifiez photo, recette et coût, puis confirmez l'envoi d'une copie.
 4. Le résultat arrive dans l'album ; l'original ne bouge pas.
-Votre clé est chiffrée sur le téléphone, et la prise de vue marche sans aucune configuration."</string>
+Sans configuration d'API ne veut pas dire sans envoi ; seule la copie confirmée part."</string>
+    <string name="moon_help2_vs_api_q">"Développement officiel ou votre propre API"</string>
+    <string name="moon_help2_vs_api_a">"Une fois le développement officiel activé, c'est le choix par défaut ; votre API est l'option avancée.
+Officiel : aucune clé à configurer, crédits par travail, échecs remboursés, crédits et recettes suivent le compte.
+Votre API : ajoutez votre clé dans les Réglages, facturation du fournisseur, aucun crédit consommé.
+Les deux n'envoient une copie qu'après confirmation photo par photo, sans écraser l'original."</string>
     <string name="moon_help2_results_q">"Où sont les résultats, et comparer avec l'original"</string>
     <string name="moon_help2_results_a">"Les résultats sont dans Résultats IA de l'album Moon, séparés des originaux.
 1. Ouvrez l'album et passez à Résultats IA.
@@ -68,6 +77,42 @@ En file ou en développement, ne resoumettez pas ; attendez la fin du travail."<
 2. Modifier le résultat actuel part de cette version ; décrivez le changement.
 3. Confirmez pour générer une nouvelle version.
 Si l'original est introuvable, récupérez-le d'abord ; un résultat ne le remplace pas."</string>
+    <string name="moon_help2_share_q">"Ce que montre un lien d'album partagé"</string>
+    <string name="moon_help2_share_a">"Les visiteurs ne voient que les résultats placés dans l'album, jamais les originaux.
+1. Retrouvez vos albums dans Mes albums partagés, sur la page des crédits.
+2. Les albums restent 30 jours, puis le lien cesse de marcher.
+3. Les photos hors album n'apparaissent jamais dans le lien.
+Vérifiez chaque photo avant de partager ; le lien montre exactement le contenu de l'album."</string>
+    <string name="moon_help2_points_when_q">"Quand arrivent les 10 crédits, et comment ils comptent"</string>
+    <string name="moon_help2_points_when_a">"Les crédits arrivent après vérification de l'e-mail, et chaque travail débite selon modèle et définition.
+1. Après la création du compte, trouvez le code dans votre e-mail.
+2. Saisissez le code sur la carte du compte pour vérifier.
+3. Les 10 crédits arrivent au solde et n'expirent pas.
+Débits : Rapide 1 crédit par photo ; HD 1K coûte 1, 2K coûte 2, 4K coûte 3 ; Secours coûte 2 par photo."</string>
+    <string name="moon_help2_points_buy_q">"Comment acheter des crédits"</string>
+    <string name="moon_help2_points_buy_a">"Choisissez un pack sur la page des crédits et payez par QR Alipay.
+1. Ouvrez la page des crédits et choisissez 10, 50 ou 200 crédits.
+2. Scannez et payez le montant exact ; les derniers chiffres servent au rapprochement.
+3. Les crédits arrivent automatiquement au solde.
+Les crédits restent valables longtemps, et les échecs sont remboursés automatiquement."</string>
+    <string name="moon_help2_points_missing_q">"Payé, mais les crédits ne sont pas arrivés"</string>
+    <string name="moon_help2_points_missing_a">"Ne repayez pas ; le rapprochement prend en général 1 à 3 minutes.
+1. Restez sur la page de commande, ou actualisez le solde plus tard sur la page des crédits.
+2. Vérifiez que le montant payé correspond exactement à la commande.
+3. Sans arrivée après 30 minutes, écrivez avec le numéro de commande.
+Le numéro est dans l'historique des recharges, page des crédits."</string>
+    <string name="moon_help2_points_refund_q">"Les échecs remboursent-ils les crédits"</string>
+    <string name="moon_help2_points_refund_a">"Les échecs sont remboursés automatiquement, sans demande.
+1. Échec avant envoi ou refus du serveur : rien n'a été débité.
+2. Travail échoué après débit : les crédits reviennent au solde.
+3. Longue attente sans résultat : ne resoumettez pas la même photo ; utilisez Récupérer le résultat dans le détail, sans second débit.
+Les remboursements figurent dans l'historique d'usage ; le solde serveur fait foi."</string>
+    <string name="moon_help2_points_ledger_q">"Où voir le détail des crédits"</string>
+    <string name="moon_help2_points_ledger_a">"Tout est sur la page des crédits : solde, packs, recharges et usage.
+1. Ouvrez la page des crédits pour le solde et le nombre approximatif de photos.
+2. L'historique des recharges montre montant, crédits et état d'arrivée.
+3. L'historique d'usage montre débits, remboursements et attributions.
+L'historique d'usage reste sur le téléphone ; le solde serveur fait foi."</string>
     <string name="moon_help2_library_find_q">"Retrouver une recette parmi plus de deux cents"</string>
     <string name="moon_help2_library_find_a">"Parcourez par catégorie, ou cherchez par nom.
 1. Ouvrez la bibliothèque et utilisez les onglets de catégories par scène.
@@ -82,28 +127,46 @@ Hors ligne, le cache local sert, et vos recettes importées ne sont pas touchée
 4. Touchez Voir dans la confirmation pour aller à la nouvelle entrée.
 Seul Inverser le prompt envoie une référence réduite et sans métadonnées au service affiché sur la page de confirmation."</string>
     <string name="moon_help2_personal_q">"Où vivent Mes prompts, et changer de téléphone"</string>
-    <string name="moon_help2_personal_a">"Les recettes sont sur ce téléphone ; exportez avant de changer.
+    <string name="moon_help2_personal_a">"Connecté, les recettes suivent le compte et reviennent à la connexion sur un nouveau téléphone.
 1. Vos recettes sont dans Mes prompts, et la recherche les trouve aussi.
-2. Avant un nouveau téléphone ou une réinstallation, exportez vos recettes en pack JSON.
-3. Importez ce fichier sur le nouveau téléphone pour les retrouver.
-Enregistrement et export n'envoient rien ; le fichier reste chez vous."</string>
+2. La synchronisation tourne à la connexion, au lancement et après chaque changement.
+3. Si les deux côtés ont modifié le même jeu, les deux copies sont gardées.
+Déconnecté, les recettes restent sur ce téléphone ; connectez-vous et synchronisez avant de désinstaller."</string>
     <string name="moon_help2_favorites_q">"Favoris et couvertures de recettes"</string>
     <string name="moon_help2_favorites_a">"Favori et couverture sont indépendants, et aucun ne lance de travail.
 1. Ouvrez un résultat IA avec recette et touchez l'étoile près du nom.
 2. Touchez le nom de la recette pour utiliser cette image comme couverture.
 Si les favoris sont vides, appuyez longuement sur une recette dans sa catégorie pour l'ajouter ; idem pour les filtres dans le panneau des filtres.
 Les anciens résultats sans recette affichent Recette inconnue et ne peuvent pas être mis en favori."</string>
+    <string name="moon_help2_account_create_q">"Créer un compte et se connecter"</string>
+    <string name="moon_help2_account_create_a">"La carte du compte est sur l'accueil des Réglages ; le film local ne demande aucune connexion.
+1. Ouvrez les Réglages et saisissez e-mail et mot de passe (6 caractères minimum).
+2. Touchez Créer un compte, puis trouvez le code dans votre e-mail.
+3. Saisissez le code pour vérifier ; les 10 crédits arrivent.
+Avec un compte existant, saisissez les mêmes identifiants et touchez Se connecter."</string>
+    <string name="moon_help2_account_code_q">"Le code de vérification n'arrive pas"</string>
+    <string name="moon_help2_account_code_a">"Vérifiez d'abord les spams ; les codes valent 10 minutes.
+1. Regardez les dossiers spam et promotions.
+2. Attendez 60 secondes, puis touchez Renvoyer le code sur la carte du compte.
+3. Si l'e-mail était faux, déconnectez-vous et recréez le compte avec la bonne adresse.
+Les 10 crédits n'arrivent qu'après vérification ; photo et filtres locaux marchent dans tous les cas."</string>
+    <string name="moon_help2_account_restore_q">"Restaurer sur un nouvel appareil ou après réinstallation"</string>
+    <string name="moon_help2_account_restore_a">"La connexion restaure crédits et recettes ; rien à racheter.
+1. Sur le nouveau téléphone, ouvrez les Réglages et connectez-vous avec les mêmes identifiants.
+2. Solde de crédits et Mes prompts reviennent automatiquement.
+3. Si la synchronisation semble incomplète, touchez Synchroniser maintenant sur la carte du compte.
+Originaux et résultats vivent dans l'album du téléphone ; sauvegardez vos photos avant de changer."</string>
     <string name="moon_help2_api_config_q">"Configurer votre propre API"</string>
-    <string name="moon_help2_api_config_a">"Configurez-la dans les Réglages ; votre clé est chiffrée sur le téléphone.
+    <string name="moon_help2_api_config_a">"Votre propre API est l'option avancée, facturée par votre fournisseur.
 1. Ouvrez Votre API dans les Réglages.
 2. Choisissez un fournisseur et ajoutez votre clé ; remplissez l'espace de travail ou champs voisins si la page le demande.
 3. Vérifiez la connexion ; le développement marche une fois validée.
-Un fournisseur listé ne garantit ni compte actif ni connexion vérifiée, et la facturation suit le fournisseur."</string>
+Votre clé est chiffrée sur le téléphone. Un fournisseur listé ne garantit ni compte actif ni connexion vérifiée."</string>
     <string name="moon_help2_privacy_q">"Les photos sont-elles envoyées"</string>
     <string name="moon_help2_privacy_a">"Rien ne quitte le téléphone en local ; une copie ne part qu'après confirmation du développement.
 1. Photo et filtres locaux marchent hors ligne, sans écraser les originaux.
-2. Avec votre API, la copie confirmée va directement chez votre fournisseur ; conservation et facturation suivent le fournisseur.
-3. Sans API configurée, les photos ne quittent jamais le téléphone.
+2. Après confirmation du développement officiel, une copie va au serveur pour traitement en amont ; conservation 72 heures en amont, résultat gardé 7 jours sur le serveur pour récupération.
+3. Avec votre API, la copie va directement chez votre fournisseur.
 La localisation est retirée avant envoi, et aucune autorisation de localisation n'est demandée. Détails sur la page confidentialité."</string>
     <string name="moon_help2_telemetry_q">"Ce qu'envoie le rapport anonyme, et le couper"</string>
     <string name="moon_help2_telemetry_a">"Il envoie journaux d'erreurs et compteurs d'usage des recettes, jamais photos ni prompts.

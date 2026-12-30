@@ -274,7 +274,7 @@ internal class MoonTimelineRecycler(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val row = rows[position]) {
             is MoonTimelineRow.Header -> (holder as MonthHolder).apply {
-                title.text = row.month.title; count.text = "${row.month.count} 张"
+                title.text = row.month.title; count.text = MoonI18n.tr(context, "${row.month.count} 张")
             }
             is MoonTimelineRow.Photos -> (holder as PhotoRow).cards.forEachIndexed { i, card ->
                 card.bind(row.tiles.getOrNull(i))

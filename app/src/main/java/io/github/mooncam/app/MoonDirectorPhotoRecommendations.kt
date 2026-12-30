@@ -166,15 +166,15 @@ internal object MoonDirectorPhotoRecommendations {
                 }
         }
         fun label(value: String, size: Float, tint: Int) = TextView(context).apply {
-            text = value; textSize = size; setTextColor(tint)
+            text = MoonI18n.tr(context, value); textSize = size; setTextColor(tint)
         }
         shell.addView(label("⌄",22f,ink).apply {
             gravity = Gravity.CENTER
-            contentDescription = "关闭冲洗推荐"
+            contentDescription = MoonI18n.tr(context, "关闭冲洗推荐")
             minimumHeight = px(48)
             setOnClickListener { dialog.dismiss() }
         })
-        shell.addView(label("冲洗推荐",21f,ink).apply {
+        shell.addView(label(MoonI18n.tr(context, "冲洗推荐"),21f,ink).apply {
             androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
             setTypeface(typeface,android.graphics.Typeface.BOLD)
         })

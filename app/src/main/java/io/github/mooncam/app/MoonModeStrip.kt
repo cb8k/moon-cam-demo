@@ -61,22 +61,29 @@ class MoonModeStrip @JvmOverloads constructor(context: Context, attrs: Attribute
         val content = children.values.maxOf { label ->
             ceil(label.paint.measureText(label.text.toString().replace(' ',' ')) + dp(14f)).toInt()
         }
-        slotWidthPx = MoonModeMotion.slotWidth(measuredWidth,dp(48f).roundToInt(),dp(73f).roundToInt(),content)
+        slotWidthPx = MoonModeMotion.slotWidth(measuredWidth,dp(48f).roundToInt(),dp(112f).roundToInt(),content)
         children.values.forEach {
             it.measure(MeasureSpec.makeMeasureSpec(slotWidthPx,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(measuredHeight,MeasureSpec.EXACTLY))
         }
     }
     override fun onLayout(changed:Boolean,l:Int,t:Int,r:Int,b:Int) {
+        layoutChildren()
+        render()
+    }
+    // Selected mode centred; the whole strip translates with position
+    // (animation and finger drag alike) so neighbours and the peeking
+    // far mode move consistently with the swipe.
+    private fun layoutChildren() {
+        if (width <= 0) return
         children.forEach { (mode,child) ->
-            val center=MoonModeMotion.slotCenter(mode.toFloat(),width,slotWidthPx)
+            val center=MoonModeMotion.slotCenter(mode.toFloat(),width,slotWidthPx,position)
             val x=(center-child.measuredWidth/2f).roundToInt()
             child.layout(x,0,x+child.measuredWidth,height)
         }
-        render()
     }
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas)
-        val x=MoonModeMotion.slotCenter(position,width,slotWidthPx)
+        val x=width/2f // marker stays centred; labels slide under it
         val between=(abs(position-position.roundToInt())*2f).coerceIn(0f,1f)
         val half=dp(5.5f+4.5f*between)
         selectionMarker.set(x-half,dp(5f),x+half,dp(8f))
@@ -119,9 +126,11 @@ class MoonModeStrip @JvmOverloads constructor(context: Context, attrs: Attribute
         MoonModeMotion.settle(origin,distance,gestureStep(),cancelled)
 
     private fun render() {
+        layoutChildren()
         children.forEach { (mode,child) ->
             val near=(1f-abs(position-mode)).coerceIn(0f,1f)
-            child.alpha=.78f+.22f*near
+            // Far peeking mode dimmer than neighbours, still readable.
+            child.alpha=(1f-.16f*abs(position-mode)).coerceIn(.55f,1f)
             child.setTextColor(palette?.let {
                 androidx.core.graphics.ColorUtils.blendARGB(it.ink,it.accent,near)
             } ?: Color.rgb(255,255,255))

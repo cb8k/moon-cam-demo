@@ -28,18 +28,19 @@ import kotlin.math.roundToInt
 
 /** A single settings overlay with real subpages; the camera stays suspended between them. */
 internal class MoonSettingsPanel(private val c: Context, private val host: FrameLayout) {
-    // 三级层级（Otto 2026-12-23）：HOME 首页；SHOOTING/DEVELOP/STORAGE/
-    // APPEARANCE/SUPPORT 为五大类二级页（开源版）；其余为
-    // 三级页，parentPage 指向所属大类。SHOOT/VIDEO/USAGE 为旧页保留。
+    // 三级层级（Otto 2026-12-23）：HOME 首页；SHOOTING/DEVELOP/ACCOUNT/
+    // STORAGE/APPEARANCE/SUPPORT 为六大类二级页；其余为三级页，
+    // parentPage 指向所属大类，返回逐级回退。SHOOT/VIDEO/USAGE 为旧页
+    // 保留（状态恢复/深链），内容已并入所属大类。
     enum class Page(val title: Int, val parentPage: String? = null) {
         HOME(R.string.moon_nav_settings),
         SHOOTING(R.string.moon_nav_shooting, "HOME"), DEVELOP(R.string.moon_nav_develop, "HOME"),
-        STORAGE(R.string.moon_nav_storage, "HOME"),
+        ACCOUNT(R.string.moon_nav_account, "HOME"), STORAGE(R.string.moon_nav_storage, "HOME"),
         APPEARANCE(R.string.moon_nav_appearance, "HOME"), SUPPORT(R.string.moon_nav_support, "HOME"),
         SHOOT(R.string.moon_nav_shoot, "SHOOTING"), VIDEO(R.string.moon_nav_video, "SHOOTING"),
         CATEGORIES(R.string.moon_nav_categories, "DEVELOP"),
-        SERVICE(R.string.moon_nav_connection, "DEVELOP"),
-        USAGE(R.string.moon_nav_usage, "SUPPORT"),
+        SERVICE(R.string.moon_nav_connection, "ACCOUNT"), CLOUD(R.string.moon_nav_cloud, "ACCOUNT"),
+        USAGE(R.string.moon_nav_usage, "ACCOUNT"),
         PHOTO_DESTINATION(R.string.moon_nav_destination, "STORAGE"),
         HELP(R.string.moon_nav_help, "SUPPORT"), HELP_ANSWER(R.string.moon_nav_help_topic, "HELP"),
         ABOUT(R.string.moon_nav_about, "SUPPORT"),
@@ -70,9 +71,13 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     private fun line(icon: String, ink: Int = fg) = MoonLineIcon(icon, ink)
     private fun column() = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
     private fun text(value: String, size: Float = 14f, secondary: Boolean = false) = TextView(c).apply {
-        text = value; textSize = size; typeface = optical.type; setTextColor(if (secondary) muted else fg)
+        text = MoonI18n.tr(c, value); textSize = size; typeface = optical.type; setTextColor(if (secondary) muted else fg)
     }
     private fun panel() = optical.surface(optical.surface, 18, cardStroke)
+
+    /** 可点击元素统一按压反馈：底色之上叠波纹，与纯展示信息区分。 */
+    private fun pressable(base: Drawable): Drawable =
+        RippleDrawable(ColorStateList.valueOf(edge), base, GradientDrawable().apply { setColor(Color.WHITE) })
     
     private inner class Segments(labels: List<String>, private val onSelect: (Int) -> Unit) : FrameLayout(c) {
         private val thumb = View(c).apply {
@@ -178,9 +183,9 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 ViewCompatRowGroup(this)
             }
         }
-        fun label(s: String) { nameLabel.text = s }
-        fun value(s: String) { value.text = s; value.visibility = if (s.isBlank()) GONE else VISIBLE }
-        fun note(s: String) { note.text = s; note.visibility = if (s.isBlank()) GONE else VISIBLE }
+        fun label(s: String) { nameLabel.text = MoonI18n.tr(c, s) }
+        fun value(s: String) { value.text = MoonI18n.tr(c, s); value.visibility = if (s.isBlank()) GONE else VISIBLE }
+        fun note(s: String) { note.text = MoonI18n.tr(c, s); note.visibility = if (s.isBlank()) GONE else VISIBLE }
         fun mark(s: String?) {
             endIcon.visibility = if (s == null) GONE else VISIBLE
             endIcon.setImageDrawable(s?.let { line(it, if (it == "radio_on") accent else muted) })
@@ -191,9 +196,9 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             nameLabel.setTextColor(if (active) accent else fg)
             androidx.core.view.ViewCompat.setStateDescription(
                 this, when {
-                    missing -> "需要重新授权"
-                    active -> "已选"
-                    else -> "未选"
+                    missing -> MoonI18n.tr(c, "需要重新授权")
+                    active -> MoonI18n.tr(c, "已选")
+                    else -> MoonI18n.tr(c, "未选")
                 }
             )
         }
@@ -209,9 +214,9 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     private val root = column().apply { isFocusableInTouchMode = true }
     val back = ImageView(c).apply {
         setImageDrawable(line("back")); setPadding(n(13), n(13), n(13), n(13))
-        contentDescription = "返回"; isFocusable = true
+        contentDescription = MoonI18n.tr(c, "返回"); isFocusable = true
     }
-    private val title = text("设置", 22f).apply { typeface = optical.heading }
+    private val title = text(MoonI18n.tr(c, "设置"), 22f).apply { typeface = optical.heading }
     private val header = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
     private val scroll = ScrollView(c).apply { isFillViewport = true; overScrollMode = View.OVER_SCROLL_NEVER }
     private val body = column().apply { setPadding(n(21), n(5), n(21), n(24)) }
@@ -245,12 +250,14 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     private val privacyPage = Row(c.getString(R.string.moon_nav_privacy), "eye", secondary = "照片的去向与保留期限")
         .apply { setOnClickListener { privacyBackPage = page; show(Page.PRIVACY) } }
 
-    // 设置三级重构（Otto 2026-12-23）：首页只留日夜切换+五大类（开源版
-    // 自备 API 在冲洗与配方内），原二级页降三级。
+    // 设置三级重构（Otto 2026-12-23）：首页只留账号卡+日夜切换+六大类，
+    // 二级为大类分组列表，原二级页降三级。图标与首页其它元素不重复。
     private val catShooting = Row("拍摄与录像", "camera", secondary = "画质、构图线、导演、录像")
         .apply { setOnClickListener { show(Page.SHOOTING) } }
-    private val catDevelop = Row("冲洗与配方", "drop", secondary = "自备 API、方案库、分类、签名")
+    private val catDevelop = Row("冲洗与配方", "drop", secondary = "官方冲洗、方案库、分类、签名")
         .apply { setOnClickListener { show(Page.DEVELOP) } }
+    private val catAccount = Row("账号与点数", "wallet", secondary = "套餐、用量记录、自备 API")
+        .apply { setOnClickListener { show(Page.ACCOUNT) } }
     private val catStorage = Row("相册与存储", "folder", secondary = "保存位置、原片保留、恢复")
         .apply { setOnClickListener { show(Page.STORAGE) } }
     private val catAppearance = Row("外观与语言", "contrast", secondary = "主题、语言")
@@ -260,7 +267,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     /** 从存储/关于等页进入隐私/协议时，返回上一页而不是固定父级。 */
     private var privacyBackPage: Page = Page.SUPPORT
     private var agreementBackPage: Page = Page.SUPPORT
-    /** 进入用量相关页时通知 MainActivity 刷新用量数字。 */
+    /** 进入账号/用量相关页时通知 MainActivity 刷新用量数字。 */
     var onUsagePageShown: (() -> Unit)? = null
 
     fun backPage(): Page = when (page) {
@@ -271,9 +278,16 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         else -> page.parentPage?.let(Page::valueOf) ?: Page.HOME
     }
 
+    /** 额度页「重新注册」：确认与执行在 MainActivity（要弹确认框）。 */
+    var onCloudReregister: (() -> Unit)? = null
+    /** 查余额遇到 401 时通知 MainActivity 弹重新注册确认。 */
+    var onCloudAuthExpired: (() -> Unit)? = null
     val github = Row(c.getString(R.string.moon_github), "branch", "external", "@cb8k")
     val about = Row(c.getString(R.string.moon_nav_about), "info", secondary = "Moon-Cam ${MoonAbout.versionName(c)}")
     val checkUpdate = Row("检查更新", "update", secondary = "在 App 内下载并覆盖安装，原片与设置保留")
+    // 分享 App（Otto 2026-12-28）：国内直下稳定链接；Play 包不展示站外下载。
+    val shareApp = Row("分享 App", "share", "external", secondary = "国内直下链接，发给朋友直接装")
+    val copyDownloadLink = Row("复制下载链接", "link", secondary = MoonAbout.DOWNLOAD_URL)
     val feedback = Row("邮件反馈", "mail", "external", MoonAbout.FEEDBACK_EMAIL)
     val issues = Row("GitHub Issues", "issue", "external", "公开反馈与问题跟踪")
     val notices = Row("开源许可证", "seal", "external", "MIT 与第三方署名")
@@ -315,14 +329,14 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     val aiDirectResolution = Row(c.getString(R.string.moon_ai_direct_resolution_title), "resize", "down",
         secondary = c.getString(R.string.moon_ai_direct_resolution_note))
     val presets = Row(c.getString(R.string.moon_settings_ai_recipes), "layers")
-    val categorySwitches = Row("方案分类", "tags", secondary = "选择要显示的冲洗分类，关掉的不再出现")
+    val categorySwitches = Row(c.recipeCopy("方案分类"), "tags", secondary = c.recipeCopy("选择要显示的冲洗分类，关掉的不再出现"))
         .apply { setOnClickListener { show(Page.CATEGORIES) } }
     // 双格默认呈现（Otto 2026-12-24）：设置里常驻可见，不必点开双格条目找。
     // 与详情内双格/单格开关共用同一持久化（MoonDiptych.mode），任一处改
     // 全局生效；仅影响双格条目，单格条目永不受影响，不支持切分的双格
     // 条目自动按双格原样冲洗并在详情里提示。
-    val diptychDefault = Row("双格提示词默认呈现", "diptych",
-        secondary = "仅适用于双格照片的提示词：双格原样，或只取重构那一半做成单幅。单格方案不受影响")
+    val diptychDefault = Row(c.recipeCopy("双格提示词默认呈现"), "diptych",
+        secondary = c.recipeCopy("仅适用于双格照片的提示词：双格原样，或只取重构那一半做成单幅。单格方案不受影响"))
         .apply { setOnClickListener {
             MoonDiptych.load(c)
             MoonDiptych.save(c, if (MoonDiptych.mode == MoonDiptych.Mode.SINGLE)
@@ -332,7 +346,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
 
     private fun refreshDiptychRow() {
         MoonDiptych.load(c)
-        diptychDefault.value(if (MoonDiptych.mode == MoonDiptych.Mode.SINGLE) "单格" else "双格")
+        diptychDefault.value(c.recipeCopy(if (MoonDiptych.mode == MoonDiptych.Mode.SINGLE) "单格" else "双格"))
     }
     val watermark = Row("成片签名", "signature", secondary = "开启后 AI 成片提示词自动带签名，融入画面风格；本地滤镜与原片不动")
         .apply { setOnClickListener {
@@ -365,19 +379,46 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
 
 
     /** 分类开关页图标：整组与每个细分类各不相同，未知新分类用 tag。 */
+    // 图标映射跟新场景大类走（QA UI-08），不再整页落默认 tag。
     private fun categoryHeadIcon(top: String): String = when (top) {
-        "人像" -> "people"; "场景" -> "scenery"; "海报平面" -> "layout"
+        "人像写真" -> "people"; "美食餐饮" -> "food"; "夜景城市" -> "moon"
+        "舞台演出" -> "clapper"; "旅行风光" -> "scenery"; "产品与静物" -> "product"
+        "宠物" -> "paw"; "节日庆典" -> "lantern"; "汽车与机能" -> "compass"
         "双格" -> "split"; "风格实验" -> "flask"; else -> "tags_head"
     }
 
     private fun categoryIcon(child: String): String = when (child) {
-        "人物" -> "person"; "证件照与职业形象" -> "id_card"; "儿童" -> "balloon"
-        "美食" -> "food"; "近景" -> "flower"; "远景" -> "mountain"
-        "建筑空间" -> "building"; "宠物" -> "paw"; "封面海报" -> "poster"
-        "产品广告" -> "product"; "节日" -> "lantern"; "双格" -> "diptych"
-        "DIY发散" -> "wand"; "冲击风格" -> "bolt"; "修复" -> "bandage"
+        "人像写真" -> "person"; "人物" -> "user_spark"; "证件照与职业形象" -> "id_card"
+        "儿童家庭" -> "balloon"; "儿童" -> "balloon"
+        "美食餐饮" -> "food"; "美食" -> "food"; "夜景城市" -> "moon"
+        "舞台演出" -> "clapper"; "街头与旅行" -> "compass"; "风光自然" -> "mountain"
+        "近景" -> "flower"; "远景" -> "scenery"
+        "建筑空间" -> "building"; "产品与静物" -> "product"; "宠物" -> "paw"
+        "封面海报" -> "poster"; "产品广告" -> "poster"
+        "节日庆典" -> "lantern"; "节日" -> "lantern"; "汽车与机能" -> "rocket"
+        "双格" -> "diptych"
+        "DIY发散" -> "wand"; "冲击风格" -> "bolt"; "修复" -> "bandage"; "待复核" -> "eye"
         else -> "tag"
     }
+
+    /** 设置分类页计数口径：入口行与分类页行数同一分母（QA UI-08）。 */
+    private fun categoryCounts(): Pair<Int, Int> {
+        MoonRecipeSubjects.load(c)
+        val eligible = MoonRecipeSubjects.topGroups.flatMap { (top, _) ->
+            MoonRecipeSubjects.allChildrenOf(top)
+        }.filter { child ->
+            !MoonRecipeSubjects.isAuthorCode(child) ||
+                MoonAuthorPacks.info(child)?.available == true
+        }
+        return eligible.count { MoonRecipeSubjects.isGroupEnabled(it) } to eligible.size
+    }
+
+    /** 下载回调只在仍停在分类页时刷新，不把用户从别的页拽回来。 */
+    private fun refreshCategoriesIfCurrent() {
+        if (page == Page.CATEGORIES) show(Page.CATEGORIES)
+    }
+
+    private val authorDownloadAttempted = mutableSetOf<String>()
 
     /** 帮助页每个主题自己的图标，同页不重复。 */
     private fun helpTopicIcon(id: String): String = when (id) {
@@ -397,9 +438,8 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     }
 
     private fun refreshCategoryRow() {
-        MoonRecipeSubjects.load(c)
-        categorySwitches.value(
-            "${MoonRecipeSubjects.enabledGroups.size}/${MoonRecipeSubjects.groups.size} 开启")
+        val (on, total) = categoryCounts()
+        categorySwitches.value(c.getString(R.string.moon_category_on_count, on, total))
     }
 
     /**
@@ -411,15 +451,25 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     private fun renderCategories() {
         MoonRecipeSubjects.load(c)
         MoonAuthorPacks.ensureLoaded(c)
-        add(text("关掉不需要的分类，方案库和选方案时就不再出现，「全部」里也不会混进来。收藏和我的提示词不受影响，正在用的方案也不会被换掉。新分类默认开启；双格作者默认只开 Vaeen，其他作者开启后才下载他的提示词包，不开不占流量和空间。", 13f, true), 10)
-        if (MoonRecipeSubjects.enabledGroups.size < MoonRecipeSubjects.groups.size) {
-            group(null, Row("全部开启", "check_all", secondary = "恢复显示所有分类").apply {
+        // 已开启但未下载（下载中断后重启等）：进分类页自动补下载一次，
+        // 不让用户先关再开（QA UI-08）；失败后靠点按行重试，不循环。
+        MoonAuthorPacks.catalog()
+            .filter { !it.bundled && it.available &&
+                MoonRecipeSubjects.isGroupEnabled(it.code) &&
+                !MoonAuthorPacks.isLoaded(it.code) &&
+                MoonAuthorPacks.state(c, it.code) != MoonAuthorPacks.State.DOWNLOADING &&
+                authorDownloadAttempted.add(it.code) }
+            .forEach { MoonAuthorPacks.download(c, it.code) { refreshCategoriesIfCurrent() } }
+        add(text(c.recipeCopy("关掉不需要的分类，方案库和选方案时就不再出现，「全部」里也不会混进来。收藏和我的提示词不受影响，正在用的方案也不会被换掉。新分类默认开启；双格作者默认全部关闭，开启后才下载他的提示词包，不开不占流量和空间。"), 13f, true), 10)
+        val (onTotal, eligibleTotal) = categoryCounts()
+        if (onTotal < eligibleTotal) {
+            group(null, Row(c.recipeCopy("全部开启"), "check_all", secondary = c.recipeCopy("恢复显示所有分类")).apply {
                 setOnClickListener {
                     MoonRecipeSubjects.enableAllGroups(c)
                     // 全部开启含作者：未下载的作者包随即下载。
                     MoonAuthorPacks.catalog()
                         .filter { !it.bundled && it.available && !MoonAuthorPacks.isLoaded(it.code) }
-                        .forEach { MoonAuthorPacks.download(c, it.code) { show(Page.CATEGORIES) } }
+                        .forEach { MoonAuthorPacks.download(c, it.code) { refreshCategoriesIfCurrent() } }
                     show(Page.CATEGORIES)
                 }
             })
@@ -427,31 +477,33 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         MoonRecipeSubjects.topGroups.forEach { (top, _) ->
             val children = MoonRecipeSubjects.allChildrenOf(top)
             if (children.isEmpty()) return@forEach
-            val onCount = children.count { MoonRecipeSubjects.isGroupEnabled(it) }
-            val head = Row("$top · 整组", categoryHeadIcon(top), "radio",
-                secondary = "一键全开或全关这一组").apply {
+            // 整组分母只算可开启项（未上线作者不算），否则整组永远
+            // 判定未全开、点不出全关（QA UI-08）。
+            val eligible = children.filter { child ->
+                !MoonRecipeSubjects.isAuthorCode(child) ||
+                    MoonAuthorPacks.info(child)?.available == true
+            }
+            val onCount = eligible.count { MoonRecipeSubjects.isGroupEnabled(it) }
+            val allOn = eligible.isNotEmpty() && onCount == eligible.size
+            val head = Row("${c.recipeCopy(top)} · ${c.recipeCopy("整组")}", categoryHeadIcon(top), "radio",
+                secondary = c.recipeCopy("一键全开或全关这一组")).apply {
                 value(when {
-                    onCount == children.size -> "全开"
-                    onCount == 0 -> "全关"
-                    else -> "$onCount/${children.size} 开启"
+                    allOn -> c.recipeCopy("全开")
+                    onCount == 0 -> c.recipeCopy("全关")
+                    else -> c.getString(R.string.moon_category_on_count, onCount, eligible.size)
                 })
-                mark(if (onCount == children.size) "radio_on" else "radio")
-                selectionState(onCount == children.size)
+                mark(if (allOn) "radio_on" else "radio")
+                selectionState(allOn)
                 setOnClickListener {
-                    val target = onCount < children.size
-                    // 整组开启时未上线作者不跟着开（包还没导入，开了也下不了）；
-                    // 已上线未下载的作者随即下载。
-                    val targets = if (target) children.filter { child ->
-                        !MoonRecipeSubjects.isAuthorCode(child) ||
-                            MoonAuthorPacks.info(child)?.available == true
-                    } else children
+                    val target = !allOn
+                    val targets = if (target) eligible else children
                     if (!MoonRecipeSubjects.setGroupsEnabled(c, targets, target))
-                        Toast.makeText(c, "至少保留一个分类，不然方案库就空了", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(c, c.recipeCopy("至少保留一个分类，不然方案库就空了"), Toast.LENGTH_SHORT).show()
                     else if (target) targets
                         .filter { MoonRecipeSubjects.isAuthorCode(it) &&
                             MoonAuthorPacks.info(it)?.bundled != true &&
                             !MoonAuthorPacks.isLoaded(it) }
-                        .forEach { MoonAuthorPacks.download(c, it) { show(Page.CATEGORIES) } }
+                        .forEach { MoonAuthorPacks.download(c, it) { refreshCategoriesIfCurrent() } }
                     show(Page.CATEGORIES)
                 }
             }
@@ -459,27 +511,27 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 if (MoonRecipeSubjects.isAuthorCode(child)) authorRow(child)
                 else {
                     val on = MoonRecipeSubjects.isGroupEnabled(child)
-                    Row(child, categoryIcon(child), "radio").apply {
-                        value(if (on) "开启" else "关闭")
+                    Row(c.recipeCopy(child), categoryIcon(child), "radio").apply {
+                        value(c.recipeCopy(if (on) "开启" else "关闭"))
                         mark(if (on) "radio_on" else "radio")
                         selectionState(on)
                         alpha = if (on) 1f else .55f
                         setOnClickListener {
                             if (!MoonRecipeSubjects.setGroupEnabled(c, child, !on))
-                                Toast.makeText(c, "至少保留一个分类，不然方案库就空了", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(c, c.recipeCopy("至少保留一个分类，不然方案库就空了"), Toast.LENGTH_SHORT).show()
                             show(Page.CATEGORIES)
                         }
                     }
                 }
             }
-            group(top, head, *rows.toTypedArray())
+            group(c.recipeCopy(top), head, *rows.toTypedArray())
         }
         if (MoonAuthorPacks.hasDisabledCache(c)) {
-            group(null, Row("清理作者包缓存", "trash",
-                secondary = "删掉已关闭作者下载的提示词包，再开需重新下载").apply {
+            group(null, Row(c.recipeCopy("清理作者包缓存"), "trash",
+                secondary = c.recipeCopy("删掉已关闭作者下载的提示词包，再开需重新下载")).apply {
                 setOnClickListener {
                     val cleared = MoonAuthorPacks.clearDisabledCache(c)
-                    Toast.makeText(c, "已清理 $cleared 个作者包缓存", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(c, c.getString(R.string.moon_author_cache_cleared, cleared), Toast.LENGTH_SHORT).show()
                     show(Page.CATEGORIES)
                 }
             })
@@ -488,8 +540,8 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
 
     /**
      * 双格作者开关行（Otto 2026-12-23）：作者名+代码+条数+下载状态。
-     * 开启未下载作者即下载作者包；下载中/失败可重试；关闭保留缓存。
-     * 未上线作者（包还没导入）标注待上线，开关不可开、零下载。
+     * 开启未下载作者即下载作者包；已开启未下载点按补下载；下载中
+     * 再点可关闭；失败可重试；未上线标注待上线、零下载。
      */
     private fun authorRow(code: String): Row {
         val author = MoonAuthorPacks.info(code)
@@ -497,48 +549,56 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         val state = MoonAuthorPacks.state(c, code)
         val countText = when {
             author == null || author.count <= 0 -> ""
-            else -> " · ${author.count} 条"
+            else -> c.getString(R.string.moon_author_count, author.count)
         }
-        val stateText = when (state) {
+        val stateText = c.recipeCopy(when (state) {
             MoonAuthorPacks.State.READY -> if (author?.bundled == true) "随主包" else "已下载"
             MoonAuthorPacks.State.DOWNLOADING -> "下载中…"
             MoonAuthorPacks.State.FAILED -> "下载失败，点按重试"
-            MoonAuthorPacks.State.NOT_DOWNLOADED -> "未下载，开启后下载"
+            MoonAuthorPacks.State.NOT_DOWNLOADED ->
+                if (on) "已开启，未下载，点按下载" else "未下载，开启后下载"
             MoonAuthorPacks.State.UNAVAILABLE -> "待上线"
+        })
+        fun retryDownload() {
+            authorDownloadAttempted.remove(code)
+            MoonAuthorPacks.download(c, code) { ok ->
+                if (!ok) Toast.makeText(c, c.recipeCopy("下载失败，检查网络后重试"),
+                    Toast.LENGTH_SHORT).show()
+                refreshCategoriesIfCurrent()
+            }
+            show(Page.CATEGORIES)
         }
         return Row("${author?.name ?: code} $code", "person", "radio",
-            secondary = "双格作者$countText · $stateText").apply {
-            value(if (on) "开启" else "关闭")
+            secondary = c.getString(R.string.moon_author_secondary, countText, stateText)).apply {
+            value(c.recipeCopy(if (on) "开启" else "关闭"))
             mark(if (on) "radio_on" else "radio")
             selectionState(on)
             alpha = if (on) 1f else .55f
             setOnClickListener {
                 when {
                     state == MoonAuthorPacks.State.UNAVAILABLE ->
-                        Toast.makeText(c, "这个作者的提示词包还没上线", Toast.LENGTH_SHORT).show()
-                    state == MoonAuthorPacks.State.DOWNLOADING -> Unit
-                    state == MoonAuthorPacks.State.FAILED && on -> {
-                        MoonAuthorPacks.download(c, code) { ok ->
-                            if (!ok) Toast.makeText(c, "下载失败，检查网络后重试",
+                        Toast.makeText(c, c.recipeCopy("这个作者的提示词包还没上线"), Toast.LENGTH_SHORT).show()
+                    state == MoonAuthorPacks.State.DOWNLOADING && on -> {
+                        // 下载中可关闭：选择先关掉，下载完也不露面。
+                        if (!MoonRecipeSubjects.setGroupEnabled(c, code, false))
+                            Toast.makeText(c, c.recipeCopy("至少保留一个分类，不然方案库就空了"),
                                 Toast.LENGTH_SHORT).show()
-                            show(Page.CATEGORIES)
-                        }
+                        else Toast.makeText(c, c.recipeCopy("已关闭这个作者，下载完也不会出现"),
+                            Toast.LENGTH_SHORT).show()
                         show(Page.CATEGORIES)
                     }
+                    on && !MoonAuthorPacks.isLoaded(code) &&
+                        author?.bundled != true -> retryDownload()
                     else -> {
                         val target = !on
                         if (!MoonRecipeSubjects.setGroupEnabled(c, code, target)) {
-                            Toast.makeText(c, "至少保留一个分类，不然方案库就空了",
+                            Toast.makeText(c, c.recipeCopy("至少保留一个分类，不然方案库就空了"),
                                 Toast.LENGTH_SHORT).show()
+                            show(Page.CATEGORIES)
                         } else if (target && author?.bundled != true &&
                             !MoonAuthorPacks.isLoaded(code)) {
-                            MoonAuthorPacks.download(c, code) { ok ->
-                                if (!ok) Toast.makeText(c, "下载失败，检查网络后重试",
-                                    Toast.LENGTH_SHORT).show()
-                                show(Page.CATEGORIES)
-                            }
-                        }
-                        show(Page.CATEGORIES)
+                            retryDownload()
+                        } else show(Page.CATEGORIES)
                     }
                 }
             }
@@ -550,41 +610,45 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             setSingleLine(true)
             setText(MoonWatermark.text(c))
             setSelection(text.length)
-            hint = "如 Moon-Cam，留空只留月牙"
+            hint = MoonI18n.tr(c, "如 Moon-Cam，留空只留月牙")
             filters = arrayOf(android.text.InputFilter.LengthFilter(MoonWatermark.MAX_TEXT))
-            contentDescription = "签名文字"
-            setTextColor(fg); setHintTextColor(muted)
+            contentDescription = MoonI18n.tr(c, "签名文字")
+            setTextColor(0xfff2f2f2.toInt()); setHintTextColor(0xff8a8a92.toInt()) // 弹窗统一深色面
             isSaveEnabled = false
         }
         android.app.AlertDialog.Builder(c)
-            .setTitle("签名文字")
-            .setMessage("最多 ${MoonWatermark.MAX_TEXT} 个字，提示词里逐字原样落款。")
+            .setTitle(MoonI18n.tr(c, "签名文字"))
+            .setMessage(MoonI18n.tr(c, "最多 ${MoonWatermark.MAX_TEXT} 个字，提示词里逐字原样落款。"))
             .setView(input)
-            .setPositiveButton("保存") { _, _ ->
+            .setPositiveButton(MoonI18n.tr(c, "保存")) { _, _ ->
                 MoonWatermark.setText(c, input.text.toString())
                 refreshWatermarkRows()
             }
-            .setNegativeButton("取消", null)
+            .setNegativeButton(MoonI18n.tr(c, "取消"), null)
             .show()
     }
 
     private fun chooseWatermarkCorner() {
         val corners = MoonWatermark.Corner.entries
         android.app.AlertDialog.Builder(c)
-            .setTitle("签名位置")
+            .setTitle(MoonI18n.tr(c, "签名位置"))
             .setItems(corners.map { it.label }.toTypedArray()) { _, which ->
                 MoonWatermark.setCorner(c, corners[which])
                 refreshWatermarkRows()
             }
             .show()
     }
-    val service = Row("自备 API", "code", secondary = "使用自己的服务商密钥")
+    val service = Row("自备 API", "code", secondary = "高级 · 使用自己的密钥，不消耗点数")
     val provider = Row(c.getString(R.string.moon_profile_saved), "server")
     val visionProfile = Row(c.getString(R.string.moon_vision_profile_title), "scan", "next")
     val newProfile = Row(c.getString(R.string.moon_profile_add), "plus")
     val verifyProfile = Row(c.getString(R.string.moon_profile_verify), "shield_check")
     val activateProfile = Row(c.getString(R.string.moon_profile_use), "play")
     val useLocal = Row(c.getString(R.string.moon_profile_local), "phone_off")
+    val cloudMode = Row("官方冲洗", "cloud", secondary = "无需配置 API，按点数计费")
+    val cloudBalance = Row("点数余额", "wallet", secondary = "套餐与用量记录")
+    val cloudModel = Row("冲洗方式", "sliders")
+    val cloudRecharge = Row("购买点数", "cart", secondary = "支付宝支付")
     val model = Row(c.getString(R.string.moon_profile_model), "cpu")
     val profileAlias = EditText(c).apply {
         setSingleLine(true)
@@ -700,30 +764,30 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         isSaveEnabled = false
         setTextColor(fg); setHintTextColor(muted); textSize = 13f
         background = null
-        contentDescription = "API 密钥"
+        contentDescription = MoonI18n.tr(c, "API 密钥")
         setPadding(n(12), n(3), n(3), n(3))
     }
     private val eye = ImageView(c).apply {
-        contentDescription = "显示密钥"; setImageDrawable(line("eye")); setPadding(n(13), n(13), n(13), n(13))
+        contentDescription = MoonI18n.tr(c, "显示密钥"); setImageDrawable(line("eye")); setPadding(n(13), n(13), n(13), n(13))
         isFocusable = true
         setOnClickListener {
             val wasHidden = apiKey.transformationMethod is PasswordTransformationMethod
             apiKey.transformationMethod = if (wasHidden) null else PasswordTransformationMethod.getInstance()
             apiKey.setSelection(apiKey.length())
-            contentDescription = if (wasHidden) "隐藏密钥" else "显示密钥"
+            contentDescription = MoonI18n.tr(c, if (wasHidden) "隐藏密钥" else "显示密钥")
         }
     }
     val workspaceId = EditText(c).apply {
         setSingleLine(true)
-        hint = "百炼业务空间 ID（北京）"
-        contentDescription = "阿里云北京业务空间 ID"
+        hint = MoonI18n.tr(c, "百炼业务空间 ID（北京）")
+        contentDescription = MoonI18n.tr(c, "阿里云北京业务空间 ID")
         setTextColor(fg)
         setHintTextColor(muted)
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         isSaveEnabled = false
         visibility = View.GONE
     }
-    private val credentialsTitle = text("凭据", 13f, true)
+    private val credentialsTitle = text(MoonI18n.tr(c, "凭据"), 13f, true)
     private val credentialsLabel = Row("API 密钥", "key", null)
     private val officialProviderLink = Row("", "globe_link")
     private val officialBillingLink = Row("开通或管理 API 额度", "card", secondary = "在服务商官网操作")
@@ -760,8 +824,14 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     var page = Page.HOME
         private set
 
-    // The initial HOME render runs inside the constructor.
+    // The initial HOME render runs inside the constructor, so every field
+    // renderAccount() touches must be initialized before the init block.
     private val offsets = mutableMapOf<Page, Int>()
+    private var accountBusy = false
+    private var showResetPassword = false
+    // 重发验证码冷却截止时间（毫秒），服务器限频 60 秒，按钮同步倒计时。
+    private var resendCooldownUntil = 0L
+    private val accountDrafts = mutableMapOf<String, String>()
     private val opticalArt = optical.art()
     private val styleSwitch = Segments(listOf(c.getString(R.string.moon_style_modern), c.getString(R.string.moon_style_retro))) { if (it == 0) modern.performClick() else retro.performClick() }
     private val themeSwitch = Segments(listOf(c.getString(R.string.moon_settings_theme_system), c.getString(R.string.moon_settings_theme_light), c.getString(R.string.moon_settings_theme_dark))) {
@@ -822,7 +892,9 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     }
 
     private fun heading(s: String) {
-        val label = text(s, 12f, true).apply { typeface = optical.heading; letterSpacing = .14f }
+        val label = text(s, 12f, true).apply {
+            typeface = optical.heading; letterSpacing = .14f
+        }
         androidx.core.view.ViewCompat.setAccessibilityHeading(label, true)
         val rowLayout = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
         rowLayout.addView(View(c).apply { background = rounded(accent, 1) },
@@ -888,28 +960,38 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
     )
     // One topic per question, grouped by task. Variant differences live in this
     // list itself, so no entry can link to a page the build does not have.
-    private val topics = listOf(
+    private val topicsAll = listOf(
         Topic("first_shot", R.string.moon_help2_group_shoot, R.string.moon_help2_first_shot_q, R.string.moon_help2_first_shot_a, "先拍一张 离线 快门 原片存哪 first photo offline", setOf("原片", "拍摄")),
         Topic("director", R.string.moon_help2_group_shoot, R.string.moon_help2_director_q, R.string.moon_help2_director_a, "导演 构图 参考图 站姿 模板 实用线 director composition", setOf("拍摄", "导演"), guide = "director"),
         Topic("gesture", R.string.moon_help2_group_shoot, R.string.moon_help2_gesture_q, R.string.moon_help2_gesture_a, "箭头 手势 滤镜 上滑 下滑 横滑 横拍 抓拍 gesture swipe", setOf("拍摄", "滤镜"), guide = "gestures"),
         Topic("filters", R.string.moon_help2_group_shoot, R.string.moon_help2_filters_q, R.string.moon_help2_filters_a, "离线 滤镜 联网 上传 offline filter", setOf("滤镜", "原片", "隐私")),
         Topic("video", R.string.moon_help2_group_shoot, R.string.moon_help2_video_q, R.string.moon_help2_video_a, "录像 视频 帧率 清晰度 防抖 麦克风 没声音 无声 video sound", setOf("拍摄", "录像")),
         Topic("shutter", R.string.moon_help2_group_shoot, R.string.moon_help2_shutter_q, R.string.moon_help2_shutter_a, "快门 黑屏 镜头 权限 存储 倍率 变焦 分辨率 shutter zoom", setOf("拍摄", "故障")),
-        Topic("develop", R.string.moon_help2_group_develop, R.string.moon_help2_develop_q, R.string.moon_help2_develop_a, "冲洗 官方   发送 确认 Agent 回传 归档 外部 develop", setOf("冲洗", "原片"), deepLink = Page.DEVELOP),
+        Topic("develop", R.string.moon_help2_group_develop, R.string.moon_help2_develop_q, R.string.moon_help2_develop_a, "冲洗 官方 账号 点数 发送 确认 Agent 回传 归档 外部 develop", setOf("冲洗", "点数", "原片"), deepLink = Page.DEVELOP),
+        Topic("vs_api", R.string.moon_help2_group_develop, R.string.moon_help2_vs_api_q, R.string.moon_help2_vs_api_a, "官方 自备 API 区别 密钥 official api", setOf("冲洗", "API", "点数"), deepLink = Page.SERVICE),
         Topic("results", R.string.moon_help2_group_develop, R.string.moon_help2_results_q, R.string.moon_help2_results_a, "成片 结果 找不到 排队 暂停 对比 results compare", setOf("成片", "原片")),
         Topic("edit", R.string.moon_help2_group_develop, R.string.moon_help2_edit_q, R.string.moon_help2_edit_a, "继续改 二次生成 原图换方案 改当前成片 edit result", setOf("成片", "原片", "方案")),
         Topic("library_find", R.string.moon_help2_group_library, R.string.moon_help2_library_find_q, R.string.moon_help2_library_find_a, "方案库 分类 搜索 刷新 提示词库 library search refresh", setOf("方案")),
         Topic("import_prompt", R.string.moon_help2_group_library, R.string.moon_help2_import_q, R.string.moon_help2_import_a, "导入 提示词 自定义 桌面 快捷 粘贴 参考图 反推 import prompt", setOf("方案", "提示词")),
-        Topic("personal", R.string.moon_help2_group_library, R.string.moon_help2_personal_q, R.string.moon_help2_personal_a, "我的提示词 存哪 换机 同步 导出 personal prompts", setOf("方案", "提示词")),
+        Topic("personal", R.string.moon_help2_group_library, R.string.moon_help2_personal_q, R.string.moon_help2_personal_a, "我的提示词 存哪 换机 同步 导出 personal prompts", setOf("方案", "提示词", "账号")),
         Topic("favorites", R.string.moon_help2_group_library, R.string.moon_help2_favorites_q, R.string.moon_help2_favorites_a, "收藏 星标 封面 favorites cover", setOf("方案", "成片")),
-        Topic("api_config", R.string.moon_help2_group_develop, R.string.moon_help2_api_config_q, R.string.moon_help2_api_config_a, "自备 API 配置 密钥 阿里云 百炼 工作空间 服务商 api key", setOf("API", "冲洗"), deepLink = Page.SERVICE),
+        Topic("account_create", R.string.moon_help2_group_account, R.string.moon_help2_account_create_q, R.string.moon_help2_account_create_a, "创建账号 登录 注册 邮箱 密码 account sign in", setOf("账号", "点数"), deepLink = Page.ACCOUNT),
+        Topic("account_code", R.string.moon_help2_group_account, R.string.moon_help2_account_code_q, R.string.moon_help2_account_code_a, "验证码 收不到 垃圾箱 重发 code email", setOf("账号", "故障"), deepLink = Page.ACCOUNT),
+        Topic("account_restore", R.string.moon_help2_group_account, R.string.moon_help2_account_restore_q, R.string.moon_help2_account_restore_a, "换设备 重装 恢复 同步 restore new phone", setOf("账号", "点数", "方案"), deepLink = Page.ACCOUNT),
+        Topic("api_config", R.string.moon_help2_group_account, R.string.moon_help2_api_config_q, R.string.moon_help2_api_config_a, "自备 API 配置 密钥 阿里云 百炼 工作空间 服务商 api key", setOf("API", "冲洗"), deepLink = Page.SERVICE),
         Topic("privacy", R.string.moon_help2_group_trouble, R.string.moon_help2_privacy_q, R.string.moon_help2_privacy_a, "隐私 上传 定位 保留 72小时 privacy upload", setOf("隐私", "原片", "冲洗"), deepLink = Page.PRIVACY),
         Topic("telemetry", R.string.moon_help2_group_trouble, R.string.moon_help2_telemetry_q, R.string.moon_help2_telemetry_a, "匿名 上报 关闭 错误日志 用量计数 telemetry reporting", setOf("隐私", "故障"), deepLink = Page.ABOUT),
         Topic("crash", R.string.moon_help2_group_trouble, R.string.moon_help2_crash_q, R.string.moon_help2_crash_a, "闪退 卡住 报错 错误报告 重试 crash stuck", setOf("故障", "冲洗")),
         Topic("local_photo", R.string.moon_help2_group_trouble, R.string.moon_help2_local_photo_q, R.string.moon_help2_local_photo_a, "本机照片 导入 系统照片 权限 local photo permission", setOf("原片", "隐私")),
         Topic("update", R.string.moon_help2_group_trouble, R.string.moon_help2_update_q, R.string.moon_help2_update_a, "更新 版本 反馈 邮件 报错 update feedback", setOf("故障")),
     )
+    // Play channel: no off-Play payment help (Alipay buy / paid-missing).
+    private val topics get() = if (BuildConfig.PLAY_BUILD)
+        topicsAll.filter { it.id !in setOf("points_buy", "points_missing") } else topicsAll
     private var helpQuery = ""
+    private val helpHaystacks = HashMap<Int, String>()
+    private var helpRenderRunnable: Runnable? = null
+    private companion object { val WHITESPACE_REGEX = Regex("\\s+") }
     private var helpTopic = topics.first()
     private var helpOffset = 0
     private var helpDeepLinkReturn = false
@@ -944,9 +1026,16 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         show(Page.HELP_ANSWER)
     }
 
-    private fun helpStatusRow(): Row = Row(c.getString(R.string.moon_help2_status_api), "api_status",
-        secondary = c.getString(R.string.moon_help2_status_api_sub)).apply {
-        setOnClickListener { show(Page.SERVICE) }
+    private fun helpStatusRow(): Row = if (MoonAccount.isLoggedIn(c)) {
+        Row(c.getString(R.string.moon_help2_status_points), "points_status",
+            secondary = c.getString(R.string.moon_help2_status_points_sub)).apply {
+            setOnClickListener { show(Page.CLOUD) }
+        }
+    } else {
+        Row(c.getString(R.string.moon_help2_status_create), "user_spark",
+            secondary = c.getString(R.string.moon_help2_status_create_sub)).apply {
+            setOnClickListener { show(Page.ACCOUNT) }
+        }
     }
 
     private fun renderHelp() {
@@ -990,10 +1079,12 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                     insert(c.getString(section), entries, showSection = false)
                 }
             } else {
+                val terms = query.trim().split(WHITESPACE_REGEX).filter { it.isNotEmpty() }
                 val matches = topics.filter { q ->
-                    query.trim().split(Regex("\\s+")).all {
-                        "${c.getString(q.title)} ${c.getString(q.section)} ${q.words} ${c.getString(q.answer)}".contains(it, true)
+                    val haystack = helpHaystacks.getOrPut(q.title) {
+                        "${c.getString(q.title)} ${c.getString(q.section)} ${q.words} ${c.getString(q.answer)}"
                     }
+                    terms.all { haystack.contains(it, true) }
                 }
                 if (matches.isEmpty()) results.addView(text(c.getString(R.string.moon_help2_no_results), 14f, true))
                 else insert(c.getString(R.string.moon_help2_results_header), matches, showSection = true)
@@ -1004,7 +1095,9 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 helpQuery = s?.toString().orEmpty()
-                render(helpQuery)
+                input.removeCallbacks(helpRenderRunnable)
+                helpRenderRunnable = Runnable { render(helpQuery) }
+                input.postDelayed(helpRenderRunnable, 150)
             }
             override fun afterTextChanged(s: android.text.Editable?) = Unit
         })
@@ -1067,7 +1160,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             val target = android.graphics.RectF(left, (top * image.height - trimmedTop) / imageHeight,
                 right, (bottom * image.height - trimmedTop) / imageHeight)
             if (excerpt !== image) image.recycle()
-            if (count++ == 0) heading("实际操作")
+            if (count++ == 0) heading(MoonI18n.tr(c, "实际操作"))
             val guideCard = column().apply {
                 background = GradientDrawable().apply {
                     cornerRadius = n(16).toFloat()
@@ -1112,8 +1205,695 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         return count
     }
 
+    private var selectedPack = 1
+    private var cloudRefreshing = false
+    private var cloudLedgerFilter = 0 // 0 全部 1 扣点 2 退点 3 赠送
+    private var rechargeOrders: List<MoonAccount.Order>? = null
+    private var rechargeError: String? = null
+
+    private var lastAccountRefreshAt = 0L
+
+    private fun refreshCloudPage(quiet: Boolean = false) {
+        if (cloudRefreshing) return
+        cloudRefreshing = true
+        lastAccountRefreshAt = System.currentTimeMillis()
+        val accountAtStart = MoonAccount.email(c)
+        Thread {
+            // 已登录走账号接口：同时刷新 email_verified 与点数缓存，
+            // 后台手动通过验证后进设置页即可同步，不再停留在验证码 UI。
+            val result = runCatching {
+                if (MoonAccount.isLoggedIn(c)) MoonAccount.fetchBalance(c)
+                else MoonCloud.fetchBalance(c)
+            }
+            // A refresh started under account A must not land its orders or
+            // balance cache on account B after a logout/login in between.
+            if (MoonAccount.isLoggedIn(c) && MoonAccount.email(c) == accountAtStart) {
+                runCatching { MoonAccount.orders(c) }
+                    .onSuccess {
+                        if (MoonAccount.email(c) == accountAtStart) {
+                            rechargeOrders = it; rechargeError = null
+                        }
+                    }
+                    .onFailure {
+                        if (MoonAccount.email(c) == accountAtStart)
+                            rechargeError = it.message ?: "没查到充值记录。"
+                    }
+            }
+            root.post {
+                cloudRefreshing = false
+                // Stamp completion too: a slow (>10s) refresh re-rendering the
+                // page must not immediately trigger the next refresh forever.
+                lastAccountRefreshAt = System.currentTimeMillis()
+                val sessionDead = result.exceptionOrNull() is MoonCloud.AuthExpiredException &&
+                    MoonAccount.isLoggedIn(c) && MoonAccount.email(c) == accountAtStart
+                if (sessionDead) {
+                    MoonAccount.logout(c)
+                    rechargeOrders = null; rechargeError = null
+                }
+                show(page)
+                result.onFailure {
+                    when {
+                        sessionDead -> Toast.makeText(c,
+                            MoonI18n.tr(c, "登录过期了，已退出。重新登录后点数还在账号里。"), Toast.LENGTH_LONG).show()
+                        it is MoonCloud.AuthExpiredException -> onCloudAuthExpired?.invoke()
+                        !quiet -> Toast.makeText(c, MoonI18n.tr(c, it.message ?: "未能查询点数，请检查网络。"), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }.start()
+    }
+
+
+    private fun accountButton(label: String, action: () -> Unit) =
+        text(if (accountBusy) "$label…" else label, 14f).apply {
+        setTextColor(accentInk)
+        gravity = Gravity.CENTER
+        minHeight = n(50)
+        alpha = if (accountBusy) .55f else 1f
+        isEnabled = !accountBusy
+        contentDescription = if (accountBusy) MoonI18n.tr(c, "$label，处理中，稍候") else MoonI18n.tr(c, label)
+        background = pressable(rounded(accent, 14))
+        isFocusable = true
+        setOnClickListener { action() }
+    }
+
+    private fun accountField(hint: String, password: Boolean, numeric: Boolean = false) = EditText(c).apply {
+        accountDrafts[hint]?.let { setText(it); setSelection(it.length) }
+        addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, n: Int) {
+                accountDrafts[hint] = s?.toString().orEmpty()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        setSingleLine(true)
+        setHint(hint)
+        contentDescription = hint
+        setTextColor(fg); setHintTextColor(muted)
+        isSaveEnabled = false
+        inputType = when {
+            numeric -> InputType.TYPE_CLASS_NUMBER
+            password -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            else -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        if (password) transformationMethod = PasswordTransformationMethod.getInstance()
+        setPadding(n(14), n(10), n(14), n(10))
+        background = panel()
+    }
+
+    private fun runAccount(onSuccess: (String) -> Unit = {}, task: () -> String) {
+        if (accountBusy) return
+        accountBusy = true
+        show(page)
+        Thread {
+            val result = runCatching(task)
+            root.post {
+                accountBusy = false
+                if (result.isSuccess) onSuccess(result.getOrThrow())
+                show(page)
+                Toast.makeText(c, MoonI18n.tr(c, result.getOrElse { it.message ?: "未完成，请稍后再试。" }), Toast.LENGTH_LONG).show()
+                if (result.isSuccess) refreshCloudPage()
+            }
+        }.start()
+    }
+
+    private fun renderAccount() {
+        heading(MoonI18n.t(c, "登录 Moon-Cam", "Sign in to Moon-Cam"))
+        val card = column().apply {
+            background = panel(); clipToOutline = true
+            setPadding(n(20), n(18), n(20), n(18))
+        }
+        val email = MoonAccount.email(c)
+        if (!MoonAccount.isLoggedIn(c) || email == null) {
+            card.addView(text(MoonI18n.t(c, "本地胶片无需登录。登录后配方与点数随账号保留；新账号邮箱确认后发 10 点体验额度，同一设备只发一次。", "Local film needs no account. Sign in to keep recipes and credits with your account; new accounts get 10 welcome credits after email confirmation, once per device."), 14f, true)
+                .apply { setLineSpacing(n(3).toFloat(), 1f) })
+            val emailField = accountField(MoonI18n.t(c, "邮箱", "Email"), false)
+            val passwordField = accountField(MoonI18n.t(c, "密码（至少 6 位）", "Password (6+ characters)"), true)
+            card.addView(emailField, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(12) })
+            card.addView(passwordField, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+            val buttons = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+            buttons.addView(accountButton(if (accountBusy) MoonI18n.t(c, "处理中", "Working…") else MoonI18n.t(c, "登录", "Sign in")) {
+                runAccount {
+                    val points = MoonAccount.login(c, emailField.text.toString(), passwordField.text.toString())
+                    MoonPromptSync.syncNow(c)
+                    "已登录。余额 $points 点。"
+                }
+            }, LinearLayout.LayoutParams(0, -2, 1f).also { it.marginEnd = n(8) })
+            buttons.addView(accountButton(MoonI18n.t(c, "创建账号", "Create account")) {
+                runAccount(onSuccess = { message ->
+                    if (!MoonAccount.emailVerified(c) && message.contains("验证码已发"))
+                        resendCooldownUntil = System.currentTimeMillis() + 60_000
+                }) {
+                    val message = MoonAccount.register(c, emailField.text.toString(), passwordField.text.toString())
+                    MoonPromptSync.syncNow(c)
+                    message
+                }
+            }, LinearLayout.LayoutParams(0, -2, 1f).also { it.marginStart = n(8) })
+            card.addView(buttons, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(12) })
+            card.addView(accountButton(if (showResetPassword) MoonI18n.t(c, "收起找回密码", "Hide password reset") else MoonI18n.t(c, "忘记密码", "Forgot password")) {
+                showResetPassword = !showResetPassword; show(page)
+            }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+            if (showResetPassword) {
+                val resetCodeField = accountField("邮箱验证码（6 位）", false, numeric = true)
+                val newPasswordField = accountField("新密码（至少 6 位）", true)
+                card.addView(text(MoonI18n.tr(c, "验证码发到上面填的邮箱，10 分钟内有效。"), 13f, true),
+                    LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+                card.addView(accountButton(MoonI18n.tr(c, "发送验证码")) {
+                    runAccount { MoonAccount.sendResetCode(emailField.text.toString()) }
+                }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+                card.addView(resetCodeField, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+                card.addView(newPasswordField, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+                card.addView(accountButton(MoonI18n.tr(c, "重设密码")) {
+                    runAccount {
+                        val message = MoonAccount.resetPassword(emailField.text.toString(),
+                            resetCodeField.text.toString(), newPasswordField.text.toString())
+                        showResetPassword = false
+                        message
+                    }
+                }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+            }
+        } else {
+            card.addView(text(email, 17f))
+            card.addView(text(MoonCloud.cachedPoints(c)?.let { "剩余 $it 点" } ?: "点数未查询", 15f, true)
+                .apply { typeface = android.graphics.Typeface.MONOSPACE },
+                LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(4) })
+            card.addView(text(MoonI18n.t(c, "点数与提示词方案随账号保存。登录、启动与配方变更后自动同步；两边改了同一套时两份都保留，不覆盖。", "Credits and recipes are saved with your account and sync automatically. If both sides changed the same recipe, both copies are kept."),
+                13f, true).apply { setLineSpacing(n(3).toFloat(), 1f) },
+                LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(6) })
+            card.addView(text(MoonPromptSync.statusText(c), 13f, true),
+                LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(6) })
+            if (!MoonAccount.emailVerified(c)) {
+                card.addView(text(MoonI18n.tr(c, "验证码已发到 $email，请去邮箱查看，填到下面确认。没收到看一下垃圾箱。确认后 10 点到账，验证码 10 分钟内有效。"),
+                    13f, true).apply { setLineSpacing(n(3).toFloat(), 1f) },
+                    LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+                val codeField = accountField("邮箱验证码（6 位）", false, numeric = true)
+                card.addView(codeField, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+                val verifyButtons = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+                verifyButtons.addView(accountButton(MoonI18n.tr(c, "确认邮箱")) {
+                    runAccount { MoonAccount.verifyEmail(c, codeField.text.toString()) }
+                }, LinearLayout.LayoutParams(0, -2, 1f).also { it.marginEnd = n(8) })
+                val cooldownLeft = ((resendCooldownUntil - System.currentTimeMillis() + 999) / 1000).toInt()
+                val resendButton = accountButton(
+                    if (cooldownLeft > 0) "重发验证码（${cooldownLeft} 秒）" else "重发验证码") {
+                    if (System.currentTimeMillis() >= resendCooldownUntil) {
+                        runAccount(onSuccess = { message ->
+                            if (message.contains("验证码已发"))
+                                resendCooldownUntil = System.currentTimeMillis() + 60_000
+                        }) {
+                            MoonAccount.sendVerifyCode(c)
+                        }
+                    }
+                }
+                if (cooldownLeft > 0) {
+                    resendButton.isEnabled = false
+                    resendButton.alpha = .55f
+                    // 倒计时每秒刷新按钮文案，到 0 恢复可点；按钮已离屏则停。
+                    lateinit var tick: Runnable
+                    tick = Runnable {
+                        if (resendButton.parent == null) return@Runnable
+                        val left = ((resendCooldownUntil - System.currentTimeMillis() + 999) / 1000).toInt()
+                        if (left > 0) {
+                            resendButton.text = MoonI18n.tr(c, "重发验证码（${left} 秒）")
+                            resendButton.postDelayed(tick, 1000)
+                        } else {
+                            resendButton.text = MoonI18n.tr(c, "重发验证码")
+                            resendButton.isEnabled = !accountBusy
+                            resendButton.alpha = if (accountBusy) .55f else 1f
+                        }
+                    }
+                    resendButton.postDelayed(tick, 1000)
+                }
+                verifyButtons.addView(resendButton,
+                    LinearLayout.LayoutParams(0, -2, 1f).also { it.marginStart = n(8) })
+                card.addView(verifyButtons, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+            }
+            card.addView(accountButton(if (accountBusy) MoonI18n.t(c, "同步中", "Syncing…") else MoonI18n.t(c, "立即同步配方", "Sync recipes now")) {
+                runAccount {
+                    val result = MoonPromptSync.syncBlocking(c)
+                    "同步完成。账号与本机共 ${result.mergedCount} 套，新合并 ${result.addedFromAccount} 套。"
+                }
+            }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(12) })
+            card.addView(accountButton(MoonI18n.t(c, "退出登录", "Sign out")) {
+                MoonAccount.logout(c)
+                rechargeOrders = null; rechargeError = null
+                accountDrafts.clear()
+                Toast.makeText(c, MoonI18n.tr(c, "已退出。点数与方案仍保存在账号中。"), Toast.LENGTH_LONG).show()
+                show(page)
+            }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+            card.addView(accountButton(MoonI18n.t(c, "删除账号", "Delete account")) {
+                val pwField = accountField(MoonI18n.t(c, "输入密码确认删除", "Enter password to confirm"), true)
+                val box = column().apply { setPadding(n(20), n(8), n(20), n(4)) }
+                box.addView(text(MoonI18n.t(c,
+                    "删除后账号、剩余点数、冲洗任务、服务器成片与同步配方全部删除，不可恢复。本机已保存的照片不受影响。",
+                    "Your account, remaining credits, developing tasks, server results and synced recipes will be permanently deleted. Photos saved on this device are not touched."), 13f, true))
+                box.addView(pwField, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(12) })
+                android.app.AlertDialog.Builder(c)
+                    .setTitle(MoonI18n.t(c, "删除账号？", "Delete account?"))
+                    .setView(box)
+                    .setNegativeButton(MoonI18n.t(c, "取消", "Cancel"), null)
+                    .setPositiveButton(MoonI18n.t(c, "永久删除", "Delete permanently")) { _, _ ->
+                        runAccount {
+                            MoonAccount.deleteAccount(c, pwField.text.toString())
+                            rechargeOrders = null; rechargeError = null; accountDrafts.clear()
+                            MoonI18n.t(c, "账号已删除。", "Your account has been deleted.")
+                        }
+                    }.show()
+            }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+        }
+        add(card, 12)
+    }
+
+
+    private var rechargeCreating = false
+
+    private fun startRecharge(packPoints: Int) {
+        if (rechargeCreating) {
+            Toast.makeText(c, MoonI18n.tr(c, "订单正在创建，稍候。"), Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!MoonAccount.isLoggedIn(c)) {
+            Toast.makeText(c, MoonI18n.tr(c, "请先在账号与点数里登录，点数将计入账号。"), Toast.LENGTH_LONG).show()
+            return
+        }
+        rechargeCreating = true
+        Toast.makeText(c, MoonI18n.tr(c, "正在创建订单…"), Toast.LENGTH_SHORT).show()
+        Thread {
+            val result = runCatching { MoonAccount.createOrder(c, packPoints) }
+            root.post {
+                rechargeCreating = false
+                result.onSuccess { showPayDialog(it) }
+                    .onFailure { Toast.makeText(c, MoonI18n.tr(c, it.message ?: "订单创建失败，请稍后再试。"), Toast.LENGTH_LONG).show() }
+            }
+        }.start()
+    }
+
+    private fun showPayDialog(order: MoonAccount.Order) {
+        val content = column().apply { setPadding(n(24), n(18), n(24), n(8)) }
+        content.addView(text(MoonI18n.tr(c, "应付 ¥${order.amountYuan}"), 19f).apply {
+            gravity = Gravity.CENTER; typeface = android.graphics.Typeface.MONOSPACE
+        })
+        content.addView(text(MoonI18n.tr(c, "支付宝扫码付款"), 13f, true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(4) })
+        content.addView(text(MoonI18n.tr(c, "${order.points} 点 · 订单 ${order.id}\n金额须一分不差，尾数用于对账，勿改金额。"), 13f, true)
+            .apply { gravity = Gravity.CENTER; setLineSpacing(n(3).toFloat(), 1f) },
+            LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(6) })
+        val qr = runCatching {
+            c.assets.open("alipay-qr.png").use { android.graphics.BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+        if (qr != null) {
+            content.addView(ImageView(c).apply {
+                setImageBitmap(qr)
+                adjustViewBounds = true
+                contentDescription = MoonI18n.tr(c, "支付宝收款码")
+            }, LinearLayout.LayoutParams(n(240), n(240)).also {
+                it.gravity = Gravity.CENTER_HORIZONTAL; it.topMargin = n(12)
+            })
+        }
+        content.addView(text(
+            MoonI18n.tr(c, "1. 用支付宝扫码，按应付金额付款，金额一分不差，勿改尾数。\n") +
+                MoonI18n.tr(c, "2. 付完点下面「我已付款」，进入核对。\n") +
+                MoonI18n.tr(c, "3. 核对中勿重复付款。到账后点数自动计入，通常 1–3 分钟。"),
+            13f, true).apply { setLineSpacing(n(4).toFloat(), 1f) },
+            LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(12) })
+        content.addView(text(MoonI18n.tr(c, "超过 30 分钟未到账，附订单号 ${order.id} 邮件联系 kinggoer@gmail.com。"),
+            12f, true).apply { setLineSpacing(n(3).toFloat(), 1f) },
+            LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(8) })
+        android.app.AlertDialog.Builder(c)
+            .setView(content)
+            .setNegativeButton(MoonI18n.tr(c, "先不付了"), null)
+            .setNeutralButton(MoonI18n.tr(c, "复制订单号")) { _, _ -> copyOrderId(order) }
+            .setPositiveButton(MoonI18n.tr(c, "我已付款")) { _, _ -> checkOrderPaid(order) }
+            .show()
+    }
+
+    private fun copyOrderId(order: MoonAccount.Order) {
+        val clipboard = c.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("订单号", order.id))
+        Toast.makeText(c, MoonI18n.tr(c, "订单号已复制。"), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun checkOrderPaid(order: MoonAccount.Order) {
+        val statusText = text(MoonI18n.tr(c, "核对中，勿重复付款。\n订单 ${order.id} · ¥${order.amountYuan} · ${order.points} 点\n到账后自动加点。"),
+            14f, true).apply { setLineSpacing(n(4).toFloat(), 1f) }
+        var closedByUser = false
+        val waiting = android.app.AlertDialog.Builder(c)
+            .setTitle(MoonI18n.tr(c, "等待到账确认"))
+            .setView(statusText.apply { setPadding(n(24), n(16), n(24), n(8)) })
+            .setNegativeButton(MoonI18n.tr(c, "先关掉，稍后刷新余额")) { _, _ -> closedByUser = true }
+            .setCancelable(false)
+            .show()
+        Thread {
+            var paid = false
+            var everReachedServer = false
+            // Hard 3-minute deadline, not 36 attempts: one slow request can
+            // take the full 60s read timeout, so attempt-counting could keep
+            // this dialog polling for half an hour.
+            val deadline = System.currentTimeMillis() + 180_000
+            var attempt = 0
+            while (!closedByUser && System.currentTimeMillis() < deadline) {
+                attempt++
+                val status = runCatching { MoonAccount.orderStatus(c, order.id).status }.getOrNull()
+                if (status != null) everReachedServer = true
+                if (status == "paid") { paid = true; break }
+                root.post {
+                    if (waiting.isShowing) statusText.text =
+                        MoonI18n.tr(c, "核对中，勿重复付款。（第 $attempt 次）\n订单 ${order.id} · ¥${order.amountYuan} · ${order.points} 点\n到账后自动加点。")
+                }
+                Thread.sleep(5_000)
+            }
+            root.post {
+                if (waiting.isShowing) waiting.dismiss()
+                if (paid) {
+                    Toast.makeText(c, MoonI18n.tr(c, "到账确认，${order.points} 点已计入账号。"), Toast.LENGTH_LONG).show()
+                    refreshCloudPage()
+                } else if (!closedByUser) {
+                    android.app.AlertDialog.Builder(c)
+                        .setTitle(MoonI18n.tr(c, "超时未匹配"))
+                        .setMessage(
+                            if (!everReachedServer)
+                                MoonI18n.tr(c, "订单 ${order.id} · ¥${order.amountYuan}。\n\n这 3 分钟一直连不上服务器，没法确认到账，不代表没到账。勿重复付款，检查网络后再核对一次，或稍后在点数页刷新余额。")
+                            else
+                                MoonI18n.tr(c, "订单 ${order.id} · ¥${order.amountYuan}，还没匹配到到账记录。\n\n到账确认可能延迟，勿重复付款。可以再核对一次，或稍后在点数页刷新余额。\n\n超过 30 分钟未到账，附订单号邮件联系 kinggoer@gmail.com。")
+                        )
+                        .setNegativeButton(MoonI18n.tr(c, "关闭"), null)
+                        .setNeutralButton(MoonI18n.tr(c, "复制订单号")) { _, _ -> copyOrderId(order) }
+                        .setPositiveButton(MoonI18n.tr(c, "再核对一次")) { _, _ -> checkOrderPaid(order) }
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    private fun renderCloud() {
+        val points = MoonCloud.cachedPoints(c)
+        val perShot = MoonCloud.pointsFor(c)
+        val card = column().apply {
+            background = panel(); clipToOutline = true
+            setPadding(n(20), n(18), n(20), n(18))
+        }
+        card.addView(text(MoonI18n.t(c, "剩余点数", "Credits left"), 13f, true).apply { letterSpacing = .06f })
+        card.addView(text(if (points != null) MoonI18n.t(c, "$points 点", "$points credits") else MoonI18n.t(c, "未查询", "Not checked"), 34f).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            includeFontPadding = false
+        }, LinearLayout.LayoutParams(-2, -2).also { it.topMargin = n(6) })
+        card.addView(text(
+            when {
+                !MoonCloud.enabled(c) -> "官方冲洗未开启。创建账号并确认邮箱后发 10 点体验额度（同一设备一次），无需配置 API。"
+                points != null -> "约值 ¥${"%.2f".format(points * 0.398)}（按 50 点套餐价折算）。按当前 ${MoonCloud.model(c).label} · ${MoonCloud.resolution(c)}（$perShot 点/张，约 ¥${"%.2f".format(perShot * 0.398)}/张），约可冲 ${points / perShot} 张。点数不过期，失败自动退点。"
+                else -> "刷新以查询余额。"
+            }, 13f, true
+        ).apply { setLineSpacing(n(3).toFloat(), 1f) },
+            LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(6) })
+        card.addView(text(if (cloudRefreshing) MoonI18n.t(c, "查询中…", "Checking…") else MoonI18n.t(c, "刷新余额", "Refresh balance"), 14f).apply {
+            setTextColor(accentInk)
+            gravity = Gravity.CENTER
+            minHeight = n(50)
+            alpha = if (cloudRefreshing) .55f else 1f
+            isEnabled = !cloudRefreshing
+            background = pressable(rounded(accent, 14))
+            isFocusable = true
+            setOnClickListener { refreshCloudPage() }
+        }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(14) })
+        add(card, 12)
+
+        val monthStart = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.DAY_OF_MONTH, 1)
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val monthEntries = MoonCloudLedger.entries(c).filter { it.atMillis >= monthStart }
+        group("本月", Row("本月点数变动", "chart", null, "记录保存在本机，点按看明细").apply {
+            value("${monthEntries.size} 条 · ${monthEntries.sumOf { it.delta }} 点")
+            setOnClickListener {
+                val fmt = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
+                val lines = monthEntries.take(30).map {
+                    "${fmt.format(java.util.Date(it.atMillis))}  ${it.modelLabel} ${it.resolution}  " +
+                        "${if (it.delta > 0) "+" else ""}${it.delta} 点 · ${it.status}"
+                }
+                android.app.AlertDialog.Builder(c).setTitle(MoonI18n.tr(c, "本月点数变动"))
+                    .setMessage(if (lines.isEmpty()) MoonI18n.tr(c, "本月还没有点数变动记录。") else lines.joinToString("\n"))
+                    .setPositiveButton(MoonI18n.tr(c, "知道了"), null).show()
+            }
+        })
+        if (BuildConfig.PLAY_BUILD) {
+            // Purchasable cards appear only when Play returns real
+            // localized prices (products configured + merchant live);
+            // until then balance/welcome-credit note only, no dead buttons
+            // and no hardcoded dollar prices.
+            heading(MoonI18n.t(c, "点数套餐", "Credit packs"))
+            val prices = MoonPlayBilling.cachedPrices
+            if (prices.isNullOrEmpty()) {
+                add(text(MoonI18n.t(c,
+                    "点数长期有效，冲洗失败自动退回。Google Play 内购即将开放；现在可用新账号体验额度冲洗。",
+                    "Credits never expire and failed develops are refunded automatically. Google Play purchases are coming soon; new accounts can develop with the welcome credits."), 13f, true), 10)
+                MoonPlayBilling.queryPrices(c) { found ->
+                    if (found.isNotEmpty() && page == Page.CLOUD) show(Page.CLOUD)
+                }
+            } else {
+                MoonPlayBilling.PRODUCTS.forEach { (_, packPoints) ->
+                    val price = prices[packPoints] ?: return@forEach
+                    val packCard = LinearLayout(c).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(n(18), n(14), n(18), n(14))
+                        background = pressable(panel()); clipToOutline = true; isFocusable = true
+                        setOnClickListener {
+                            (c as? android.app.Activity)?.let { MoonPlayBilling.buy(it, packPoints) }
+                        }
+                    }
+                    val words = column()
+                    words.addView(text(MoonI18n.t(c, "$packPoints 点", "$packPoints credits"), 16.5f).apply { typeface = optical.heading })
+                    words.addView(text(MoonI18n.t(c, "通过 Google Play 购买", "Buy via Google Play"), 13f, true))
+                    packCard.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
+                    packCard.addView(text(price, 16.5f).apply { typeface = optical.heading })
+                    add(packCard, 12)
+                }
+                add(text(MoonI18n.t(c, "点数长期有效，冲洗失败自动退回。", "Credits never expire. Failed develops are refunded automatically."), 13f, true), 10)
+            }
+        } else {
+        heading(MoonI18n.tr(c, "点数套餐"))
+        val packs = listOf(Triple(10, "¥4.9", "5 张高清或 10 张极速"), Triple(50, "¥19.9", "25 张高清或 50 张极速"), Triple(200, "¥59", "100 张高清或 200 张极速"))
+        packs.forEachIndexed { index, (packPoints, price, tag) ->
+            val selected = index == selectedPack
+            val packCard = LinearLayout(c).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(n(18), n(14), n(18), n(14))
+                background = pressable(if (selected) rounded(accentSoft, 18, accent) else panel())
+                clipToOutline = true
+                isFocusable = true
+                isSelected = selected
+                androidx.core.view.ViewCompat.setStateDescription(this, if (selected) "已选" else "未选")
+                setOnClickListener {
+                    selectedPack = index
+                    show(Page.CLOUD)
+                    startRecharge(packPoints)
+                }
+            }
+            val words = column()
+            words.addView(text(MoonI18n.tr(c, "$packPoints 点"), 16.5f).apply {
+                typeface = optical.heading
+                if (selected) setTextColor(accent)
+            })
+            words.addView(text(
+                "$tag · 约 ¥${"%.2f".format(price.removePrefix("¥").toDouble() / packPoints)}/点",
+                13f, !selected
+            ).apply {
+                if (selected) setTextColor(accent)
+            })
+            packCard.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
+            packCard.addView(text(price, 16.5f).apply {
+                typeface = optical.heading
+                if (selected) setTextColor(accent)
+            })
+            add(packCard, 12)
+        }
+        add(text(MoonI18n.tr(c, "支付宝扫码支付，金额尾数用于对账。到账后点数自动计入。点数长期有效，冲洗失败自动退回。"), 13f, true), 10)
+        }
+
+        if (!BuildConfig.PLAY_BUILD) {
+        heading(MoonI18n.tr(c, "充值记录"))
+        when {
+            !MoonAccount.isLoggedIn(c) -> {
+                val emptyCard = column().apply {
+                    background = panel(); clipToOutline = true
+                    setPadding(n(18), n(16), n(18), n(16))
+                }
+                emptyCard.addView(text(MoonI18n.tr(c, "登录账号后，这里显示每笔充值的金额、点数和到账状态。"), 14f, true)
+                    .apply { setLineSpacing(n(3).toFloat(), 1f) })
+                add(emptyCard, 10)
+            }
+            rechargeOrders == null && rechargeError == null -> {
+                val emptyCard = column().apply {
+                    background = panel(); clipToOutline = true
+                    setPadding(n(18), n(16), n(18), n(16))
+                }
+                emptyCard.addView(text(MoonI18n.tr(c, "正在查询充值记录…"), 14f, true))
+                add(emptyCard, 10)
+            }
+            rechargeOrders.isNullOrEmpty() -> {
+                val emptyCard = column().apply {
+                    background = panel(); clipToOutline = true
+                    setPadding(n(18), n(16), n(18), n(16))
+                }
+                emptyCard.addView(text(
+                    rechargeError ?: "暂无充值记录。购买点数后，每笔订单会记在这里。",
+                    14f, true).apply { setLineSpacing(n(3).toFloat(), 1f) })
+                add(emptyCard, 10)
+            }
+            else -> {
+                val format = java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA)
+                group(null, *rechargeOrders!!.map { order ->
+                    val at = if (order.status == "paid" && order.paidAt > 0) order.paidAt else order.createdAt
+                    Row(
+                        "${order.points} 点 · ¥${order.amountYuan}",
+                        "order_receipt", null,
+                        (if (at > 0) "${format.format(java.util.Date(at))} · " else "") + "订单 ${order.id}"
+                    ).apply {
+                        value(when (order.status) {
+                            "paid" -> "已到账"
+                            "pending" -> "待确认"
+                            else -> order.status
+                        })
+                    }
+                }.toTypedArray())
+            }
+        }
+
+        }
+        if (!BuildConfig.PLAY_BUILD && MoonAccount.autoConfirmOwner(c) != false) {
+        heading(MoonI18n.tr(c, "到账自动确认（收款方）"))
+        val autoCard = column().apply {
+            background = panel(); clipToOutline = true
+            setPadding(n(20), n(18), n(20), n(18))
+        }
+        val listenerOk = MoonAutoConfirm.listenerGranted(c)
+        autoCard.addView(text(
+            MoonI18n.tr(c, "仅收款方本人手机开启。开启后监听支付宝到账通知、只取金额，按尾数自动确认订单加点；其他通知内容不上传。\n") +
+                MoonI18n.tr(c, "状态：") + MoonI18n.tr(c, when {
+                    !MoonAutoConfirm.enabled(c) -> "未开启"
+                    listenerOk && MoonAutoConfirm.hasSecret(c) -> "已开启"
+                    else -> "已开启（待齐，未生效）"
+                }) + " · " +
+                MoonI18n.tr(c, "通知授权") + MoonI18n.tr(c, if (listenerOk) "已给" else "未给") + " · " +
+                MoonI18n.tr(c, "设备密钥") + MoonI18n.tr(c, if (MoonAutoConfirm.hasSecret(c)) "已绑定" else "未绑定"),
+            13f, true).apply { setLineSpacing(n(3).toFloat(), 1f) })
+        autoCard.addView(accountButton(MoonI18n.tr(c, "生成并绑定设备密钥")) {
+            runAccount { MoonAutoConfirm.generateAndBind(c) }
+        }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(12) })
+        autoCard.addView(accountButton(MoonI18n.tr(c, "打开通知监听授权")) {
+            runCatching {
+                c.startActivity(android.content.Intent(
+                    android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }.onFailure {
+                Toast.makeText(c, MoonI18n.tr(c, "打不开系统授权页，去系统设置里搜「通知使用权」。"), Toast.LENGTH_LONG).show()
+            }
+        }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+        autoCard.addView(accountButton(
+            if (MoonAutoConfirm.enabled(c)) "停用到账自动确认" else "启用到账自动确认") {
+            val next = !MoonAutoConfirm.enabled(c)
+            MoonAutoConfirm.setEnabled(c, next)
+            Toast.makeText(c,
+                if (next) "已启用。密钥绑定和通知授权都齐了才会自动确认。"
+                else "已停用。到账订单回到人工核对。",
+                Toast.LENGTH_LONG).show()
+            show(Page.CLOUD)
+        }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(10) })
+        add(autoCard, 12)
+        }
+
+        group("扣点规则",
+            Row("快速冲洗（默认）", "timer", null, "约 25 秒出图").apply { value("1 点/张") },
+            Row("精修冲洗", "gem", null, "约 1 分钟 · 1K/2K/4K").apply { value("1–3 点/张") },
+            Row("备用冲洗", "backup", null, "约 25 秒").apply { value("2 点/张") }
+        )
+
+        heading(MoonI18n.tr(c, "分享相册"))
+        val albumRow = Row("我的分享相册", "album_share", secondary = "成片成册，链接交付。相册保留 30 天。")
+        albumRow.setOnClickListener {
+            if (!MoonAccount.isLoggedIn(c)) {
+                Toast.makeText(c, MoonI18n.tr(c, "先在账号与点数里登录。"), Toast.LENGTH_LONG).show(); return@setOnClickListener
+            }
+            if (!albumRow.isEnabled) return@setOnClickListener
+            albumRow.isEnabled = false
+            albumRow.alpha = .55f
+            Thread {
+                val result = runCatching { MoonAccount.albums(c) }
+                root.post {
+                    albumRow.isEnabled = true
+                    albumRow.alpha = 1f
+                    result.onSuccess { albums ->
+                        if (albums.isEmpty()) Toast.makeText(c, MoonI18n.tr(c, "还没有相册。在照片菜单里选「分享到相册」创建。"), Toast.LENGTH_LONG).show()
+                        else android.app.AlertDialog.Builder(c).setTitle(MoonI18n.tr(c, "我的分享相册"))
+                            .setItems(albums.map { "${it.title} · ${it.photos} 张" }.toTypedArray()) { _, i ->
+                                val cm = c.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("Moon-Cam 相册", albums[i].url))
+                                Toast.makeText(c, MoonI18n.tr(c, "链接已复制。"), Toast.LENGTH_SHORT).show()
+                            }.setNegativeButton(MoonI18n.tr(c, "关闭"), null).show()
+                    }.onFailure { Toast.makeText(c, MoonI18n.tr(c, it.message ?: "没查到相册。"), Toast.LENGTH_LONG).show() }
+                }
+            }.start()
+        }
+        group(null, albumRow)
+
+        heading(MoonI18n.tr(c, "用量记录"))
+        val allEntries = MoonCloudLedger.entries(c)
+        val filterSwitch = Segments(listOf("全部", "扣点", "退点", "赠送")) { index ->
+            cloudLedgerFilter = index
+            show(Page.CLOUD)
+        }
+        filterSwitch.select(cloudLedgerFilter, false)
+        add(filterSwitch, 4)
+        val entries = allEntries.filter { entry ->
+            when (cloudLedgerFilter) {
+                1 -> entry.delta < 0
+                2 -> entry.delta > 0 && entry.status.contains("退")
+                3 -> entry.delta > 0 && !entry.status.contains("退")
+                else -> true
+            }
+        }
+        if (entries.isEmpty()) {
+            val emptyCard = column().apply {
+                background = panel(); clipToOutline = true
+                setPadding(n(18), n(16), n(18), n(16))
+            }
+            emptyCard.addView(text(
+                if (allEntries.isEmpty()) "暂无记录。完成冲洗后，此处记录点数变动。"
+                else "该分类暂无记录。",
+                14f, true
+            ).apply { setLineSpacing(n(3).toFloat(), 1f) })
+            add(emptyCard, 10)
+        } else {
+            val format = java.text.SimpleDateFormat("M月d日 HH:mm", java.util.Locale.CHINA)
+            group(null, *entries.map { entry ->
+                Row(
+                    if (entry.resolution.isBlank()) entry.modelLabel else "${entry.modelLabel} · ${entry.resolution}",
+                    when {
+                        entry.delta < 0 -> "points_out"
+                        entry.status.contains("退") -> "points_refund"
+                        entry.delta > 0 -> "points_in"
+                        else -> "points_zero"
+                    }, null,
+                    "${format.format(java.util.Date(entry.atMillis))} · ${entry.status}"
+                ).apply {
+                    value(when {
+                        entry.delta < 0 -> "${entry.delta} 点"
+                        entry.delta > 0 -> "+${entry.delta} 点"
+                        else -> "未扣"
+                    })
+                }
+            }.toTypedArray())
+            add(text(MoonI18n.tr(c, "记录保存在本机，余额以服务器为准。"), 13f, true), 10)
+        }
+
+        group("支持",
+            feedback,
+            Row("重置设备登录", "reset_key", secondary = "仅影响设备余额，账号点数不受影响").apply {
+                setOnClickListener { onCloudReregister?.invoke() }
+            }
+        )
+    }
+
     private fun renderPrivacy() {
-        add(text("照片的去向与保留期限。", 14f).apply {
+        add(text(MoonI18n.tr(c, "照片的去向与保留期限。"), 14f).apply {
             setLineSpacing(n(4).toFloat(), 1f)
         }, 10)
         fun section(title: String, body: String) {
@@ -1127,31 +1907,134 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         }
         section("原片在本机",
             "拍照和本地胶片滤镜都在手机上完成，不联网。默认原片和处理版分开保存、处理结果另存新版本；只有你在设置 · 存储里主动开启「修图覆盖原图」后，冲洗与本地滤镜才会写回原文件，关闭「AI 直出保留原图」后直出成功只留成片（冲洗失败时原图会自动存回相册）。")
-        section("AI 冲洗",
-            "AI 冲洗是可选功能。用自己的 API 时，手动冲洗逐张确认，AI 直出在首次确认后按快门自动发送；照片副本直连所选服务商（火山方舟、阿里百炼、OpenAI 等），不经过 Moon 服务器。密钥加密存在本机，发送与计费按服务商规则。")
+        section("官方冲洗",
+            "打开官方冲洗后，手动冲洗逐张确认，AI 直出在首次确认扣点后按快门自动发送。照片副本发到 moon.oblivia.cc，由服务器转发给上游生图服务商处理；成片在服务器保留 7 天，方便取回，过期自动删除。账号邮箱、点数与订单记录保存在服务器，用于登录与对账；不收集姓名、手机号。")
+        section("自己的 API",
+            "用自己的 API 时，照片副本直连所选服务商（火山方舟、阿里百炼、OpenAI 等），不经过 moon.oblivia.cc。密钥加密存在本机，发送与计费按服务商规则。")
         section("权限",
             "App 只申请相机、麦克风（录像收音）、相册读写、通知和前台服务权限。不申请定位，不读通讯录。照片副本发送前会去掉定位信息。")
         section("匿名上报",
             "匿名错误与用量上报默认开启，可在设置 · 反馈里关闭。上报的只有：错误类型与脱敏摘要、方案使用计数（自定义方案只记为 custom）、App 版本与时间。不上报照片、提示词内容、账号标识、设备 id 与密钥。关闭后不再发送，未发送的累积会一并清掉，关闭期间的错误也不会在重新开启时补报；本机错误日志仍会记录（只存在本机，供你发错误报告邮件前查看）。")
     }
 
+
+
+    /** 首页压缩账号卡：邮箱+点数+购买+同步状态；登录表单/退出在账号与点数二级页。 */
+    private fun renderAccountSummary() {
+        // Open edition card: bring-your-own API, no account or credits.
+        val card = column().apply {
+            background = panel(); clipToOutline = true
+            setPadding(n(20), n(18), n(20), n(18))
+        }
+        card.addView(text(MoonI18n.tr(c, "开源版 · 自己的 API"), 17f).apply { typeface = optical.heading })
+        card.addView(text(MoonI18n.tr(c, "本地胶片无需登录。AI 冲洗使用你自己的服务商 API 密钥，费用按服务商规则计算。"),
+            13f, true).apply { setLineSpacing(n(3).toFloat(), 1f) },
+            LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(6) })
+        card.addView(accountButton(MoonI18n.tr(c, "配置 API 服务")) { show(Page.SERVICE) },
+            LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(12) })
+        add(card, 4)
+    }
+
+    /** 冲洗方式分段（Otto 2026-12-23 撤下首页，归入冲洗与配方二级页）。 */
+    private fun renderWashMode() {
+        heading(MoonI18n.tr(c, "冲洗方式"))
+        fun roundedSeg(bg: Int, stroke: Int, radius: Int) =
+            android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = n(radius).toFloat(); setColor(bg); setStroke(n(1), stroke)
+            }
+        val current = MoonCloud.model(c)
+        // 快速/精修两张卡（1.5.24 UI）：写清时间与质量差异，选中白底黑字，
+        // 选择经 MoonCloud.select 持久化，记住上次档位。
+        val cards = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+        MoonCloud.MODELS.filter { it.id != "grok-4.7" }.forEach { model ->
+            val active = model.id == current.id
+            val fast = model.id == "nano-banana-2-lite"
+            val card = column().apply {
+                background = roundedSeg(if (active) 0xffffffff.toInt() else 0x00000000,
+                    if (active) 0xffffffff.toInt() else muted, 16)
+                setPadding(n(14), n(12), n(14), n(12))
+                isClickable = true
+                setOnClickListener {
+                    val res = if (MoonCloud.resolution(c) in model.resolutions)
+                        MoonCloud.resolution(c) else "1K"
+                    MoonCloud.select(c, model, res)
+                    show(Page.DEVELOP)
+                }
+            }
+            val titleInk = if (active) 0xff000000.toInt() else fg
+            val subInk = if (active) 0xff444444.toInt() else muted
+            card.addView(text(if (fast) "快速" else "精修", 16f).apply {
+                setTextColor(titleInk); typeface = optical.heading
+            })
+            card.addView(text(if (fast) "约 25 秒 · 1K · 1 点/张\n日常出图，速度优先"
+                else "约 1 分钟 · 1K/2K/4K · 1–3 点/张\n细节更好，适合放大保存", 12f, true).apply {
+                setTextColor(subInk); setLineSpacing(n(3).toFloat(), 1f)
+            }, LinearLayout.LayoutParams(-1, -2).also { it.topMargin = n(6) })
+            cards.addView(card, LinearLayout.LayoutParams(0, -2, 1f).also {
+                if (fast) it.marginEnd = n(8) else it.marginStart = n(8)
+            })
+        }
+        add(cards, 4)
+        if (current.resolutions.size > 1) {
+            val chips = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+            current.resolutions.forEach { res ->
+                val active = res == MoonCloud.resolution(c)
+                chips.addView(text(res + " · " + current.points[res] + " 点", 11.5f).apply {
+                    gravity = Gravity.CENTER
+                    setTextColor(if (active) 0xff000000.toInt() else fg)
+                    background = roundedSeg(if (active) 0xffffffff.toInt() else 0x00000000,
+                        if (active) 0xffffffff.toInt() else muted, 999)
+                    setPadding(n(13), n(5), n(13), n(5))
+                    isClickable = true
+                    setOnClickListener {
+                        MoonCloud.select(c, current, res)
+                        show(Page.DEVELOP)
+                    }
+                }, LinearLayout.LayoutParams(-2, -2).also { it.marginEnd = n(7) })
+            }
+            add(chips, 8)
+        }
+        MoonCloud.MODELS.firstOrNull { it.id == "grok-4.7" }?.let { backup ->
+            val active = backup.id == current.id
+            add(text(if (active) "备用冲洗 · 使用中（2 点/张）" else "备用冲洗 ›（2 点/张，上游异常时手动切换）", 12.5f, true).apply {
+                gravity = Gravity.CENTER; minHeight = n(44)
+                setOnClickListener {
+                    MoonCloud.select(c, backup, "1K")
+                    show(Page.DEVELOP)
+                }
+            }, 6)
+        }
+    }
+
     fun show(requested: Page) {
-        val next = if (requested == Page.RETRO_BODY && !RetroCameraBody.available) Page.HOME else requested
+        // Open edition: the credits page does not exist; route to API service.
+        val next = when {
+            requested == Page.CLOUD -> Page.ACCOUNT
+            requested == Page.RETRO_BODY && !RetroCameraBody.available -> Page.HOME
+            else -> requested
+        }
         if (page == Page.SERVICE && next != Page.SERVICE) {
             apiKey.clearFocus()
             (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(apiKey.windowToken, 0)
         }
         val previous = page
         if (next == Page.SERVICE && previous != Page.SERVICE)
-            serviceBackPage = if (previous == Page.DEVELOP || previous == Page.HELP_ANSWER)
-                previous else Page.DEVELOP
+            serviceBackPage = if (previous == Page.ACCOUNT || previous == Page.HELP_ANSWER)
+                previous else Page.ACCOUNT
         optical.reveal(opticalArt, next != Page.HOME, previous != next)
         if (previous == Page.HELP && next != Page.HELP) {
             (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken, 0)
         }
         offsets[page] = scroll.scrollY
+        val enteringCloud = (next == Page.CLOUD || next == Page.ACCOUNT) && previous != next
         page = next
-        if (next == Page.USAGE) onUsagePageShown?.invoke()
+        // 账号卡在设置首页：进入首页/账号页/额度页都主动拉账号状态（验证标记+点数），
+        // 不依赖官方冲洗开关；10 秒节流避免 show() 重入刷接口，失败静默不打扰。
+        if ((next == Page.HOME || enteringCloud) &&
+            (MoonAccount.isLoggedIn(c) || MoonCloud.enabled(c)) &&
+            System.currentTimeMillis() - lastAccountRefreshAt > 10_000
+        ) refreshCloudPage(quiet = true)
+        if (next == Page.ACCOUNT || next == Page.USAGE) onUsagePageShown?.invoke()
         title.setText(next.title)
         refreshWatermarkRows()
         refreshCaptureQualityRows()
@@ -1160,24 +2043,31 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
         body.removeAllViews()
         when (next) {
             Page.HOME -> {
-                // 首页（Otto 2026-12-23）：日夜切换 + 五大类，一屏看完。
+                // 首页（Otto 2026-12-23）：账号卡顶部 + 日夜切换 + 六大类，一屏看完。
+                renderAccountSummary()
                 settingSection(c.getString(R.string.moon_settings_theme), themeSwitch, false)
-                group(null, catShooting, catDevelop, catStorage, catAppearance, catSupport)
+                group(null, catShooting, catDevelop, catAccount, catStorage, catAppearance, catSupport)
             }
             Page.SHOOTING -> {
                 group("拍照默认", look, quality, rawDual, nightStrength, film)
                 group("设备", device, ultra)
-                heading("取景")
+                heading(MoonI18n.tr(c, "取景"))
                 launchMode.mark("down"); grid.mark("down")
                 opticalRows(launchMode, grid, director)
-                heading("录像")
+                heading(MoonI18n.tr(c, "录像"))
                 videoQuality.mark("down")
                 opticalRows(videoQuality, videoMic)
             }
+            Page.ACCOUNT -> {
+                // Open edition: no account/credits; API service + usage only.
+                group("用量", count, cost)
+                add(text(MoonI18n.tr(c, "实际费用以服务商账单为准。"), 13f, true), 12)
+                group("高级", service)
+            }
             Page.SUPPORT -> {
                 group("帮助", help)
-                group("关于", about, checkUpdate)
-                group("用量", usage)
+                if (BuildConfig.PLAY_BUILD) group("关于", about, checkUpdate)
+                else group("关于", about, checkUpdate, shareApp, copyDownloadLink)
                 group("协议与隐私", privacyPage, agreement)
                 group("其他", github, notices)
             }
@@ -1191,30 +2081,30 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 group("设备", device, ultra)
             }
             Page.DEVELOP -> {
-                group("生成方式", service)
                 group("配方", presets, categorySwitches, diptychDefault)
                 group("成片签名", watermark, watermarkText, watermarkCorner, watermarkLocal)
             }
             Page.APPEARANCE -> {
                 group("明暗主题", day, night, system)
                 add(text(c.getString(R.string.moon_settings_appearance_note), 13f, true), 12)
-                heading("语言")
+                heading(MoonI18n.tr(c, "语言"))
                 language.value(MoonLanguage.label(c))
                 opticalRows(language)
             }
             Page.USAGE -> {
                 group("本月", count, cost)
-                add(text("实际费用以服务商账单为准。", 13f, true), 12)
+                add(text(MoonI18n.tr(c, "实际费用以服务商账单为准。"), 13f, true), 12)
             }
             Page.SERVICE -> {
-                add(text("在此配置自己的服务商密钥。本地胶片滤镜无需配置。", 13f, true), 10)
+                add(text(MoonI18n.tr(c, "在此配置自己的服务商 API 密钥。开源版不提供官方冲洗与账号点数。"), 13f, true), 10)
                 group("API 配置", provider, newProfile, visionProfile, useLocal, aiDirectResolution)
                 credentialsTitle.setTextColor(muted)
                 credentialCard.background = panel()
                 add(credentialBlock, 16)
                 group("操作", save, verifyProfile, activateProfile, clear, gap = 14)
-                add(text("连接状态在验证后于上方配置行反馈。", 13f, true), 10)
+                add(text(MoonI18n.tr(c, "连接状态在验证后于上方配置行反馈。"), 13f, true), 10)
             }
+            Page.CLOUD -> renderCloud()
             Page.PRIVACY -> renderPrivacy()
             Page.HELP -> renderHelp()
             Page.HELP_ANSWER -> renderHelpAnswer()
@@ -1231,10 +2121,12 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
             Page.ABOUT -> {
                 group(null, Row("Moon-Cam", "moon_logo", null, "版本 ${MoonAbout.versionName(c)} (${MoonAbout.versionCode(c)})"))
                 group("冲洗方式",
-                    Row("当前模式", "mode_current", null, "自己的 API / 本地滤镜"),
+                    Row("当前模式", "mode_current", null,
+                        if (MoonCloud.enabled(c)) "官方冲洗 · ${MoonCloud.model(c).label} · ${MoonCloud.resolution(c)}，按点数扣"
+                        else "自己的 API / 本地（开源版）"),
                     privacyPage
                 )
-                add(text(MoonAbout.INTRO, 12f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 10)
+                add(text(MoonAbout.INTRO.split("\n\n").joinToString("\n\n") { p -> MoonI18n.tr(c, p).takeIf { it != p } ?: MoonI18n.tr(c, p + "\n\n").removeSuffix("\n\n") }, 12f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 10)
                 val pendingUpdate = MoonAppUpdate.cachedAvailable(c)
                 if (pendingUpdate != null) {
                     checkUpdate.value("● 新版 ${pendingUpdate.versionName}")
@@ -1244,9 +2136,10 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                     checkUpdate.value("")
                     checkUpdate.note("在 App 内下载并覆盖安装，原片与设置保留")
                 }
-                group("更新", checkUpdate)
-                heading("更新日志")
-                add(text(MoonAbout.CHANGELOG, 12f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 3)
+                if (BuildConfig.PLAY_BUILD) group("更新", checkUpdate)
+                else group("更新", checkUpdate, shareApp, copyDownloadLink)
+                heading(MoonI18n.tr(c, "更新日志"))
+                add(text(MoonAbout.CHANGELOG.split("\n\n").joinToString("\n\n") { p -> MoonI18n.tr(c, p).takeIf { it != p } ?: MoonI18n.tr(c, p + "\n\n").removeSuffix("\n\n") }, 12f).apply { setLineSpacing(n(4).toFloat(), 1f) }, 3)
                 remoteReport.value(if (MoonErrorLog.remoteOptIn(c)) "开启" else "关闭")
                 diagReport.value(if (MoonDiagUpload.enabled(c)) "开启" else "关闭")
                 group("反馈", feedback, issues, errorReport, remoteReport, diagReport)
@@ -1264,7 +2157,7 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                 }
                 customPhotoFolder.setOnClickListener { requestCustomPhotoFolder?.invoke() }
                 group("新照片保存到", moonPhotoFolder, systemPhotoFolder, customPhotoFolder)
-                add(text("只影响之后保存的照片，不搬动旧照片。录像位置不变。", 13f, true), 10)
+                add(text(MoonI18n.tr(c, "只影响之后保存的照片，不搬动旧照片。录像位置不变。"), 13f, true), 10)
             }
             Page.STORAGE -> {
                 refreshPhotoDestination()
@@ -1273,13 +2166,13 @@ internal class MoonSettingsPanel(private val c: Context, private val host: Frame
                     MoonPhotoDestination.activeGrantMissing(c) -> Unit
                     MoonPhotoDestination.choice(c) == MoonPhotoDestination.Choice.MOON ->
                         group("当前目录", originalFolder, localFolder, aiFolder)
-                    else -> add(text("当前目录：${MoonPhotoDestination.shownPath(c, GalleryPaths.Kind.ORIGINAL)}", 13f, true), 8)
+                    else -> add(text(MoonI18n.tr(c, "当前目录：${MoonPhotoDestination.shownPath(c, GalleryPaths.Kind.ORIGINAL)}"), 13f, true), 8)
                 }
                 refreshSaveOptions()
                 group(c.getString(R.string.moon_save_options_group), keepDirectOriginal, overwriteOnEdit)
                 group("原片恢复", recoverOriginals)
                 group("隐私", privacyPage)
-                add(text("拍照和本地滤镜不会上传。只有确认在线冲洗后，所选服务才会收到照片副本。", 12f), 8)
+                add(text(MoonI18n.tr(c, "拍照和本地滤镜不会上传。只有确认在线冲洗后，所选服务才会收到照片副本。"), 12f), 8)
                 add(text(if (MoonSaveOptions.overwriteOnEdit(c))
                     "修图覆盖原图已开启：对已有照片冲洗或用本地滤镜会写回原文件。升级前的照片保留在原位置。"
                     else "处理结果另存，不覆盖原片。升级前的照片保留在原位置。", 13f, true), 12)

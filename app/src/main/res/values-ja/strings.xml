@@ -31,6 +31,7 @@
     <string name="moon_nav_develop">写真処理</string>
     <string name="moon_nav_appearance">外観</string>
     <string name="moon_nav_usage">使用状況</string>
+    <string name="moon_nav_cloud">クレジット</string>
     <string name="moon_nav_privacy">プライバシー</string>
     <string name="moon_nav_connection">詳細：個人API</string>
     <string name="moon_nav_storage">ギャラリーとプライバシー</string>
@@ -127,4 +128,23 @@
     <string name="moon_nav_shooting">撮影と動画</string>
     <string name="moon_nav_support">ヘルプと概要</string>
     <string name="moon_nav_categories">レシピ分類</string>
+    <string name="moon_nav_account">アカウントとクレジット</string>
+    <string name="moon_layout_new_roll">新しいフィルムの準備完了</string>
+    <string name="moon_layout_queue">現像キュー</string>
+    <string name="moon_layout_director_switch">構図ガイドスイッチ</string>
+    <string name="moon_layout_month">月</string>
+    <string name="moon_layout_zero_photos">0枚</string>
+    <string name="moon_layout_exit_multi">複数選択を終了</string>
+    <string name="moon_layout_selected_zero">0枚選択中</string>
+    <string name="moon_layout_select_all">すべて選択</string>
+    <string name="moon_layout_delete">削除</string>
+    <string name="moon_layout_ai_develop">AI現像</string>
+    <string name="moon_layout_ai_developing">AI現像中</string>
+    <string name="moon_layout_original">元写真</string>
+    <string name="moon_layout_local">ローカル</string>
+    <string name="moon_layout_versions">バージョン</string>
+    <string name="moon_layout_text_edit">テキスト編集</string>
+    <string name="moon_layout_repair">修復</string>
+    <string name="moon_layout_filter">フィルター</string>
+    <string name="moon_layout_share">共有</string>
 </resources>

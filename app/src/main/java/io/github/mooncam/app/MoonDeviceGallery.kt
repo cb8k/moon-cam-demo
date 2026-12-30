@@ -111,15 +111,15 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
     }
     val recover = LinearLayout(this).apply { gravity = Gravity.CENTER }
     val managePhotos = Button(this).apply {
-        text = if (access == DevicePhotoAccess.SELECTED) "调整授权照片" else "相册权限设置"
+        text = MoonI18n.tr(context, if (access == DevicePhotoAccess.SELECTED) "调整授权照片" else "相册权限设置")
         setOnClickListener { onManageAccess() }
     }
     val manageVideos = Button(this).apply {
-        text = "允许访问视频"
+        text = MoonI18n.tr(context, "允许访问视频")
         setOnClickListener { onManageVideoAccess() }
     }
     val systemPick = Button(this).apply {
-        text = "系统选片"
+        text = MoonI18n.tr(context, "系统选片")
         setOnClickListener { onPick() }
     }
     recover.addView(managePhotos)
@@ -131,18 +131,18 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
     val selectedUris = linkedSetOf<Uri>()
     val selectClose = TextView(this).apply {
         text = "×"; textSize = 22f; gravity = Gravity.CENTER; isFocusable = true
-        setTextColor(getColor(R.color.chrome_fg)); contentDescription = "退出多选"
+        setTextColor(getColor(R.color.chrome_fg)); contentDescription = MoonI18n.tr(context, "退出多选")
     }
     val selectCount = TextView(this).apply {
         textSize = 14f; gravity = Gravity.CENTER_VERTICAL
         setTextColor(getColor(R.color.chrome_fg))
     }
     val selectAll = TextView(this).apply {
-        text = "全选"; textSize = 14f; gravity = Gravity.CENTER; isFocusable = true
+        text = MoonI18n.tr(context, "全选"); textSize = 14f; gravity = Gravity.CENTER; isFocusable = true
         setTextColor(getColor(R.color.chrome_fg))
     }
     val selectDelete = TextView(this).apply {
-        text = "删除"; textSize = 14f; gravity = Gravity.CENTER; isFocusable = true
+        text = MoonI18n.tr(context, "删除"); textSize = 14f; gravity = Gravity.CENTER; isFocusable = true
         setTypeface(null, android.graphics.Typeface.BOLD)
         setTextColor(getColor(R.color.chrome_fg))
     }
@@ -155,7 +155,7 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
         addView(selectDelete, LinearLayout.LayoutParams(dp(72), -1))
     }
     val grid = RecyclerView(this).apply {
-        contentDescription = "本机照片网格"
+        contentDescription = MoonI18n.tr(context, "本机照片网格")
         itemAnimator = null
         setHasFixedSize(false)
         setItemViewCacheSize(2)
@@ -227,9 +227,9 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
     fun refreshSelectBar() {
         selectBar.visibility = if (selecting) View.VISIBLE else View.GONE
         if (!selecting) return
-        selectCount.text = "已选 ${selectedUris.size} 项"
+        selectCount.text = MoonI18n.tr(this, "已选 ${selectedUris.size} 项")
         val total = page().rows.size
-        selectAll.text = if (selectedUris.isNotEmpty() && selectedUris.size >= total) "取消全选" else "全选"
+        selectAll.text = MoonI18n.tr(this, if (selectedUris.isNotEmpty() && selectedUris.size >= total) "取消全选" else "全选")
         selectDelete.isEnabled = selectedUris.isNotEmpty()
         selectDelete.alpha = if (selectedUris.isNotEmpty()) 1f else 0.4f
     }
@@ -316,11 +316,11 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
             when (val entry = cells[position]) {
                 is GalleryCell.Heading -> (holder as Header).label.apply {
-                    text = entry.label
+                    text = MoonI18n.tr(context, entry.label)
                     isClickable = entry.backToAlbums
                     isFocusable = entry.backToAlbums
                     if (entry.backToAlbums) {
-                        contentDescription = "返回相簿"
+                        contentDescription = MoonI18n.tr(context, "返回相簿")
                         setOnClickListener {
                             saveScroll()
                             bucket = null
@@ -420,7 +420,7 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
         GalleryTab.entries.forEach { choice ->
             val indicator = tabViews.getOrPut(choice) {
                 TextView(owner).apply {
-                    text = choice.label; gravity = Gravity.CENTER; isFocusable = true
+                    text = MoonI18n.tr(owner, choice.label); gravity = Gravity.CENTER; isFocusable = true
                     setOnClickListener {
                         val current = page()
                         if (choice == tab && bucket == null) return@setOnClickListener
@@ -469,7 +469,7 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
         adapter.notifyDataSetChanged()
         restoreScroll(target)
         val albumIndex = tab == GalleryTab.ALBUM && bucket == null
-        state.text = when {
+        state.text = (when {
             p.failureMessage != null -> p.failureMessage
             kinds.isEmpty() && tab == GalleryTab.VIDEO -> "请允许访问本机视频"
             kinds.isEmpty() -> devicePhotoEmptyMessage(access)
@@ -479,18 +479,18 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
             p.rows.isEmpty() -> "没有可读取的媒体"
             albumIndex && p.moreOlder -> "已加载 ${cells.size} 个相簿，可继续加载更多"
             else -> null
-        }
+        })?.let { MoonI18n.tr(owner, it) }
         state.visibility = if (state.text.isNullOrBlank()) View.GONE else View.VISIBLE
         managePhotos.visibility = if (tab != GalleryTab.VIDEO && (access != DevicePhotoAccess.FULL || p.denied)) View.VISIBLE else View.GONE
         manageVideos.visibility = if (tab == GalleryTab.VIDEO && (!videoAccess || p.denied)) View.VISIBLE else View.GONE
         systemPick.visibility = if (tab != GalleryTab.VIDEO && (p.rows.isEmpty() || p.failureMessage != null)) View.VISIBLE else View.GONE
         recover.visibility = if (listOf(managePhotos, manageVideos, systemPick).any { it.visibility == View.VISIBLE }) View.VISIBLE else View.GONE
-        older.text = when {
+        older.text = MoonI18n.tr(owner, when {
             p.loading -> "正在读取…"
             p.failed != null -> "重试"
             albumIndex -> "加载更多相簿"
             else -> "加载更多"
-        }
+        })
         older.isEnabled = !p.loading
         older.visibility = if (p.moreOlder || (p.failed != null && !p.denied)) View.VISIBLE else View.GONE
         refreshSelectBar()
@@ -588,7 +588,7 @@ internal fun AppCompatActivity.showMoonDeviceGallery(
             direction == GalleryLoad.NEWER && !p.moreNewer) return@loadPage
         p.loading = true
         older.isEnabled = false
-        older.text = "正在读取…"
+        older.text = MoonI18n.tr(this, "正在读取…")
         val boundary = if (direction == GalleryLoad.NEWER) p.rows.firstOrNull() else p.rows.lastOrNull()
         executor.execute {
             val result = runCatching {

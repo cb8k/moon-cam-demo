@@ -10,11 +10,15 @@ internal object MoonAppearance {
 
     enum class Choice(val label: String) { DAY("日间"), NIGHT("夜间"), SYSTEM("跟随系统") }
 
+    @Volatile private var cachedChoice: Choice? = null
     fun choice(context: Context): Choice {
+        cachedChoice?.let { return it }
         val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
         val stored = preferences.getString(CHOICE, null)
-        return Choice.entries.firstOrNull { it.name == stored }
+        val resolved = Choice.entries.firstOrNull { it.name == stored }
             ?: if (preferences.getBoolean(LIGHT, false)) Choice.DAY else Choice.NIGHT
+        cachedChoice = resolved
+        return resolved
     }
 
     fun isDay(context: Context) = when (choice(context)) {
@@ -24,9 +28,12 @@ internal object MoonAppearance {
             Configuration.UI_MODE_NIGHT_YES
     }
 
-    fun save(context: Context, choice: Choice) =
+    fun save(context: Context, choice: Choice): Boolean {
+        cachedChoice = choice
         context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-            .edit().putString(CHOICE, choice.name).commit()
+            .edit().putString(CHOICE, choice.name).apply()
+        return true
+    }
 
     fun withPalette(base: Context): Context {
         if (choice(base) == Choice.SYSTEM) return base

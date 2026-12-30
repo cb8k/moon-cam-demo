@@ -27,44 +27,48 @@ internal class MoonToolsPanel(context: Context, private val onOpen: (MoonTool) -
     FrameLayout(context) {
     private fun dp(n: Float) = (n * resources.displayMetrics.density).roundToInt()
 
+    // 日间/夜间跟随外观（QA UI-03）：日间不再整屏黑块。
+    private val optical = MoonOpticalChrome(context)
+
     init {
-        setBackgroundColor(0xf20a0a0c.toInt())
+        setBackgroundColor(if (optical.day) 0xf2e6e6e6.toInt() else 0xf20a0a0c.toInt())
         isClickable = true
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24f), dp(72f), dp(24f), dp(140f))
         }
         column.addView(TextView(context).apply {
-            text = "小工具"; textSize = 26f; setTextColor(Color.WHITE)
+            text = context.recipeCopy("小工具"); textSize = 26f; setTextColor(optical.ink)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         })
         column.addView(TextView(context).apply {
-            text = "拍摄之外的小帮手"; textSize = 13f; setTextColor(0xff9a9aa2.toInt())
+            text = context.recipeCopy("拍摄之外的小帮手"); textSize = 13f; setTextColor(optical.quiet)
             setPadding(0, dp(6f), 0, dp(22f))
         })
         MoonToolsCatalog.TOOLS.forEach { tool ->
             column.addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 background = GradientDrawable().apply {
-                    cornerRadius = dp(18f).toFloat(); setColor(0xff1b1b1f.toInt())
-                    setStroke(dp(1f), 0xff2c2c32.toInt())
+                    cornerRadius = dp(18f).toFloat()
+                    setColor(if (optical.day) 0xffdedede.toInt() else 0xff1b1b1f.toInt())
+                    setStroke(dp(1f), optical.edge)
                 }
                 setPadding(dp(20f), dp(18f), dp(20f), dp(18f))
                 isClickable = true; isFocusable = true
-                contentDescription = tool.name
+                contentDescription = context.recipeCopy(tool.name)
                 addView(TextView(context).apply {
-                    text = tool.name; textSize = 18f; setTextColor(Color.WHITE)
+                    text = context.recipeCopy(tool.name); textSize = 18f; setTextColor(optical.ink)
                     typeface = android.graphics.Typeface.DEFAULT_BOLD
                 })
                 addView(TextView(context).apply {
-                    text = tool.desc; textSize = 13f; setTextColor(0xff9a9aa2.toInt())
+                    text = context.recipeCopy(tool.desc); textSize = 13f; setTextColor(optical.quiet)
                     setPadding(0, dp(4f), 0, 0)
                 })
                 setOnClickListener { onOpen(tool) }
             }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12f) })
         }
         column.addView(TextView(context).apply {
-            text = "更多工具即将加入"; textSize = 13f; setTextColor(0xff5c5c64.toInt())
+            text = context.recipeCopy("更多工具即将加入"); textSize = 13f; setTextColor(optical.quiet)
             gravity = Gravity.CENTER; setPadding(0, dp(14f), 0, 0)
         })
         addView(column, LayoutParams(-1, -1))
@@ -91,7 +95,7 @@ internal class MoonFillLightView(
         // 关闭
         addView(TextView(context).apply {
             text = "✕"; textSize = 20f; setTextColor(0xff222228.toInt()); gravity = Gravity.CENTER
-            contentDescription = "关闭补光"
+            contentDescription = context.recipeCopy("关闭补光")
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL; setColor(0xccffffff.toInt())
             }
@@ -100,7 +104,7 @@ internal class MoonFillLightView(
             topMargin = dp(52f); marginEnd = dp(20f)
         })
         addView(TextView(context).apply {
-            text = "月光补光"; textSize = 17f; setTextColor(0xff222228.toInt())
+            text = context.recipeCopy("月光补光"); textSize = 17f; setTextColor(0xff222228.toInt())
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }, LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
             topMargin = dp(62f); marginStart = dp(24f)
@@ -113,9 +117,9 @@ internal class MoonFillLightView(
         val chipRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         PRESETS.forEachIndexed { index, (name, color) ->
             val chip = TextView(context).apply {
-                text = name; textSize = 12f; gravity = Gravity.CENTER
+                text = context.recipeCopy(name); textSize = 12f; gravity = Gravity.CENTER
                 setTextColor(0xff222228.toInt())
-                contentDescription = "补光色 $name"
+                contentDescription = context.recipeCopy(name)
                 setOnClickListener { selectColor(color, index) }
             }
             chips += chip
@@ -124,10 +128,10 @@ internal class MoonFillLightView(
             })
         }
         controls.addView(chipRow)
-        controls.addView(label("色相"))
+        controls.addView(label(context.recipeCopy("色相")))
         controls.addView(SeekBar(context).apply {
             max = 360; progress = 0
-            contentDescription = "自定义色相"
+            contentDescription = context.recipeCopy("自定义色相")
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                     if (fromUser) selectColor(Color.HSVToColor(floatArrayOf(p.toFloat(), 0.45f, 1f)), -1)
@@ -136,10 +140,10 @@ internal class MoonFillLightView(
                 override fun onStopTrackingTouch(sb: SeekBar?) {}
             })
         })
-        controls.addView(label("亮度"))
+        controls.addView(label(context.recipeCopy("亮度")))
         controls.addView(SeekBar(context).apply {
             max = 80; progress = 80
-            contentDescription = "补光亮度"
+            contentDescription = context.recipeCopy("补光亮度")
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                     if (fromUser) onBrightness(0.2f + p / 100f)
@@ -153,7 +157,7 @@ internal class MoonFillLightView(
                 shape = GradientDrawable.OVAL; setColor(Color.WHITE)
                 setStroke(dp(4f), 0xff222228.toInt())
             }
-            contentDescription = "补光自拍快门"
+            contentDescription = context.recipeCopy("补光自拍快门")
             isClickable = true; isFocusable = true
             setOnClickListener { onShutter() }
         }, LinearLayout.LayoutParams(dp(72f), dp(72f)).apply {
@@ -164,7 +168,7 @@ internal class MoonFillLightView(
     }
 
     private fun label(text: String) = TextView(context).apply {
-        this.text = text; textSize = 12f; setTextColor(0xff33333a.toInt())
+        this.text = MoonI18n.tr(context, text); textSize = 12f; setTextColor(0xff33333a.toInt())
         setPadding(dp(4f), dp(8f), 0, 0)
     }
 

@@ -83,7 +83,7 @@ internal class MoonCameraShell(context: Context) : FrameLayout(context) {
         badge.visibility=if(window.isEmpty || recording) GONE else VISIBLE
         val text=body.plate
         if(badge.text!=text) badge.text=text
-        badge.contentDescription="当前 ${body.plate}"
+        badge.contentDescription=MoonI18n.tr(context, "当前 ${body.plate}")
         badge.setTextColor(palette.ink)
         invalidate()
     }

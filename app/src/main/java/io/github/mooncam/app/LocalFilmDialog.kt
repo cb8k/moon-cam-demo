@@ -43,7 +43,7 @@ internal fun AppCompatActivity.showLocalFilm(
     }
     val photo = ImageView(this).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
-        contentDescription = "滤镜预览，点按对照输入照片"
+        contentDescription = MoonI18n.tr(this, "滤镜预览，点按对照输入照片")
     }
     body.addView(photo, LinearLayout.LayoutParams(-1, dp((resources.configuration.screenHeightDp * .32f).toInt().coerceIn(96, 260))))
     var selected = LocalFilmRecipe.entries.firstOrNull { it.name == restore?.recipeName }
@@ -58,17 +58,17 @@ internal fun AppCompatActivity.showLocalFilm(
     val slider = SeekBar(this).apply {
         max = 100
         progress = restore?.strength?.coerceIn(0, 100) ?: LocalFilmStrength.read(this@showLocalFilm)
-        contentDescription = "滤镜强度"
+        contentDescription = MoonI18n.tr(this, "滤镜强度")
     }
     body.addView(slider)
     val compare = TextView(this).apply {
-        text = "点按预览图切换原片／滤镜"
+        text = MoonI18n.tr(this, "点按预览图切换原片／滤镜")
         textSize = 10.5f
         gravity = Gravity.CENTER
     }
     body.addView(compare)
     val outputNote = TextView(this).apply {
-        text = "正在读取副本尺寸…"
+        text = MoonI18n.tr(this, "正在读取副本尺寸…")
         textSize = 10.5f
         gravity = Gravity.CENTER
         setPadding(0, dp(8), 0, 0)
@@ -81,8 +81,8 @@ internal fun AppCompatActivity.showLocalFilm(
     }
     body.addView(feedback)
     val scroll = ScrollView(this).apply { addView(body) }
-    val dialog = AlertDialog.Builder(this).setTitle("本地胶片滤镜").setView(scroll)
-        .setPositiveButton("保存副本", null).setNegativeButton("关闭", null).create()
+    val dialog = AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "本地胶片滤镜")).setView(scroll)
+        .setPositiveButton(MoonI18n.tr(this, "保存副本"), null).setNegativeButton(MoonI18n.tr(this, "关闭"), null).create()
     val generation = AtomicInteger()
     var sourceBitmap: Bitmap? = null
     var current: Bitmap? = null
@@ -105,7 +105,7 @@ internal fun AppCompatActivity.showLocalFilm(
     fun refresh(preview: Boolean) {
         val film = selected
         val strength = slider.progress
-        caption.text = if (film == null) "当前照片 · 未应用滤镜" else "${film.note} · 强度 $strength%"
+        caption.text = if (film == null) MoonI18n.tr(this, "当前照片 · 未应用滤镜") else MoonI18n.tr(this, film.note) + " · " + MoonI18n.tr(this, "强度") + " $strength%"
         if (!preview || comparing) return
         val request = generation.incrementAndGet()
         photo.postDelayed({
@@ -123,7 +123,7 @@ internal fun AppCompatActivity.showLocalFilm(
                 }.getOrNull()
                 runOnUiThread {
                     if (!dialog.isShowing || request != generation.get() || comparing) rendered?.recycle()
-                    else if (rendered == null) caption.text = "无法读取滤镜预览"
+                    else if (rendered == null) caption.text = MoonI18n.tr(this, "无法读取滤镜预览")
                     else {
                         photo.setImageBitmap(rendered)
                         current?.recycle()
@@ -148,7 +148,7 @@ internal fun AppCompatActivity.showLocalFilm(
         }
         if (!saved && !saving && !isChangingConfigurations && !isDestroyed && !isFinishing) onClosed()
     }
-    photo.contentDescription = "滤镜预览，点按对照当前输入"
+    photo.contentDescription = MoonI18n.tr(this, "滤镜预览，点按对照当前输入")
     photo.setOnClickListener {
         if (saving || sourceBitmap == null) return@setOnClickListener
         comparing = !comparing
@@ -170,14 +170,14 @@ internal fun AppCompatActivity.showLocalFilm(
                 setColor(getColor(R.color.surface_container_high))
                 cornerRadius = dp(10).toFloat()
             } else null
-            views.second.text = (if (active) "✓ " else "") + (film?.label ?: "原色")
+            views.second.text = (if (active) "✓ " else "") + MoonI18n.tr(this, film?.label ?: "原色")
         }
         slider.isEnabled = !saving && selected != null
         photo.isEnabled = !saving
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = !saving
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
             isEnabled = !saving && sourceBitmap != null && selected != null
-            text = if (saving) "保存中…" else "保存副本"
+            text = MoonI18n.tr(this, if (saving) "保存中…" else "保存副本")
         }
     }
     for (film in listOf<LocalFilmRecipe?>(null) + LocalFilmRecipe.entries) {
@@ -196,7 +196,7 @@ internal fun AppCompatActivity.showLocalFilm(
         }
         tile.addView(preview, LinearLayout.LayoutParams(dp(61), dp(61)))
         tile.addView(name, LinearLayout.LayoutParams(-1, dp(32)))
-        tile.contentDescription = film?.label ?: "原色"
+        tile.contentDescription = MoonI18n.tr(this, film?.label ?: "原色")
         tile.isFocusable = true
         tile.setOnClickListener {
             if (saving) return@setOnClickListener
@@ -227,9 +227,9 @@ internal fun AppCompatActivity.showLocalFilm(
     close.setOnClickListener { if (!saving) dialog.dismiss() }
     dialog.setCanceledOnTouchOutside(true)
     save.isEnabled = false
-    caption.text = "正在读取输入照片…"
+    caption.text = MoonI18n.tr(this, "正在读取输入照片…")
     showCompareNote()
-    if (saveUncertain) feedback.text = "上次保存结果未知。未自动重试，请先检查相册。"
+    if (saveUncertain) feedback.text = MoonI18n.tr(this, "上次保存结果未知。未自动重试，请先检查相册。")
     publishDraft()
     try {
         executor.execute {
@@ -258,11 +258,11 @@ internal fun AppCompatActivity.showLocalFilm(
                     tiles.values.filterNotNull().forEach { it.recycle() }
                 } else if (base == null || size == null) {
                     base?.recycle()
-                    caption.text = "无法读取当前照片"
-                    outputNote.text = "副本尺寸不可用"
+                    caption.text = MoonI18n.tr(this, "无法读取当前照片")
+                    outputNote.text = MoonI18n.tr(this, "副本尺寸不可用")
                 } else {
                     val output = checkNotNull(size)
-                    outputNote.text = "副本：${output.width} × ${output.height} · JPEG / sRGB\n最长边 ≤ ${LocalFilmRenderer.OUTPUT_EDGE}，不保留 HDR 或原图元数据"
+                    outputNote.text = MoonI18n.tr(this, "副本：${output.width} × ${output.height} · JPEG / sRGB\n最长边 ≤ ${LocalFilmRenderer.OUTPUT_EDGE}，不保留 HDR 或原图元数据")
                     sourceBitmap = base
                     photo.setImageBitmap(base)
                     tiles.forEach { (film, b) -> if (b != null) { thumbBitmaps.add(b); thumbs[film]?.setImageBitmap(b) } }
@@ -272,8 +272,8 @@ internal fun AppCompatActivity.showLocalFilm(
             }
         }
     } catch (_: RejectedExecutionException) {
-        caption.text = "无法读取当前照片"
-        outputNote.text = "副本尺寸不可用"
+        caption.text = MoonI18n.tr(this, "无法读取当前照片")
+        outputNote.text = MoonI18n.tr(this, "副本尺寸不可用")
     }
     fun saveFailed(message: String) {
         saving = false
@@ -288,7 +288,7 @@ internal fun AppCompatActivity.showLocalFilm(
         if (saving || sourceBitmap == null) return@setOnClickListener
         val choice = selected ?: return@setOnClickListener
         if (!activeFilmSaves.add(source)) {
-            feedback.text = "此照片已有副本正在保存，请稍后检查相册。"
+            feedback.text = MoonI18n.tr(this, "此照片已有副本正在保存，请稍后检查相册。")
             return@setOnClickListener
         }
         saving = true
@@ -302,12 +302,12 @@ internal fun AppCompatActivity.showLocalFilm(
             if (saving && dialog.isShowing) {
                 dialog.setCancelable(true)
                 dialog.setCanceledOnTouchOutside(true)
-                feedback.text = "保存时间较长，可以先关闭；完成后副本会出现在相册。"
+                feedback.text = MoonI18n.tr(this, "保存时间较长，可以先关闭；完成后副本会出现在相册。")
             }
         }, 90_000L)
         mark()
         val strength = slider.progress
-        feedback.text = if (overwriteUri != null) "正在本机覆盖原图，不上传。" else "正在本机保存副本，不上传。"
+        feedback.text = MoonI18n.tr(this, if (overwriteUri != null) "正在本机覆盖原图，不上传。" else "正在本机保存副本，不上传。")
         try {
             executor.execute {
                 val result = try {

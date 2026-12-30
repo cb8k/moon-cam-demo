@@ -73,6 +73,11 @@ internal fun AppCompatActivity.showMoonPresetManagement(
     val mine = MoonRecipeSubjects.personalTab
     val groups = MoonRecipeSubjects.browseTabs()
     if (state.tab == "导入") state.tab = mine // Restore legacy in-memory navigation.
+    // 三面板默认页签统一「全部」+空搜索（QA UI-06/UI-07）：上次的
+    // tab/query 不跨次残留；只有保存后定位（focusId）才进我的提示词。
+    if (state.focusId == null) {
+        state.tab = "全部"; state.query = ""; state.first = 0; state.offset = 0
+    }
     if (state.tab !in groups) state.tab = "全部"
     state.tag = "" // 分类最多两级（Otto 2026-12-23）：不再有标签层
     var onWindowReturn: (() -> Unit)? = null
@@ -90,7 +95,7 @@ internal fun AppCompatActivity.showMoonPresetManagement(
     )
     fun label(text: String, size: Float = 14f, emphasis: Boolean = false, color: Int = ink) =
         TextView(this).apply {
-            this.text = text; textSize = size; setTextColor(color)
+            this.text = MoonI18n.tr(this, text); textSize = size; setTextColor(color)
             typeface = if (emphasis) optical.heading else optical.type
         }
     fun action(text: String, elevated: Boolean = false, click: () -> Unit) =
@@ -204,6 +209,9 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         remember(); dialog.dismiss(); onNew()
     }))
     listPage.addView(search, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+    val scopeHint = label(recipeCopy("只搜当前分类；已关闭的分类和作者不会出现在「全部」里，可在设置里开启"), 10.5f, color = muted)
+        .apply { visibility = View.GONE }
+    listPage.addView(scopeHint)
     listPage.addView(tabsScroll)
     listPage.addView(tagScroll)
     listPage.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, dp(1)))
@@ -235,10 +243,15 @@ internal fun AppCompatActivity.showMoonPresetManagement(
     }
     // selected() 内部再走 all()：上面 all() 的兜底不能只兜一半，这里同样兜住，
     // 否则 store 异常时方案库进入即闪退（1.2.8 兜底的漏网点）。
-    var activeId = try { store.selected().id } catch (t: Throwable) { GradePresetStore.DEFAULT_ID }
+    // 无默认时 activeId 为空，不拿第一条冒充「当前默认」（QA UI-05）。
+    var activeId = try { store.selectedOrNull()?.id ?: "" } catch (t: Throwable) { "" }
     fun categoryLabel(p: GradePreset): String = when {
         p.custom -> mine
-        else -> metadata[p.id]?.section ?: group(p)
+        else -> MoonRecipeSubjects.groupsFor(p.id)
+            .firstOrNull { !MoonRecipeSubjects.isAuthorCode(it) }
+            ?.let { MoonRecipeSubjects.topOf(it) }
+            ?: metadata[p.id]?.section?.takeIf { it == "双格" }
+            ?: group(p)
     }
     var rows = emptyList<GradePreset>()
     // 按需加载更多（同 picker）：先 60 条，滚动接近底部追加 60 条；
@@ -275,10 +288,14 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         }
         summary.text = getString(R.string.moon_recipe_group_count,
             recipeCopy(if (top == "双格" && state.tab != "双格") state.tab else top), rows.size)
+        scopeHint.visibility = if (q.isNotEmpty()) View.VISIBLE else View.GONE
+        val orphanFavorites = favoriteIds.count { id -> all.none { it.id == id } }
         empty.text = when {
-            q.isNotEmpty() -> recipeCopy("没有找到匹配的方案")
-            top == "收藏" -> recipeCopy("点方案右侧的星标，收藏后会出现在这里")
-            top == mine -> recipeCopy("还没有自定义提示词")
+            q.isNotEmpty() -> recipeCopy("当前分类里没有匹配方案，切到「全部」再搜一次")
+            top == "收藏" && orphanFavorites > 0 ->
+                recipeCopy("收藏的方案暂时不在库里（作者包未下载或方案已下架），开启作者或刷新提示词库后会回来")
+            top == "收藏" -> recipeCopy("还没有收藏 · 点方案右侧星标或长按即可收藏")
+            top == mine -> recipeCopy("还没有保存的提示词 · 点「＋ 新建」添加")
             else -> recipeCopy("这个分类还没有方案")
         }
         empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
@@ -293,7 +310,8 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             return false
         }
         favoriteIds.clear(); favoriteIds.addAll(next)
-        if (state.tab == "收藏") refresh()
+        // 非收藏页签也刷新行内「★ 已收藏」标签（QA UI-12）。
+        if (state.tab == "收藏") refresh() else adapter.notifyDataSetChanged()
         return p.id in favoriteIds
     }
     fun setStar(button: ImageButton, p: GradePreset) {
@@ -335,10 +353,13 @@ internal fun AppCompatActivity.showMoonPresetManagement(
                 clipToOutline = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
+            art.background = MoonCoverPlaceholder(this@showMoonPresetManagement)
             val coverOk = try {
                 bindPreview?.invoke(art, p) == true ||
                     MoonRecipeCoverFallback.bind(this@showMoonPresetManagement, art, p.id,
-                        metadata[p.id]?.coverUrl)
+                        metadata[p.id]?.localizedCoverUrl(this@showMoonPresetManagement)?.takeIf { it.isNotBlank() } ?: p.localizedCoverUrl(this@showMoonPresetManagement)) { ok ->
+                        if (!ok) art.visibility = View.GONE
+                    }
             } catch (t: Throwable) {
                 MoonErrorLog.record(this@showMoonPresetManagement, "preset-library", "detail-cover: ${t.javaClass.simpleName}")
                 false
@@ -358,7 +379,9 @@ internal fun AppCompatActivity.showMoonPresetManagement(
                 addView(label(recipeCopy("这条双格提示词不支持单格切分，将按双格原样冲洗"),
                     12f, color = muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             }
-            addView(label(recipeCopy(categoryLabel(p)), 13f, color = muted))
+            // 详情只说生成方式，不重复所在页签的场景名（QA UI-13）。
+            addView(label(MoonRecipePresentation.categoryLabel(
+                this@showMoonPresetManagement, p.recipe.category), 13f, color = muted))
             MoonRecipePresentation.summary(this@showMoonPresetManagement, p)?.let { summary ->
                 addView(label(summary, 15f).apply { setLineSpacing(dp(4).toFloat(), 1f) },
                     LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
@@ -382,7 +405,7 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             addView(edited, LinearLayout.LayoutParams(0, -2, 1f))
             val makeDefault = action(if (activeId == p.id) recipeCopy("当前默认") else recipeCopy("设为默认"), true) {
                 onMakeDefault(p) {
-                    activeId = runCatching { store.selected().id }.getOrDefault(p.id)
+                    activeId = runCatching { store.selectedOrNull()?.id ?: p.id }.getOrDefault(p.id)
                     refresh()
                     if (detail === page) goBack()
                 }
@@ -464,23 +487,33 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             val p = getItem(position)
             val art = (row.getChildAt(0) as FrameLayout).getChildAt(1) as ImageView
             art.setImageDrawable(null)
+            art.background = MoonCoverPlaceholder(this@showMoonPresetManagement)
+            val meta = row.getChildAt(1) as LinearLayout
+            val baseDetails = archive.discoveryTags(p, state.tab).map { recipeCopy(it) }.joinToString(" · ")
+                .ifBlank { recipeCopy(categoryLabel(p)) } +
+                (if (p.id in favoriteIds) recipeCopy(" · ★ 已收藏") else "")
+            fun suffix(state: String) {
+                if ((art.tag as? String)?.startsWith(p.id + "|") == true) (meta.getChildAt(1) as TextView).text =
+                    baseDetails + recipeCopy(state)
+            }
             // 封面解码可能抛 OutOfMemoryError（Error，runCatching 抓不到），必须 catch Throwable。
+            var coverState = " · 无参考图"
             try {
-                if (bindPreview?.invoke(art, p) != true) {
+                coverState = when {
+                    bindPreview?.invoke(art, p) == true -> " · 效果示意"
                     MoonRecipeCoverFallback.bind(this@showMoonPresetManagement, art, p.id,
-                        metadata[p.id]?.coverUrl)
+                        metadata[p.id]?.localizedCoverUrl(this@showMoonPresetManagement)?.takeIf { it.isNotBlank() } ?: p.localizedCoverUrl(this@showMoonPresetManagement)) { ok ->
+                        suffix(if (ok) " · 效果示意" else " · 无参考图")
+                    } -> " · 参考图加载中"
+                    else -> " · 无参考图"
                 }
             } catch (t: Throwable) {
                 MoonErrorLog.record(this@showMoonPresetManagement, "preset-library",
                     "cover: ${t.javaClass.simpleName}")
                 art.setImageDrawable(null)
             }
-            val meta = row.getChildAt(1) as LinearLayout
             (meta.getChildAt(0) as TextView).text = recipeTitle(p, archive)
-            (meta.getChildAt(1) as TextView).text =
-                archive.discoveryTags(p, state.tab).map { recipeCopy(it) }.joinToString(" · ")
-                    .ifBlank { recipeCopy(categoryLabel(p)) } +
-                    (if (p.id in favoriteIds) recipeCopy(" · ★ 已收藏") else "")
+            (meta.getChildAt(1) as TextView).text = baseDetails + recipeCopy(coverState)
             (meta.getChildAt(2) as TextView).text =
                 MoonRecipePresentation.summary(this@showMoonPresetManagement, p) ?: ""
             meta.getChildAt(2).visibility =
@@ -556,33 +589,42 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         }
     }
     // 一级 tab：特殊一级 + 大类；无可用细分类的大类不显示，避免死 tab。
-    MoonRecipeSubjects.topTabs().filter { top ->
-        top in listOf(mine, "全部", "收藏") ||
-            MoonRecipeSubjects.childrenOf(top).isNotEmpty()
-    }.forEach { name ->
-        val button = action(recipeCopy(name)) {
-            guard("tab") {
-                val target = MoonRecipeSubjects.childrenOf(name).firstOrNull() ?: name
-                if (state.tab != target) {
-                    state.tab = target
-                    state.tag = ""
-                    renderTags()
-                    updateTabs(true)
-                    refresh(reset = true)
+    // 包刷新后整表重建（QA UI-10），当前页签失效回退「全部」。
+    fun renderTopTabs() {
+        val valid = MoonRecipeSubjects.browseTabs()
+        if (state.tab !in valid) state.tab = "全部"
+        tabButtons.clear()
+        tabs.removeAllViews()
+        MoonRecipeSubjects.topTabs().filter { top ->
+            top in listOf(mine, "全部", "收藏") ||
+                MoonRecipeSubjects.childrenOf(top).isNotEmpty()
+        }.forEach { name ->
+            val button = action(recipeCopy(name)) {
+                guard("tab") {
+                    val target = MoonRecipeSubjects.childrenOf(name).firstOrNull() ?: name
+                    if (state.tab != target) {
+                        state.tab = target
+                        state.tag = ""
+                        renderTags()
+                        updateTabs(true)
+                        refresh(reset = true)
+                    }
                 }
-            }
-        }.apply { minHeight = dp(40) }
-        tabButtons[name] = button
-        tabs.addView(button, LinearLayout.LayoutParams(-2, dp(40)).apply {
-            topMargin = dp(2); bottomMargin = dp(2); marginEnd = dp(3)
-        })
+            }.apply { minHeight = dp(40) }
+            tabButtons[name] = button
+            tabs.addView(button, LinearLayout.LayoutParams(-2, dp(40)).apply {
+                topMargin = dp(2); bottomMargin = dp(2); marginEnd = dp(3)
+            })
+        }
+        updateTabs()
     }
+    renderTopTabs()
     renderTags()
     val updateList = Runnable { refresh(reset = true) }
     search.doAfterTextChanged {
         state.query = it.toString()
         search.removeCallbacks(updateList)
-        search.postDelayed(updateList, 100L)
+        search.postDelayed(updateList, 180L) // 三面板统一 180ms 防抖
     }
     fun reloadFromStore(): Unit = guard("reload") {
         val now = try { store.all() } catch (t: Throwable) {
@@ -594,7 +636,8 @@ internal fun AppCompatActivity.showMoonPresetManagement(
         metadata = all.associate { preset ->
             preset.id to try { archive.find(preset) } catch (t: Throwable) { null }
         }
-        activeId = try { store.selected().id } catch (t: Throwable) { GradePresetStore.DEFAULT_ID }
+        activeId = try { store.selectedOrNull()?.id ?: "" } catch (t: Throwable) { "" }
+        renderTopTabs()
         renderTags()
         refresh()
         ensureShown(state.first)
@@ -612,10 +655,10 @@ internal fun AppCompatActivity.showMoonPresetManagement(
             when (result) {
                 is MoonPromptPack.FetchResult.Updated -> {
                     reloadFromStore()
-                    showMoonNotice(recipeCopy("提示词库已更新到 v${result.version}"))
+                    showMoonNotice(getString(R.string.moon_recipe_updated, result.version))
                 }
                 is MoonPromptPack.FetchResult.UpToDate ->
-                    showMoonNotice(recipeCopy("提示词库已是最新 v${result.version}"))
+                    showMoonNotice(getString(R.string.moon_recipe_latest, result.version))
                 MoonPromptPack.FetchResult.Failed ->
                     showMoonNotice(recipeCopy("网络失败，继续用本地提示词库"))
             }

@@ -2,11 +2,15 @@
 <resources>
     <string name="moon_help2_group_shoot">"Shooting"</string>
     <string name="moon_help2_group_develop">"Developing and results"</string>
+    <string name="moon_help2_group_points">"Credits and payment"</string>
     <string name="moon_help2_group_library">"Recipe library"</string>
+    <string name="moon_help2_group_account">"Account"</string>
     <string name="moon_help2_group_trouble">"Troubleshooting and privacy"</string>
-    <string name="moon_help2_hint">"Search: results, API, no sound"</string>
-    <string name="moon_help2_status_api">"Your API setup"</string>
-    <string name="moon_help2_status_api_sub">"Choose a provider, add your key, verify the connection"</string>
+    <string name="moon_help2_hint">"Search: results, credits, codes"</string>
+    <string name="moon_help2_status_create">"Create an account, 10 credits included"</string>
+    <string name="moon_help2_status_create_sub">"Official developing needs no API setup; credits arrive after email verification"</string>
+    <string name="moon_help2_status_points">"Credits and orders"</string>
+    <string name="moon_help2_status_points_sub">"Balance, packs, top-up history and usage"</string>
     <string name="moon_help2_replay">"Replay the introduction"</string>
     <string name="moon_help2_replay_sub">"Swipe to browse"</string>
     <string name="moon_help2_goto">"Open the related setting"</string>
@@ -49,13 +53,18 @@ Sound needs microphone permission; recording is silent only when you choose it f
 2. If it still fails, check camera permission and storage space.
 3. Only usable zoom tiers are shown; drag the zoom bar or pinch to zoom.
 Shutter feedback does not prove saving; open the file in the album to confirm."</string>
-    <string name="moon_help2_develop_q">"How to develop with your own API"</string>
-    <string name="moon_help2_develop_a">"AI developing is optional, and billing follows your provider.
-1. In Settings, open Your API, choose a provider and add your key.
-2. After the connection verifies, open a photo and tap AI developing.
-3. Pick a recipe, check the photo and service, then confirm to send a copy.
+    <string name="moon_help2_develop_q">"How official developing works"</string>
+    <string name="moon_help2_develop_a">"Official developing needs no API setup, charges credits, and refunds failures.
+1. Create an account on the Settings home and verify email; 10 credits arrive.
+2. Open a photo, tap AI developing, and pick a recipe.
+3. Check the photo, recipe and credit cost, then confirm to send a copy.
 4. The result saves to the album; the original is untouched.
-Your key is stored encrypted on the phone, and shooting works fully without any setup."</string>
+No API setup does not mean no upload; what is sent is always the confirmed copy."</string>
+    <string name="moon_help2_vs_api_q">"Official developing versus your own API"</string>
+    <string name="moon_help2_vs_api_a">"Once official developing is turned on it is the default; your own API is the advanced option.
+Official: no key to configure, credits per job, failures refunded, credits and recipes follow the account.
+Your API: add your provider key in Settings, billing follows the provider, no credits used.
+Both send a copy only after per-photo confirmation, and neither overwrites the original."</string>
     <string name="moon_help2_results_q">"Where results live, and comparing with the original"</string>
     <string name="moon_help2_results_a">"Results live under AI results in the Moon album, stored apart from originals.
 1. Open the album and switch to AI results.
@@ -68,6 +77,42 @@ While queued or developing, do not resubmit; wait for the job to finish."</strin
 2. Edit current result starts from this version; describe what to change.
 3. Confirm to generate a new version.
 If the original is unavailable, recover it first; a result cannot stand in for it."</string>
+    <string name="moon_help2_share_q">"What a shared album link shows"</string>
+    <string name="moon_help2_share_a">"Viewers see only the results placed in the album, never originals.
+1. Check built albums under My shared albums on the credits page.
+2. Albums stay for 30 days, then the link stops working.
+3. Photos not placed in the album never appear in the link.
+Review each photo before sharing; the link shows exactly the album contents."</string>
+    <string name="moon_help2_points_when_q">"When the 10 credits arrive, and how they count"</string>
+    <string name="moon_help2_points_when_a">"Credits arrive after email verification, and each job charges by model and resolution.
+1. After creating the account, find the code in your email.
+2. Enter the code on the account card to verify.
+3. The 10 credits land in the balance and never expire.
+Charges: Fast 1 credit per photo; HD 1K costs 1, 2K costs 2, 4K costs 3; Backup costs 2 per photo."</string>
+    <string name="moon_help2_points_buy_q">"How to buy credits"</string>
+    <string name="moon_help2_points_buy_a">"Pick a pack on the credits page and pay by Alipay QR code.
+1. Open the credits page and choose a 10, 50 or 200 credit pack.
+2. Scan and pay the exact order amount; the tail digits match the payment.
+3. Credits land in the balance automatically.
+Credits stay valid long term, and failed jobs refund automatically."</string>
+    <string name="moon_help2_points_missing_q">"Paid, but credits have not arrived"</string>
+    <string name="moon_help2_points_missing_a">"Do not pay again; matching usually lands within 1–3 minutes.
+1. Stay on the order page for the result, or refresh the balance later on the credits page.
+2. Check the paid amount matches the order exactly.
+3. If nothing arrives after 30 minutes, email with the order number.
+The order number is in the top-up history on the credits page."</string>
+    <string name="moon_help2_points_refund_q">"Do failed jobs refund credits"</string>
+    <string name="moon_help2_points_refund_a">"Failures refund automatically, no request needed.
+1. Failure before submit or a server refusal: nothing was charged.
+2. A job that fails after charging: credits return to the balance.
+3. Long wait with no result: do not resubmit the same photo; use Fetch result again in the job detail, with no second charge.
+Refunds show in the usage history on the credits page; the server balance is the source of truth."</string>
+    <string name="moon_help2_points_ledger_q">"Where to see credit details"</string>
+    <string name="moon_help2_points_ledger_a">"Everything is on the credits page: balance, packs, top-ups and usage.
+1. Open the credits page for the balance and roughly how many photos it covers.
+2. Top-up history shows each amount, credits and arrival state.
+3. Usage history shows charges, refunds and grants.
+Usage history is stored on the phone; the server balance is the source of truth."</string>
     <string name="moon_help2_library_find_q">"Finding your way among two hundred recipes"</string>
     <string name="moon_help2_library_find_a">"Browse by category, or search by name.
 1. Open the recipe library and use the category tabs by scene.
@@ -82,28 +127,46 @@ Offline uses the local cache, and your imported recipes are untouched by refresh
 4. Tap View in the confirmation to jump to the new entry.
 Only Reverse prompt sends a metadata-stripped, downscaled reference to the vision service shown on the confirm page."</string>
     <string name="moon_help2_personal_q">"Where My prompts live, and moving phones"</string>
-    <string name="moon_help2_personal_a">"Recipes are stored on this phone; export before moving.
+    <string name="moon_help2_personal_a">"Signed in, recipes follow the account and return on a new phone at login.
 1. Your recipes sit under My prompts in the library, and search finds them too.
-2. Before a new phone or reinstall, export your custom recipes as a JSON pack.
-3. Import that file on the new phone to restore them.
-Saving and exporting upload nothing; the file stays in your hands."</string>
+2. Sync runs at login, at launch and after recipe changes.
+3. If both sides edited the same set, both copies are kept.
+Signed out, recipes live only on this phone; sign in and sync before uninstalling."</string>
     <string name="moon_help2_favorites_q">"Favorites and recipe covers"</string>
     <string name="moon_help2_favorites_a">"Favoriting and cover changes are independent, and neither starts a job.
 1. Open an AI result with a recipe record and tap the star by the recipe name.
 2. Tap the recipe name to use this image as its cover.
 If favorites are empty, long-press a recipe in its category to favorite it; same for filters in the filter panel.
 Older results without a recipe record show Unknown recipe and cannot be favorited."</string>
+    <string name="moon_help2_account_create_q">"Creating an account and signing in"</string>
+    <string name="moon_help2_account_create_a">"The account card sits on the Settings home; local film needs no login.
+1. Open Settings and enter email and password (6+ characters) on the account card.
+2. Tap Create account, then find the code in your email.
+3. Enter the code to verify; the 10 credits arrive.
+With an existing account, enter the same email and password and tap Sign in."</string>
+    <string name="moon_help2_account_code_q">"The verification code never arrives"</string>
+    <string name="moon_help2_account_code_a">"Check spam first; codes stay valid for 10 minutes.
+1. Look in spam and promotions folders.
+2. Wait 60 seconds, then tap Resend code on the account card.
+3. If the email was mistyped, sign out and create the account again with the right address.
+The 10 credits arrive only after verification; shooting and local filters work either way."</string>
+    <string name="moon_help2_account_restore_q">"Restoring on a new device or after reinstall"</string>
+    <string name="moon_help2_account_restore_a">"Signing in restores credits and recipes; nothing to buy again.
+1. On the new phone, open Settings and sign in with the same email and password.
+2. Credit balance and My prompts sync back automatically.
+3. If sync looks incomplete, tap Sync recipes now on the account card.
+Originals and result files live in the phone album; back up photos yourself before moving."</string>
     <string name="moon_help2_api_config_q">"Setting up your own API"</string>
-    <string name="moon_help2_api_config_a">"Configure it in Settings; your key is stored encrypted on the phone.
+    <string name="moon_help2_api_config_a">"Your own API is the advanced option, billed by your provider.
 1. Open Your API in Settings.
 2. Choose a provider and add your key; fill workspace or similar fields when the page asks.
 3. Verify the connection; developing works once it passes.
-A listed provider does not mean your account there is active or verified, and billing follows the provider."</string>
+Your key is stored encrypted on the phone. A listed provider does not mean your account there is active or verified."</string>
     <string name="moon_help2_privacy_q">"Are photos uploaded"</string>
     <string name="moon_help2_privacy_a">"Nothing leaves the phone locally; a copy is sent only after you confirm developing.
 1. Photo and local filters work offline, and originals are never overwritten.
-2. With your own API, the confirmed copy goes straight to your provider; retention and billing follow the provider.
-3. With no API configured, photos never leave the phone.
+2. After official developing is confirmed, a copy goes to the server for upstream processing; upstream keeps it 72 hours, and the result stays on the server 7 days for retrieval.
+3. With your own API, the copy goes straight to your provider.
 Location data is stripped before sending, and no location permission is requested. Details are on the privacy page."</string>
     <string name="moon_help2_telemetry_q">"What anonymous reporting sends, and turning it off"</string>
     <string name="moon_help2_telemetry_a">"It sends error logs and recipe usage counts only, never photos or prompts.

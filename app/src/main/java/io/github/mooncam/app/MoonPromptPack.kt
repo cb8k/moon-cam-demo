@@ -26,11 +26,18 @@ internal object MoonPromptPack {
     private const val KEY_ETAG = "etag"
     private const val KEY_VERSION = "version"
     private const val CACHE_FILE = "prompt-pack.json"
+    private const val BUNDLED_ASSET = "prompt-pack.json"
+    /** 低于此版本的包含已下架的自生成提示词，一律丢弃（缓存/下发都拒）。 */
+    private const val MIN_VERSION = 15
     private const val MAX_BYTES = 8 * 1024 * 1024
     private const val MAX_PRESETS = 500
     private const val MAX_ARCHIVE = 2000
     private const val MAX_SUBJECTS = 3000
     private const val MAX_GROUPS = 32
+    /** Brand/IP-flagged recipes hidden in the Play channel only
+        (Labubu/LEGO/Gundam/block-toy titles, audit 2026-12-29).
+        Direct-install keeps them; author packs stay default-off. */
+    val PLAY_HIDDEN_IDS = setOf("ml-zh-0013", "ml-zh-0014", "ml-be-0005", "ml-si-0004", "ml-xq-0052")
 
     internal class Pack(
         val version: Int,
@@ -40,6 +47,8 @@ internal object MoonPromptPack {
         val subjectOrder: List<String>,
         val presets: List<GradePreset>,
         val archive: MoonVisualArchive,
+        /** subjects 里的细标签（非场景/作者分组），只进搜索不进页签（QA UI-07）。 */
+        val fineTags: Map<String, List<String>> = emptyMap(),
         val authors: List<MoonAuthorPacks.AuthorInfo> = emptyList()
     )
 
@@ -58,6 +67,8 @@ internal object MoonPromptPack {
     private val lock = Any()
 
     @Volatile private var cached: Pack? = null
+    /** cached 是否来自云端缓存（内置回退包不发 ETag，避免 304 卡在旧包）。 */
+    @Volatile private var cachedFromCloud = false
     @Volatile private var loadAttempted = false
     private var fetching = false
     private val pendingCallbacks = mutableListOf<(FetchResult) -> Unit>()
@@ -68,12 +79,29 @@ internal object MoonPromptPack {
         synchronized(lock) {
             if (loadAttempted) return
             loadAttempted = true
-            cached = runCatching {
-                val file = File(context.applicationContext.filesDir, CACHE_FILE)
+            val app = context.applicationContext
+            val file = File(app.filesDir, CACHE_FILE)
+            val fromCache = runCatching {
                 if (!file.isFile || file.length() !in 1..MAX_BYTES) null
                 else parse(file.readText(Charsets.UTF_8))
             }.getOrElse {
-                android.util.Log.e("MoonPromptPack", "Cached prompt pack could not be read", it)
+                // 旧缓存 version<15/含自生成特征/损坏：强制失效，删文件+清
+                // etag/version，启动 fetch 重新拉取，不再回退旧包内容。
+                android.util.Log.w("MoonPromptPack",
+                    "Discarding stale prompt pack cache: ${it.message}")
+                runCatching { file.delete() }
+                app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .remove(KEY_ETAG).remove(KEY_VERSION).apply()
+                null
+            }
+            cachedFromCloud = fromCache != null
+            // 无有效云端缓存时回退内置 v15 包（assets/prompt-pack.json），
+            // 离线也有 crawl 102 + VAE 154，不再回退自生成内置目录。
+            cached = fromCache ?: runCatching {
+                app.assets.open(BUNDLED_ASSET).bufferedReader(Charsets.UTF_8)
+                    .use { parse(it.readText()) }
+            }.getOrElse {
+                android.util.Log.e("MoonPromptPack", "Bundled prompt pack could not be read", it)
                 null
             }
         }
@@ -127,12 +155,22 @@ internal object MoonPromptPack {
     private fun fetchBlocking(app: Context): FetchResult {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = cached
-        val request = Request.Builder().url(URL)
+        val previousFromCloud = cachedFromCloud
+        // cache-bust 查询串 + no-cache 头：防中间缓存把旧包（自生成残留）
+        // 继续喂给新版 App；服务端按 pathname 路由，查询串不影响。
+        val bustUrl = URL + "?v=" + (previous?.version ?: 0) +
+            "&t=" + System.currentTimeMillis()
+        val request = Request.Builder().url(bustUrl)
             .header("Accept", "application/json")
+            .header("Cache-Control", "no-cache")
+            .header("Pragma", "no-cache")
             .apply {
-                // 公开只读：不带账号 token。ETag 只在本地包可用时才发。
+                // 公开只读：不带账号 token。ETag 只在本地云端包可用时才发，
+                // 内置回退包不发，避免 304 后永远停在内置版。
                 val etag = prefs.getString(KEY_ETAG, null)
-                if (previous != null && !etag.isNullOrBlank()) header("If-None-Match", etag)
+                if (cachedFromCloud && previous != null && !etag.isNullOrBlank()) {
+                    header("If-None-Match", etag)
+                }
             }
             .build()
         client.newCall(request).execute().use { response ->
@@ -161,8 +199,9 @@ internal object MoonPromptPack {
                 .putString(KEY_ETAG, response.header("ETag"))
                 .putInt(KEY_VERSION, pack.version)
                 .apply()
-            synchronized(lock) { cached = pack; loadAttempted = true }
-            return if (previous != null && previous.version == pack.version) {
+            synchronized(lock) { cached = pack; cachedFromCloud = true; loadAttempted = true }
+            // 内置回退 -> 云端包即使同版本也算 Updated，触发 UI 重载列表。
+            return if (previousFromCloud && previous != null && previous.version == pack.version) {
                 FetchResult.UpToDate(pack.version)
             } else {
                 FetchResult.Updated(pack.version)
@@ -174,7 +213,7 @@ internal object MoonPromptPack {
     internal fun parse(text: String): Pack {
         val root = JSONObject(text)
         val version = root.optInt("version", 0)
-        require(version > 0) { "version must be positive" }
+        require(version >= MIN_VERSION) { "version $version below minimum $MIN_VERSION" }
         val presetsJson = root.optJSONArray("presets") ?: error("missing presets")
         val archiveJson = root.optJSONArray("archive") ?: error("missing archive")
         require(presetsJson.length() in 1..MAX_PRESETS) { "presets count out of range" }
@@ -183,6 +222,11 @@ internal object MoonPromptPack {
         // archive 与内置资产同格式，复用同一套严格校验（id 形态、条数、方向长度等）。
         val archive = MoonVisualArchive.read(archiveJson.toString())
         require(archive.entries.isNotEmpty()) { "archive empty" }
+        // 自生成特征：旧内置 archive 的编号段（1..174）已整体下架，
+        // 任何包再带该段 id 都整包拒绝。用编号判定，不在代码里留旧 id。
+        require(archive.entries.none { isRetiredSelfGeneratedId(it.preset.id) }) {
+            "pack contains retired self-generated archive ids"
+        }
         val archiveIds = archive.entries.mapTo(hashSetOf()) { it.preset.id }
 
         val seen = hashSetOf<String>()
@@ -196,16 +240,39 @@ internal object MoonPromptPack {
                 require(id.isNotBlank() && id.length <= 64 && id.none(Char::isISOControl)) {
                     "preset $i id invalid"
                 }
+                require(!isRetiredSelfGeneratedId(id)) {
+                    "preset $i is a retired self-generated id"
+                }
                 require(title.length in 1..32 && title.none(Char::isISOControl)) {
                     "preset $i title invalid"
                 }
-                require(direction.length in 1..6000 &&
+                require(direction.length in 1..12000 &&
                     direction.none { it.isISOControl() && it !in "\n\r\t" }) {
                     "preset $i direction invalid"
                 }
+                if (BuildConfig.PLAY_BUILD && id in PLAY_HIDDEN_IDS) continue
                 // 与 archive 同 id 的条目以 archive 为准，避免列表出现重复 id。
                 if (id in archiveIds || !seen.add(id)) continue
-                add(GradePreset(id, GradeRecipe(title, direction, category.creative, category)))
+                // 包若带 english/title_en 就认它，标题本地化不再只靠代码表。
+                val english = listOf("english", "title_en", "englishTitle")
+                    .firstNotNullOfOrNull { key ->
+                        item.optString(key).trim().takeIf { it.length in 1..64 && it.none(Char::isISOControl) }
+                    }.orEmpty()
+                // 单格封面（v21 设计封面 643 条全覆盖）：只收自家域名 https。
+                fun coverField(key: String) = item.optString(key).trim().takeIf {
+                    it.length in 1..512 && it.startsWith("https://moon.oblivia.cc/") &&
+                        it.none { ch -> ch.isISOControl() || ch == ' ' }
+                }.orEmpty()
+                val coverUrl = coverField("cover_url")
+                fun loc(key: String, max: Int) = item.optString(key).trim()
+                    .takeIf { it.length in 1..max && it.none(Char::isISOControl) }.orEmpty()
+                add(GradePreset(id, GradeRecipe(title, direction, category.creative, category),
+                    englishTitle = english, coverUrl = coverUrl,
+                    titleFr = loc("title_fr", 96), titleJa = loc("title_ja", 96),
+                    descZh = loc("desc_zh", 160), descEn = loc("desc_en", 200),
+                    descFr = loc("desc_fr", 200), descJa = loc("desc_ja", 200),
+                    coverEn = coverField("cover_en"), coverFr = coverField("cover_fr"),
+                    coverJa = coverField("cover_ja")))
             }
         }
         require(presets.isNotEmpty()) { "presets empty after dedupe" }
@@ -214,10 +281,17 @@ internal object MoonPromptPack {
         val guard = root.optString("guard").trim()
             .takeIf { it.length in 50..8000 }
 
-        val subjects = parseSubjects(root.optJSONObject("subjects"))
         val subjectOrder = parseSubjectOrder(root.optJSONArray("subject_order"))
+        val (subjects, fineTags) = parseSubjects(root.optJSONObject("subjects"), subjectOrder.toSet())
         return Pack(version, root.optString("updated_at"), guard, subjects,
-            subjectOrder, presets, archive, parseAuthors(root.optJSONArray("authors")))
+            subjectOrder, presets, archive, fineTags, parseAuthors(root.optJSONArray("authors")))
+    }
+
+    /** 已下架自生成 archive 编号段判定（ml-va- 前缀 + 1..174）。 */
+    private fun isRetiredSelfGeneratedId(id: String): Boolean {
+        if (!id.startsWith("ml-va-")) return false
+        val slot = id.removePrefix("ml-va-").toIntOrNull() ?: return false
+        return slot in 1..174
     }
 
     /** 分组名校验：新分类随包下发，名字要短、无控制字符、不与固定 tab 撞名。 */
@@ -226,6 +300,8 @@ internal object MoonPromptPack {
             name !in setOf(MoonRecipeSubjects.personalTab, "全部", "收藏")
 
     private fun parseSubjectOrder(json: JSONArray?): List<String> {
+        // subject_order 缺失时回退新场景顺序，不再退回旧五组把新场景
+        // 全过滤掉（QA UI-10 离线/缺序回退）。
         if (json == null) return MoonRecipeSubjects.builtinGroups
         val order = (0 until json.length())
             .map { json.optString(it).trim() }
@@ -271,26 +347,32 @@ internal object MoonPromptPack {
         }
     }
 
-    private fun parseSubjects(json: JSONObject?): Map<String, List<String>> {
-        if (json == null) return emptyMap()
+    private fun parseSubjects(json: JSONObject?, allowed: Set<String>):
+        Pair<Map<String, List<String>>, Map<String, List<String>>> {
+        if (json == null) return emptyMap<String, List<String>>() to emptyMap()
         val result = mutableMapOf<String, List<String>>()
-        val seenGroups = hashSetOf<String>()
+        val fine = mutableMapOf<String, List<String>>()
         val keys = json.keys()
         while (keys.hasNext() && result.size < MAX_SUBJECTS) {
             val id = keys.next()
             val groups = json.optJSONArray(id) ?: continue
             // 接受云端新分类名（动态 tab 的来源），但总量封顶防坏包刷出几百个 tab。
-            val valid = (0 until groups.length())
+            // 1.5.35: subjects 含数百细标签，只保留 subject_order 的场景/
+            // 作者分组；此前 32 组上限按出现顺序截断，场景组被细标签挤掉，
+            // 页签只剩基础预设路由。细标签不进浏览分组，但保留进搜索
+            // （QA UI-07：搜「电影感/霓虹」这类细标签要有结果）。
+            // subject_order 缺失/为空时 allowed 只剩回退场景序，仍认已知
+            // 场景/作者名，不把新场景整组过滤掉。
+            val known = allowed + MoonRecipeSubjects.knownGroupNames
+            val names = (0 until groups.length())
                 .map { groups.optString(it).trim() }
                 .filter(::validGroupName)
                 .distinct()
-                .filter { it in seenGroups || seenGroups.size < MAX_GROUPS }
-                .take(8)
-            if (id.isNotBlank() && valid.isNotEmpty()) {
-                seenGroups += valid
-                result[id] = valid
-            }
+            val valid = names.filter { it in known || MoonRecipeSubjects.isAuthorCode(it) }.take(8)
+            val tags = names.filter { it !in valid }.take(12)
+            if (id.isNotBlank() && valid.isNotEmpty()) result[id] = valid
+            if (id.isNotBlank() && tags.isNotEmpty()) fine[id] = tags
         }
-        return result
+        return result to fine
     }
 }

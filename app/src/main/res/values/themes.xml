@@ -21,14 +21,18 @@
         <item name="android:colorAccent">@color/chrome_fg</item>
         <item name="colorAccent">@color/chrome_fg</item>
         <item name="alertDialogTheme">@style/Theme.MoonCam.Dialog</item>
+        <item name="android:alertDialogTheme">@style/Theme.MoonCam.Dialog</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
 
+    <!-- 普通 AlertDialog 统一深色面+浅字，与 showMoonConfirmation 一致，
+         日间不再整块白弹窗（QA UI-03）。自定义 view 须自带浅色文字。 -->
     <style name="Theme.MoonCam.Dialog" parent="Theme.AppCompat.DayNight.Dialog.Alert">
         <item name="android:windowBackground">@drawable/dialog_surface</item>
-        <item name="android:colorAccent">@color/chrome_fg</item>
-        <item name="colorAccent">@color/chrome_fg</item>
-        <item name="android:textColorPrimary">@color/chrome_fg</item>
-        <item name="android:textColorSecondary">@color/muted_white</item>
+        <item name="android:colorAccent">#E8E8EC</item>
+        <item name="colorAccent">#E8E8EC</item>
+        <item name="android:textColorPrimary">#F2F2F2</item>
+        <item name="android:textColorSecondary">#B8B8C0</item>
+        <item name="android:textColorHint">#8A8A92</item>
     </style>
 </resources>

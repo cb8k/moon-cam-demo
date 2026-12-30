@@ -7,7 +7,13 @@ import java.security.MessageDigest
 internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
     data class Entry(val preset: GradePreset, val volume: String, val section: String, val aliases: String, val previousPromptSha256: String,
         val legacyPromptSha256: Set<String> = emptySet(), val hasCurrentBundledCover: Boolean = true,
-        val englishTitle: String = "", val coverUrl: String = "")
+        val englishTitle: String = "", val coverUrl: String = "",
+        val coverEn: String = "", val coverFr: String = "", val coverJa: String = "") {
+        fun localizedCoverUrl(context: android.content.Context): String =
+            when (MoonI18n.lang(context)) {
+                "en" -> coverEn; "fr" -> coverFr; "ja" -> coverJa; else -> coverUrl
+            }.ifBlank { coverUrl }
+    }
     private val metadata = entries.associateBy { it.preset.id }
     private val legacyByTitle = entries.groupBy { it.preset.recipe.title.trim().lowercase(Locale.ROOT) }
     fun find(id: String) = metadata[id]
@@ -78,7 +84,11 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
                 PresetCategory.QUALITY -> "画质"
                 PresetCategory.COLOR -> "调色"
                 PresetCategory.ARTIST -> "艺术家"
-                PresetCategory.STYLE -> meta?.section ?: "风格"
+                // section 原始名只在已映射时才露面，未知 section 回退
+                // 「风格」，英文模式不再整行中文（QA UI-02）。
+                PresetCategory.STYLE -> meta?.section?.takeIf {
+                    it in setOf("双格", "海报", "平面", "未来影像", "风格")
+                } ?: "风格"
             }
         }
         return MoonRecipeSubjects.subjectTags(canonical(preset), subject) + style
@@ -151,10 +161,8 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
 
         // Prompt-level review found matching mechanics, not identical outputs. Keep each
         // specialized variant searchable; the first-time list favors the general counterpart.
-        private val variantsOutsideDefault = mapOf(
-            "ml-pt-0136" to "style_riso",    // portrait-specific two/three color risograph
-            "ml-pt-0131" to "style_woodcut" // portrait-specific carved line and paper negative
-        ).keys
+        // 1.5.33: 自生成变体映射已删，默认列表不再隐藏任何条目。
+        private val variantsOutsideDefault = emptySet<String>()
         // Hand-reviewed directions whose primary subject is a new glyph, mark or type layout.
         // Do not infer from tags: photo-led collage, editorial layouts and portraits stay visible.
         // 2026-12-16 prompt-library cleanup removed glyph/type-led and slogan entries
@@ -162,6 +170,11 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
         private val retiredFromDiscovery = emptySet<String>()
         val volumes = VisualArchiveTaxonomy.displayGroups
         val empty = MoonVisualArchive(emptyList())
+        private fun coverField(item: org.json.JSONObject, key: String): String =
+            item.optString(key).trim().takeIf {
+                it.length in 1..512 && it.startsWith("https://moon.oblivia.cc/") &&
+                    it.none { ch -> ch.isISOControl() || ch == ' ' }
+            }.orEmpty()
         fun read(json: String): MoonVisualArchive {
             val data = JSONArray(json)
             require(data.length() <= 2000)
@@ -174,11 +187,20 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
                 val title = item.getString("title")
                 val direction = item.getString("prompt")
                 val type = requireNotNull(PresetCategory.byId(item.getString("baseCategory")))
-                require(id.matches(Regex("ml-[a-z]{2}-[0-9]{4}")) && ids.add(id) &&
-                    volume in VisualArchiveTaxonomy.sourceGroups && section.isNotBlank() && title.length in 1..32 && direction.length in 1..1600 && type.creative)
+                require(id.matches(Regex("ml-[a-z]{2}-([0-9]{4}|new-[0-9]{8})")) && ids.add(id) &&
+                    volume in VisualArchiveTaxonomy.sourceGroups && section.isNotBlank() && title.length in 1..32 && direction.length in 1..12000 && type.creative)
                 val tags = item.getJSONArray("tags")
                 val route = VisualArchiveTaxonomy.route(volume, section, title)
-                Entry(GradePreset(id, GradeRecipe(title, direction, type.creative, type)), route.group, route.section,
+                fun loc(key: String, max: Int) = item.optString(key).trim()
+                    .takeIf { it.length in 1..max && it.none(Char::isISOControl) }.orEmpty()
+                Entry(GradePreset(id, GradeRecipe(title, direction, type.creative, type),
+                    englishTitle = item.optString("english"),
+                    titleFr = loc("title_fr", 96), titleJa = loc("title_ja", 96),
+                    descZh = loc("desc_zh", 160), descEn = loc("desc_en", 200),
+                    descFr = loc("desc_fr", 200), descJa = loc("desc_ja", 200),
+                    coverUrl = coverField(item, "cover_url"), coverEn = coverField(item, "cover_en"),
+                    coverFr = coverField(item, "cover_fr"), coverJa = coverField(item, "cover_ja")),
+                    route.group, route.section,
                     "$volume $section " + item.getString("english") + " " + (0 until tags.length()).joinToString(" ") { tags.getString(it) },
                     item.optString("previousPromptSha256"),
                     item.optJSONArray("legacyPromptSha256")?.let { hashes ->
@@ -188,10 +210,8 @@ internal class MoonVisualArchive private constructor(val entries: List<Entry>) {
                         }
                     }.orEmpty(), item.optBoolean("hasCurrentBundledCover", true), item.getString("english"),
                     // 封面懒加载地址：只收自家域名 https，坏包任意 URL 直接丢弃。
-                    item.optString("cover_url").trim().takeIf {
-                        it.length in 1..512 && it.startsWith("https://moon.oblivia.cc/") &&
-                            it.none { ch -> ch.isISOControl() || ch == ' ' }
-                    }.orEmpty())
+                    coverField(item, "cover_url"), coverField(item, "cover_en"),
+                    coverField(item, "cover_fr"), coverField(item, "cover_ja"))
             })
         }
     }

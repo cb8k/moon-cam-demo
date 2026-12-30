@@ -29,7 +29,9 @@ private val WHITESPACE = Regex("\\s+")
 
 internal data class GradePickerState(var category: Int = 0, var query: String = "", var hasOpened: Boolean = false,
     var favoriteOnly: Boolean = false, var mineOnly: Boolean = false, var first: Int = 0,
-    var offset: Int = 0, var focusId: String? = null, var subsection: String = "")
+    var offset: Int = 0, var focusId: String? = null, var subsection: String = "",
+    // 页签存 id 不存下标（QA UI-10）：包刷新分类增减后下标会错位。
+    var tab: String = "全部")
 
 internal fun AppCompatActivity.showPresetLibrary(
     store: GradePresetStore,
@@ -52,7 +54,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     val ink = retro?.ink ?: optical.ink
     val quietInk = retro?.muted ?: optical.quiet
     val fill = retro?.panel ?: optical.base
-    val raised = retro?.plateStart ?: if (optical.day) 0xffeeeeee.toInt() else 0xff252525.toInt()
+    val raised = retro?.plateStart ?: if (optical.day) 0xffdedede.toInt() else 0xff252525.toInt()
     // 与方案库一致的进入兜底：store 异常时用内置列表打开，不闪退。
     var all = runCatching { store.all() }.getOrElse {
         MoonErrorLog.record(this, "preset-picker", "store.all: ${it.message}")
@@ -68,9 +70,14 @@ internal fun AppCompatActivity.showPresetLibrary(
     var archive = store.archive
     MoonRecipeSubjects.load(this)
     val mine = MoonRecipeSubjects.personalTab
-    val groups = MoonRecipeSubjects.browseTabs()
-    var category = state.category.coerceIn(groups.indices)
-    if (captureSheet && !state.hasOpened) category = groups.indexOf("收藏")
+    var groups = MoonRecipeSubjects.browseTabs()
+    // 三面板默认页签统一「全部」（QA UI-06）：不再首开落空收藏页；
+    // 只有明确 focus/mineOnly（保存后定位）才进「我的提示词」。
+    if (state.focusId == null && !state.mineOnly) {
+        state.tab = "全部"; state.query = ""; state.first = 0; state.offset = 0
+    }
+    var category = groups.indexOf(state.tab).takeIf { it >= 0 }
+        ?: groups.indexOf("全部").coerceAtLeast(0)
     // 1.5.21 回归修复：两级封顶后标签子分类行恒隐藏，旧代码打开面板时
     // 仍对每个分类 tab 全量 browseTags（每 tab 扫 800 条+逐条算标签），
     // 是上滑/点击卡顿的主线程热点。改为不预计算，需要时再懒算。
@@ -118,8 +125,9 @@ internal fun AppCompatActivity.showPresetLibrary(
     MoonDiptych.load(this)
     val diptychSwitches = mutableListOf<MoonDiptychSwitch>()
     var updateDiptychRow: () -> Unit = {}
+    // 详情/确认弹窗恒深色底，开关文字用浅色，不随日间墨色变深字压深底。
     fun diptychSwitch(): MoonDiptychSwitch =
-        MoonDiptychSwitch(this, ink, fill, quietInk) { updateDiptychRow() }
+        MoonDiptychSwitch(this, 0xffe8e8ec.toInt(), 0xff141416.toInt(), 0xffb8b8c0.toInt()) { updateDiptychRow() }
             .also { diptychSwitches += it }
     // 方案详情：参考图大图 + 双格开关 + 提示词全文。
     fun showPresetDetail(shown: GradePreset, extra: String = "") {
@@ -127,8 +135,13 @@ internal fun AppCompatActivity.showPresetLibrary(
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = recipeCopy("参考图")
         }
+        cover.background = MoonCoverPlaceholder(this)
+        var coverView: ImageView? = null
         val hasCover = bindActualPreview?.invoke(cover, shown) == true ||
-            MoonRecipeCoverFallback.bind(this, cover, shown.id, archive.find(shown)?.coverUrl)
+            MoonRecipeCoverFallback.bind(this, cover, shown.id, archive.find(shown)?.localizedCoverUrl(this)?.takeIf { it.isNotBlank() } ?: shown.localizedCoverUrl(this)) { ok ->
+                // 异步失败收起大图位，不留 320dp 空块（QA UI-11）。
+                if (!ok) coverView?.visibility = View.GONE
+            }
         val supported = MoonDiptych.supports(shown.recipe.direction)
         val isEntry = MoonDiptych.isDiptychEntry(archive.find(shown.id)?.section, shown.recipe.direction)
         val detailSwitch = diptychSwitch()
@@ -136,20 +149,15 @@ internal fun AppCompatActivity.showPresetLibrary(
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(16), dp(8))
-            if (hasCover) addView(cover, LinearLayout.LayoutParams(-1, dp(320)))
+            if (hasCover) { coverView = cover; addView(cover, LinearLayout.LayoutParams(-1, dp(320))) }
             // 只有双格且支持单格切分时才出现模式切换（Otto 2026-12-23）。
             if (isEntry && supported) addView(detailSwitch, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             if (isEntry && !supported && MoonDiptych.mode == MoonDiptych.Mode.SINGLE)
                 addView(TextView(context).apply {
                     text = recipeCopy("这条双格提示词不支持单格切分，将按双格原样冲洗")
-                    textSize = 12f; setTextColor(quietInk); setPadding(0, dp(10), 0, 0)
+                    textSize = 12f; setTextColor(0xffb8b8c0.toInt()); setPadding(0, dp(10), 0, 0)
                 })
-            addView(TextView(context).apply {
-                text = MoonRecipePresentation.promptDetail(this@showPresetLibrary, shown) +
-                    if (extra.isNotBlank()) "\n\n" + extra else ""
-                textSize = 13f; setTextColor(ink)
-                setPadding(0, dp(10), 0, 0)
-            })
+            addView(MoonPromptTranslate.detailView(this@showPresetLibrary, shown, extra))
         }
         AlertDialog.Builder(this)
             .setTitle(recipeTitle(shown, archive))
@@ -163,7 +171,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     var statusLineView: TextView? = null
     run {
         // 扣点/服务状态只在选方案面板说清，拍摄页不挂长句。
-        // 正常状态行全展开时隐藏；未配置这类可操作状态常驻可见。
+        // 正常点数行全展开时隐藏；不足/未配置这类可操作状态常驻可见。
         if (statusLine != null) {
             statusLineView = TextView(this).apply {
                 text = statusLine
@@ -224,7 +232,15 @@ internal fun AppCompatActivity.showPresetLibrary(
     val count = TextView(this).apply {
         textSize = 10.5f
         alpha = .75f
+        setTextColor(quietInk)
         setPadding(0, 0, 0, 0)
+    }
+    // 搜索范围提示（QA UI-07）：只搜当前分类，关掉的分类/作者不在「全部」。
+    val scopeHint = TextView(this).apply {
+        text = recipeCopy("只搜当前分类；已关闭的分类和作者不会出现在「全部」里，可在设置里开启")
+        textSize = 10.5f
+        setTextColor(quietInk)
+        visibility = View.GONE
     }
     val list = ListView(this).apply {
         isNestedScrollingEnabled = true
@@ -232,7 +248,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         clipToPadding = false
     }
     fun chip(title: String, action: (TextView) -> Unit) = TextView(this).apply {
-        text = title
+        text = MoonI18n.category(context, title)
         textSize = 13f
         gravity = Gravity.CENTER
         minHeight = dp(48)
@@ -246,10 +262,12 @@ internal fun AppCompatActivity.showPresetLibrary(
         state.offset = list.getChildAt(0)?.top ?: 0
         state.query = search.text.toString()
         state.category = category
+        state.tab = groups.getOrNull(category) ?: "全部"
     }
+    var dismissPicker: () -> Unit = {}
     val extraRow = if (onExtra != null) LinearLayout(this).apply {
         gravity = Gravity.END
-        addView(chip(recipeCopy("＋ 新建")) { })
+        addView(chip(recipeCopy("＋ 新建")) { remember(); dismissPicker(); onExtra() })
         if (onMore != null) addView(chip("···") { onMore() }.apply { contentDescription = recipeCopy("导入或导出方案包") })
         body.addView(this)
     } else null
@@ -260,6 +278,12 @@ internal fun AppCompatActivity.showPresetLibrary(
     }
     body.addView(topTabs)
     body.addView(tabs)
+    // 计数此前建了从未挂载（QA UI-03/UI-06）：与搜索范围提示一起挂上。
+    body.addView(LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(count, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+        addView(scopeHint, LinearLayout.LayoutParams(0, -2, 1f))
+    })
     val subChips = LinearLayout(this)
     val subTabs = HorizontalScrollView(this).apply {
         isHorizontalScrollBarEnabled = false
@@ -313,7 +337,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         setPadding(dp(12), dp(4), dp(12), dp(4))
         visibility = View.GONE
     }
-    body.addView(empty)
+    body.addView(empty, LinearLayout.LayoutParams(-1, 0, 1f))
 
     // 双格模式不常驻（Otto 2026-12-23）：面板列表区不挂切换行；
     // 只在点开双格条目详情 / 确认使用方案时出现，单格条目永不出现。
@@ -330,6 +354,9 @@ internal fun AppCompatActivity.showPresetLibrary(
     fun ensureShown(index: Int) {
         if (index >= shownCount) shownCount = ((index / 60) + 1) * 60
     }
+    // 星标与长按同一收藏入口（QA UI-06/UI-12）：行内可见，不靠猜长按。
+    // refresh 在下方定义，先占位后赋值，避免本地函数前向引用。
+    var toggleFavorite: (GradePreset) -> Unit = {}
     val adapter = object : BaseAdapter() {
         override fun getCount() = minOf(shownCount, rows.size)
         override fun getItem(position: Int) = rows[position]
@@ -353,7 +380,9 @@ internal fun AppCompatActivity.showPresetLibrary(
                 when (p.id) { draft?.id -> recipeCopy("✓ 待使用"); activeId -> recipeCopy("当前"); else -> null },
                 recipeCopy("★ 已收藏").takeIf { p.id in favorites }
             ).joinToString(" · ")
-            row.bind(p, recipeTitle(p, archive), mark, p.recipe.direction.replace(WHITESPACE, " ").trim().take(30).ifBlank { label(p.recipe.category) }, p.id == draft?.id, bindActualPreview, archive.find(p.id)?.coverUrl)
+            row.bind(p, recipeTitle(p, archive), mark, archive.discoveryTags(p, groups[category]).map { recipeCopy(it) }.joinToString(" · ").ifBlank { label(p.recipe.category) }, p.id == draft?.id, bindActualPreview, archive.find(p.id)?.localizedCoverUrl(this@showPresetLibrary)?.takeIf { it.isNotBlank() } ?: p.localizedCoverUrl(this@showPresetLibrary),
+                favored = p.id in favorites,
+                onStar = { toggleFavorite(p) })
             return row
         }
     }
@@ -370,8 +399,9 @@ internal fun AppCompatActivity.showPresetLibrary(
     // 卡顿专项（1.5.26）：同 tab/同搜索词/同收藏集的 refresh 直接复用
     // 上次结果（切回分类、长按收藏后刷新、搜索防抖命中都不再全量过滤）；
     // 耗时打 MoonPerf 日志，真机可 adb logcat 核主线程开销。
-    var rowsCacheKey: String? = null
-    var rowsCache: List<GradePreset>? = null
+    val rowsCacheMap = object : LinkedHashMap<String, List<GradePreset>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<GradePreset>>) = size > 12
+    }
     fun refresh(resetBatch: Boolean = true) {
         if (resetBatch) shownCount = 60
         val startedAt = android.os.SystemClock.uptimeMillis()
@@ -379,7 +409,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         val tab = groups[category]
         val cacheKey = "$tab|$q|${favorites.hashCode()}|${System.identityHashCode(all)}|" +
             "${System.identityHashCode(archive)}|${MoonRecipeSubjects.enabledGroups.hashCode()}"
-        val cachedRows = rowsCache?.takeIf { rowsCacheKey == cacheKey }
+        val cachedRows = rowsCacheMap[cacheKey]
         // 两级封顶：非双格大类没有二级，选中即合并该大类全部细分类；
         // 双格二级按作者选（tab 为「双格」或作者代码），特殊一级原样。
         val top = MoonRecipeSubjects.topOf(tab)
@@ -397,7 +427,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         } catch (t: Throwable) {
             MoonErrorLog.record(this, "preset-picker", "browse: ${t.javaClass.simpleName}: ${t.message}")
             all.filter { p -> !p.custom || tab == mine }
-        }.also { if (cachedRows == null) { rowsCacheKey = cacheKey; rowsCache = it } }
+        }.also { if (cachedRows == null) rowsCacheMap[cacheKey] = it }
         android.util.Log.i("MoonPerf", "picker refresh tab=$tab q=${q.length} rows=${rows.size} " +
             "cached=${cachedRows != null} ${android.os.SystemClock.uptimeMillis() - startedAt}ms")
         if (draft != null && rows.none { it.id == draft?.id }) {
@@ -410,18 +440,36 @@ internal fun AppCompatActivity.showPresetLibrary(
             updateDiptychRow()
         }
         run {
+            // 空状态居中占满列表区，列表收起，不留上半截文案+下半截空白。
             empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+            list.visibility = if (rows.isEmpty()) View.GONE else View.VISIBLE
+            scopeHint.visibility = if (q.isNotBlank()) View.VISIBLE else View.GONE
+            val orphanFavorites = favorites.count { id -> all.none { it.id == id } }
             empty.text = when {
-                q.isBlank() && tab == "收藏" -> recipeCopy("还没有收藏 · 去分类里长按方案即可收藏")
-                q.isBlank() && tab == mine -> recipeCopy("还没有保存的提示词")
+                q.isBlank() && tab == "收藏" && orphanFavorites > 0 ->
+                    recipeCopy("收藏的方案暂时不在库里（作者包未下载或方案已下架），开启作者或刷新提示词库后会回来")
+                q.isBlank() && tab == "收藏" ->
+                    recipeCopy("还没有收藏 · 点方案右侧星标或长按即可收藏")
+                q.isBlank() && tab == mine ->
+                    recipeCopy("还没有保存的提示词 · 点「＋ 新建」添加")
                 q.isNotBlank() -> recipeCopy("当前分类里没有匹配方案，切到「全部」再搜一次")
-                else -> recipeCopy("没有匹配方案")
+                else -> recipeCopy("这个分类还没有方案")
             }
         }
         count.text = if (rows.isEmpty())
             recipeCopy(if (q.isNotBlank()) "当前分类无匹配 · 切「全部」再搜" else "没有匹配方案")
             else getString(R.string.moon_recipe_count, rows.size)
         adapter.notifyDataSetChanged()
+    }
+    toggleFavorite = { p ->
+        val draft = favorites.toMutableSet()
+        val enable = if (!draft.remove(p.id)) draft.add(p.id) else false
+        if (store.setFavorites(draft)) {
+            favorites.clear()
+            favorites.addAll(draft)
+            refresh(resetBatch = false)
+            showMoonNotice(if (enable) recipeCopy("已收藏") else recipeCopy("已取消收藏"))
+        }
     }
     fun styleTab(view: TextView, selected: Boolean) {
         view.isSelected = selected
@@ -475,6 +523,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         if (next != category) state.subsection = ""
         category = next
         state.category = next
+        state.tab = groups.getOrNull(next) ?: "全部"
         renderTopChips()
         renderChildChips()
         renderSub(resetScroll = true)
@@ -563,14 +612,21 @@ internal fun AppCompatActivity.showPresetLibrary(
                     all = runCatching { store.all() }.getOrDefault(all)
                     archive = store.archive
                     state.subsection = ""
+                    // 页签表随包重建（QA UI-10）：新分类出现、删掉的消失，
+                    // 当前页签没了回退「全部」，不留死页签。
+                    groups = MoonRecipeSubjects.browseTabs()
+                    val kept = groups.indexOf(state.tab)
+                    category = if (kept >= 0) kept else groups.indexOf("全部").coerceAtLeast(0)
+                    state.tab = groups[category]
+                    rowsCacheMap.clear()
                     renderTopChips()
                     renderChildChips()
                     renderSub(resetScroll = true)
                     refresh()
-                    showMoonNotice(recipeCopy("提示词库已更新到 v${result.version}"))
+                    showMoonNotice(getString(R.string.moon_recipe_updated, result.version))
                 }
                 is MoonPromptPack.FetchResult.UpToDate ->
-                    showMoonNotice(recipeCopy("提示词库已是最新 v${result.version}"))
+                    showMoonNotice(getString(R.string.moon_recipe_latest, result.version))
                 MoonPromptPack.FetchResult.Failed ->
                     showMoonNotice(recipeCopy("网络失败，继续用本地提示词库"))
             }
@@ -588,6 +644,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     }
     val builder = AlertDialog.Builder(this).setView(body)
     val dialog = builder.create()
+    dismissPicker = { dialog.dismiss() }
     val visibleFrame = android.graphics.Rect()
     fun adaptCaptureViewport() {
         if (body.height <= 0) return
@@ -619,9 +676,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     }
     val viewportListener = android.view.ViewTreeObserver.OnGlobalLayoutListener { adaptCaptureViewport() }
     search.setOnFocusChangeListener { _, _ -> adaptCaptureViewport() }
-    if (onExtra != null) (body.getChildAt(0) as? LinearLayout)?.getChildAt(0)?.setOnClickListener {
-        remember(); dialog.dismiss(); onExtra()
-    }
+    // 「＋ 新建」chip 自己绑点击（UI-04 已修）；标题不再误绑新建。
     close.setOnClickListener { dialog.dismiss() }
     dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
         WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -645,14 +700,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     }
     list.setOnItemLongClickListener { _, _, index, _ ->
         val p = rows.getOrNull(index) ?: return@setOnItemLongClickListener false
-        val draft = favorites.toMutableSet()
-        val enable = if (!draft.remove(p.id)) draft.add(p.id) else false
-        if (store.setFavorites(draft)) {
-            favorites.clear()
-            favorites.addAll(draft)
-            refresh(resetBatch = false)
-            showMoonNotice(if (enable) recipeCopy("已收藏") else recipeCopy("已取消收藏"))
-        }
+        toggleFavorite(p)
         true
     }
     dialog.setOnDismissListener {
@@ -681,7 +729,7 @@ internal fun AppCompatActivity.showPresetLibrary(
         val row = list.firstVisiblePosition
         val offset = list.getChildAt(0)?.top ?: 0
         expanded = value
-        // 状态行不常驻：半展开显示，
+        // 官方冲洗点数行不常驻（Otto 2026-12-23）：半展开显示，
         // 上拉展开选方案时隐藏让空间给搜索+分类+列表，收回再出现。
         statusLineView?.visibility =
             if (value && onStatusAction == null) View.GONE else View.VISIBLE
@@ -753,7 +801,7 @@ internal fun AppCompatActivity.showPresetLibrary(
     }
     val savedFirst = state.first
     val savedOffset = state.offset
-    if (state.mineOnly) { state.mineOnly = false; selectCategory(groups.indexOf(mine), animated = false) }
+    if (state.mineOnly) { state.mineOnly = false; state.tab = mine; selectCategory(groups.indexOf(mine), animated = false) }
     else selectCategory(category, animated = false)
     updateDiptychRow()
     state.hasOpened = true
@@ -798,6 +846,14 @@ private class GradePresetRow(context: Context, private val compact: Boolean, pri
         textSize = 11.5f
         setTextColor(retro?.ink ?: context.getColor(R.color.chrome_fg))
     }
+    // 可见星标（QA UI-12）：与方案库一致，不再只有长按。
+    private val star = TextView(context).apply {
+        textSize = 19f
+        gravity = Gravity.CENTER
+        minWidth = dp(48); minHeight = dp(48)
+        isClickable = true; isFocusable = true
+        setTextColor(retro?.ink ?: context.getColor(R.color.chrome_fg))
+    }
     private val tile: FrameLayout
 
     init {
@@ -822,29 +878,42 @@ private class GradePresetRow(context: Context, private val compact: Boolean, pri
             addView(marker, LayoutParams(-1, -2).apply { topMargin = dp(3) })
         }
         addView(meta, LayoutParams(0, -2, 1f))
+        addView(star, LayoutParams(dp(48), dp(48)))
     }
 
     fun bind(preset: GradePreset, localizedTitle: String, mark: String, category: String, chosen: Boolean,
-             bindHistory: ((ImageView, GradePreset) -> Boolean)?, coverUrl: String? = null) {
+             bindHistory: ((ImageView, GradePreset) -> Boolean)?, coverUrl: String? = null,
+             favored: Boolean = false, onStar: (() -> Unit)? = null) {
         isActivated = chosen
         androidx.core.view.ViewCompat.setStateDescription(this, if (chosen) context.recipeCopy("待使用") else null)
-
+        artwork.background = MoonCoverPlaceholder(context)
+        val baseDetails = category + (if (preset.custom) context.recipeCopy(" · 自定义") else "")
+        fun suffix(state: String) {
+            // 行可能已被复用，只更新仍绑着这条方案的行。
+            if ((artwork.tag as? String)?.startsWith(preset.id + "|") == true) details.text = baseDetails + context.recipeCopy(state)
+        }
         val bound = bindHistory?.invoke(artwork, preset) == true
-        val actual = bound || MoonRecipeCoverFallback.bind(context, artwork, preset.id, coverUrl)
-        tile.visibility = View.VISIBLE // 无图也保留图位，行高不跳变
+        val pending = !bound && MoonRecipeCoverFallback.bind(context, artwork, preset.id, coverUrl) { ok ->
+            suffix(if (ok) " · 效果示意" else " · 无参考图")
+        }
+        tile.visibility = View.VISIBLE // 无图也保留图位（占位图），行高不跳变
         tile.background = retro?.let { MoonRetroMaterial.plate(dp(6).toFloat(), chosen, it) } ?: context.moonPickerOutline(chosen)
         background = if (chosen) context.moonPickerOutline(true) else null
         title.text = localizedTitle
-        details.text = category + (if (preset.custom) context.recipeCopy(" · 自定义") else "") +
-            (if (actual) context.recipeCopy(" · 效果示意") else if (preset.id.startsWith("ml-")) context.recipeCopy(" · 无参考图") else "")
-        note.text = MoonRecipePresentation.summary(context, preset) ?: if (preset.custom || MoonRecipePresentation.isChinese(context))
-            noteCache.getOrPut(preset.id) {
-                if (noteCache.size > 1200) noteCache.clear()
-                preset.recipe.direction.substringAfterLast("\n\n").replace(WHITESPACE, " ")
-            }
-        else ""
+        // 加载中不冒充「效果示意」，失败改「无参考图」（QA UI-11）。
+        details.text = baseDetails + context.recipeCopy(when {
+            bound -> " · 效果示意"
+            pending -> " · 参考图加载中"
+            else -> " · 无参考图"
+        })
+        note.text = MoonRecipePresentation.summary(context, preset) ?: ""
+        note.visibility = if (note.text.isEmpty()) View.GONE else View.VISIBLE
         marker.text = mark
         marker.visibility = if (mark.isEmpty()) View.GONE else View.VISIBLE
+        star.text = if (favored) "★" else "☆"
+        star.alpha = if (favored) 1f else .55f
+        star.contentDescription = context.recipeCopy(if (favored) "取消收藏：" else "收藏：") + localizedTitle
+        star.setOnClickListener { onStar?.invoke() }
     }
 }
 
@@ -858,6 +927,34 @@ private class GradePresetRow(context: Context, private val compact: Boolean, pri
  * 且 5 分钟内不重试（防滚动反复触发）；行复用靠 view.tag=presetId 校验，
  * 迟到的下载不会错图到已复用的行上。
  */
+/**
+ * 无封面/封面加载中/加载失败的占位（QA UI-11）：灰面+「月」字，
+ * 日间不用纯白、夜间不用纯黑，任何时候都不是一整块空白。
+ */
+internal class MoonCoverPlaceholder(context: Context) : android.graphics.drawable.Drawable() {
+    private val day = MoonAppearance.isDay(context)
+    private val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (day) 0xffdedede.toInt() else 0xff26262a.toInt()
+    }
+    private val glyph = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (day) 0xff8a8a8a.toInt() else 0xff9a9aa2.toInt()
+        textAlign = android.graphics.Paint.Align.CENTER
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    override fun draw(canvas: android.graphics.Canvas) {
+        val r = minOf(bounds.width(), bounds.height()) * 0.08f
+        canvas.drawRoundRect(android.graphics.RectF(bounds), r, r, fill)
+        glyph.textSize = minOf(bounds.width(), bounds.height()) * 0.34f
+        val y = bounds.exactCenterY() - (glyph.descent() + glyph.ascent()) / 2f
+        canvas.drawText("月", bounds.exactCenterX(), y, glyph)
+    }
+    override fun setAlpha(alpha: Int) { fill.alpha = alpha; glyph.alpha = alpha }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+        fill.colorFilter = colorFilter; glyph.colorFilter = colorFilter
+    }
+    @Deprecated("Drawable opacity") override fun getOpacity() = android.graphics.PixelFormat.OPAQUE
+}
+
 internal object MoonRecipeCoverFallback {
     private val cache = object : android.util.LruCache<String, android.graphics.Bitmap>(16 * 1024 * 1024) {
         override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.allocationByteCount
@@ -874,7 +971,8 @@ internal object MoonRecipeCoverFallback {
             .build()
     }
     private val lock = Any()
-    private val pending = mutableMapOf<String, MutableList<java.lang.ref.WeakReference<ImageView>>>()
+    private val pending = mutableMapOf<String,
+        MutableList<Pair<java.lang.ref.WeakReference<ImageView>, ((Boolean) -> Unit)?>>>()
     private val failedAt = mutableMapOf<String, Long>()
 
     private fun validCoverUrl(url: String?): String? = url?.trim()?.takeIf {
@@ -896,27 +994,43 @@ internal object MoonRecipeCoverFallback {
         }.getOrNull()
 
     private fun show(view: ImageView, bitmap: android.graphics.Bitmap?) {
+        // 无图时留占位图而不是透明空块；有图时占位在图下不露面。
+        if (view.background == null) view.background = MoonCoverPlaceholder(view.context)
         view.setImageDrawable(bitmap?.let {
             android.graphics.drawable.BitmapDrawable(view.resources, it)
         })
     }
 
-    fun bind(context: Context, view: ImageView, presetId: String, coverUrl: String? = null): Boolean {
-        view.tag = presetId
-        cache.get(presetId)?.let { show(view, it); return true }
+    /**
+     * 返回 true=已有图或正在加载（占位已挂）；false=确定无图。
+     * onResult 在主线程回报最终成败，调用方据此收起详情大图位、
+     * 把「效果示意」改成「无参考图」，失败不再留空块误标（QA UI-11）。
+     */
+    fun bind(context: Context, view: ImageView, presetId: String, coverUrl: String? = null,
+             onResult: ((Boolean) -> Unit)? = null): Boolean {
+        // Multilingual covers (2026-12-30): cache/disk/pending keys carry the
+        // UI language so switching language never shows the previous
+        // language's cover. Bundled recipe_art covers are zh-only.
+        val lang = MoonI18n.lang(context)
+        val key = "$presetId|$lang"
+        view.tag = key
+        if (view.background == null) view.background = MoonCoverPlaceholder(context)
+        cache.get(key)?.let { show(view, it); onResult?.invoke(true); return true }
         val names = files ?: runCatching {
             context.assets.list("recipe_art").orEmpty().toHashSet()
         }.getOrDefault(emptySet<String>()).also { files = it }
         val filename = "$presetId.webp"
-        // 性能（2026-12-24）：本地封面此前在主线程同步解码（720px），
-        // 列表滚动逐行卡顿。改为后台解码+占位，tag 校验防复用错图，
-        // 与下载路径共用 pending 合并同 id 的重复请求。
         val safeId = presetId.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,64}")) }
+        val url = validCoverUrl(coverUrl)
         val diskFile = safeId?.let {
-            java.io.File(java.io.File(context.applicationContext.filesDir, "recipe_covers"), "$it.webp")
+            if (lang == "zh") java.io.File(
+                java.io.File(context.applicationContext.filesDir, "recipe_covers_v21"), "$it.webp")
+            else java.io.File(
+                java.io.File(context.applicationContext.filesDir, "recipe_covers_v24/$lang"),
+                "$it-${(url ?: "").hashCode().toUInt().toString(16)}.webp")
         }
         val localSource: (() -> java.io.InputStream?)? = when {
-            filename in names -> {
+            lang == "zh" && filename in names -> {
                 val assets = context.applicationContext.assets
                 ({ runCatching { assets.open("recipe_art/$filename") }.getOrNull() })
             }
@@ -926,59 +1040,64 @@ internal object MoonRecipeCoverFallback {
         }
         if (localSource != null) {
             synchronized(lock) {
-                val waiters = pending[presetId]
+                val waiters = pending[key]
                 if (waiters != null) {
-                    waiters += java.lang.ref.WeakReference(view)
+                    waiters += java.lang.ref.WeakReference(view) to onResult
                     show(view, null)
                     return true
                 }
-                pending[presetId] = mutableListOf(java.lang.ref.WeakReference(view))
+                pending[key] = mutableListOf(java.lang.ref.WeakReference(view) to onResult)
             }
             show(view, null)
             executor.execute {
-                val bitmap = decodeSampled(localSource)?.also { cache.put(presetId, it) }
+                val bitmap = decodeSampled(localSource)?.also { cache.put(key, it) }
                 if (bitmap == null && filename !in names && diskFile != null) {
                     runCatching { diskFile.delete() }
                 }
-                val waiters = synchronized(lock) { pending.remove(presetId).orEmpty() }
-                if (bitmap != null) mainHandler.post {
-                    waiters.forEach { ref ->
+                val waiters = synchronized(lock) { pending.remove(key).orEmpty() }
+                mainHandler.post {
+                    waiters.forEach { (ref, callback) ->
                         val target = ref.get()
-                        if (target != null && target.tag == presetId) show(target, bitmap)
+                        if (target != null && target.tag == key) {
+                            show(target, bitmap)
+                            callback?.invoke(bitmap != null)
+                        }
                     }
                 }
             }
             return true
         }
-        val url = validCoverUrl(coverUrl)
-        if (url == null || diskFile == null) { show(view, null); return false }
+        if (url == null || diskFile == null) { show(view, null); onResult?.invoke(false); return false }
         synchronized(lock) {
-            val failed = failedAt[presetId]
+            val failed = failedAt[key]
             if (failed != null && System.currentTimeMillis() - failed < 5 * 60 * 1000L) {
-                show(view, null); return false
+                show(view, null); onResult?.invoke(false); return false
             }
-            val waiters = pending[presetId]
+            val waiters = pending[key]
             if (waiters != null) {
-                waiters += java.lang.ref.WeakReference(view)
+                waiters += java.lang.ref.WeakReference(view) to onResult
                 show(view, null)
                 return true
             }
-            pending[presetId] = mutableListOf(java.lang.ref.WeakReference(view))
+            pending[key] = mutableListOf(java.lang.ref.WeakReference(view) to onResult)
         }
         show(view, null)
         val app = context.applicationContext
         executor.execute {
             val bitmap = try {
-                download(app, url, diskFile)?.also { cache.put(presetId, it) }
+                download(app, url, diskFile)?.also { cache.put(key, it) }
             } catch (t: Throwable) { null }
             val waiters = synchronized(lock) {
-                if (bitmap == null) failedAt[presetId] = System.currentTimeMillis()
-                pending.remove(presetId).orEmpty()
+                if (bitmap == null) failedAt[key] = System.currentTimeMillis()
+                pending.remove(key).orEmpty()
             }
-            if (bitmap != null) mainHandler.post {
-                waiters.forEach { ref ->
+            mainHandler.post {
+                waiters.forEach { (ref, callback) ->
                     val target = ref.get()
-                    if (target != null && target.tag == presetId) show(target, bitmap)
+                    if (target != null && target.tag == key) {
+                        show(target, bitmap)
+                        callback?.invoke(bitmap != null)
+                    }
                 }
             }
         }
@@ -1056,7 +1175,8 @@ internal class MoonDiptychSwitch(
                 minHeight = dp(32)
                 isClickable = true
                 isFocusable = true
-                contentDescription = context.recipeCopy("双格模式：$text")
+                contentDescription = context.getString(R.string.moon_diptych_mode_desc,
+                    context.recipeCopy(text))
                 setOnClickListener {
                     MoonDiptych.save(context, value)
                     onChanged()

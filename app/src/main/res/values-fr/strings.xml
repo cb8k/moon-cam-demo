@@ -31,6 +31,7 @@
     <string name="moon_nav_develop">Traitement</string>
     <string name="moon_nav_appearance">Apparence</string>
     <string name="moon_nav_usage">Utilisation</string>
+    <string name="moon_nav_cloud">Crédits</string>
     <string name="moon_nav_privacy">Confidentialité</string>
     <string name="moon_nav_connection">Avancé : votre API</string>
     <string name="moon_nav_storage">Galerie et confidentialité</string>
@@ -128,4 +129,23 @@
     <string name="moon_nav_shooting">Photo et vidéo</string>
     <string name="moon_nav_support">Aide et à propos</string>
     <string name="moon_nav_categories">Catégories</string>
+    <string name="moon_nav_account">Compte et crédits</string>
+    <string name="moon_layout_new_roll">Nouvelle pellicule prête</string>
+    <string name="moon_layout_queue">File de développement</string>
+    <string name="moon_layout_director_switch">Interrupteur du guide de composition</string>
+    <string name="moon_layout_month">Mois</string>
+    <string name="moon_layout_zero_photos">0 photos</string>
+    <string name="moon_layout_exit_multi">Quitter la sélection multiple</string>
+    <string name="moon_layout_selected_zero">0 sélectionnées</string>
+    <string name="moon_layout_select_all">Tout sélectionner</string>
+    <string name="moon_layout_delete">Supprimer</string>
+    <string name="moon_layout_ai_develop">Développement IA</string>
+    <string name="moon_layout_ai_developing">Développement IA en cours</string>
+    <string name="moon_layout_original">Original</string>
+    <string name="moon_layout_local">Local</string>
+    <string name="moon_layout_versions">Versions</string>
+    <string name="moon_layout_text_edit">Retouche texte</string>
+    <string name="moon_layout_repair">Réparation</string>
+    <string name="moon_layout_filter">Filtre</string>
+    <string name="moon_layout_share">Partager</string>
 </resources>

@@ -43,9 +43,28 @@ data class PendingGeneration(
     // AI 直出不保留原图：源文件只是临时件，任务结束清理，失败提示如实说明。
     val discardOriginal: Boolean = false,
     // 修图覆盖原图的目标条目（入队时已取得授权）；null 表示另存成片。
-    val overwriteUri: String? = null
-)
- {
+    val overwriteUri: String? = null,
+    // Official cloud mode (Moon Gateway): model/resolution on the server,
+    // charged in points. Null for bring-your-own-key jobs.
+    val cloudModel: String? = null,
+    val cloudResolution: String? = null,
+    // Server job id once submitted; lets a paused/timed-out cloud job
+    // fetch its result again (kept 7 days) without being charged twice.
+    val cloudJobId: String? = null,
+    // Manual-retry generation for the idempotency key. Bumped only after the
+    // server job is known failed/refunded (or its result expired), so a
+    // retry after a lost submit response reuses the same key and can never
+    // double-charge, while a retry after a refund gets a fresh key.
+    val cloudAttempt: Int = 0,
+    // 自动恢复轮次（1.5.21）：暂停任务启动/联网/新冲洗成功后自动恢复，
+    // 跨启动计数落盘，最多 3 轮防循环；手动重试清零重新计。
+    val autoRecoverRounds: Int = 0,
+    val autoRecoverAt: Long = 0L,
+    // 成片实际像素（1.5.21 分辨率守卫/显示），markResultReady 时读文件头填。
+    val resultWidth: Int = 0,
+    val resultHeight: Int = 0
+) {
+    internal val isCloud: Boolean get() = cloudModel != null
     internal fun apiRoute(): MoonQueuedApiRoute =
         if (apiRouteJson == null) {
             if (configRevision == MoonQueuedApiCodec.BLOCK_OLD_READER) MoonQueuedApiRoute.Unavailable
@@ -70,7 +89,10 @@ data class PendingGeneration(
 
 class GenerationStore(context: Context) {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-    // 1.5.26 卡顿专项：list() 每次全量 JSON 解码，按原文缓存。
+
+    // 卡顿专项（1.5.26）：list() 被队列状态/点击路径反复调用，此前每次
+    // 全量 JSON 解码。按原文缓存解码结果，原文变化自动失效；TTL 过滤
+    // 仍每次执行（便宜）。
     private var decodeCacheRaw: String? = null
     private var decodeCache: List<PendingGeneration>? = null
 
@@ -145,15 +167,157 @@ class GenerationStore(context: Context) {
         if (commitOrRestore(jobs, before)) job else null
     }
 
+    /** Record the gateway job id as soon as the server accepts a cloud job. */
+    fun noteCloudJobId(id: String, jobId: String) = update(id) {
+        if (it.isCloud && it.cloudJobId != jobId) it.copy(cloudJobId = jobId) else it
+    }
+
     fun markResultReady(id: String, resultPath: String, actualCostUsd: Double?) = update(id) {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { android.graphics.BitmapFactory.decodeFile(resultPath, bounds) }
         it.copy(
             status = GenerationStatus.READY_TO_SAVE,
             pauseEvidence = null,
             resultPath = resultPath,
+            resultWidth = bounds.outWidth.coerceAtLeast(0),
+            resultHeight = bounds.outHeight.coerceAtLeast(0),
             actualCostUsd = actualCostUsd,
             localSaveFailures = 0,
             lastError = null
         )
+    }
+
+    /**
+     * Manual retry of a paused cloud job that never got a server job id.
+     * Same local id is reused as the idempotency key, so even if the first
+     * submit secretly landed, the server returns that job instead of charging twice.
+     */
+    fun requeuePausedCloud(id: String, manual: Boolean = false): Boolean = synchronized(LOCK) {
+        val before = preferences.getString(KEY_JOBS, null)
+        val jobs = decode(before).toMutableList()
+        val i = jobs.indexOfFirst {
+            it.id == id && it.status == GenerationStatus.PAUSED && it.isCloud && it.cloudJobId.isNullOrBlank()
+        }
+        if (i < 0) return@synchronized false
+        jobs[i] = jobs[i].copy(status = GenerationStatus.QUEUED, lastError = null,
+            pauseEvidence = null, autoRetries = 0,
+            autoRecoverRounds = if (manual) 0 else jobs[i].autoRecoverRounds)
+        commitOrRestore(jobs, before)
+    }
+
+    /**
+     * Manual retry after the server job failed and refunded (or its result
+     * expired): fresh attempt suffix, so the resubmit is a new server job.
+     * Only valid while the old server job id is on record as evidence.
+     */
+    fun requeuePausedCloudAfterFailure(id: String, manual: Boolean = false): Boolean = synchronized(LOCK) {
+        val before = preferences.getString(KEY_JOBS, null)
+        val jobs = decode(before).toMutableList()
+        val i = jobs.indexOfFirst {
+            it.id == id && it.status == GenerationStatus.PAUSED && it.isCloud &&
+                !it.cloudJobId.isNullOrBlank()
+        }
+        if (i < 0) return@synchronized false
+        jobs[i] = jobs[i].copy(status = GenerationStatus.QUEUED, lastError = null,
+            pauseEvidence = null, autoRetries = 0, cloudJobId = null,
+            cloudAttempt = jobs[i].cloudAttempt + 1,
+            autoRecoverRounds = if (manual) 0 else jobs[i].autoRecoverRounds)
+        commitOrRestore(jobs, before)
+    }
+
+    /**
+     * Claim one automatic-recovery round for a paused job (1.5.21).
+     * Persisted count caps recovery at 3 rounds across restarts, with
+     * backoff between rounds; false means exhausted or still backing off.
+     */
+    fun claimAutoRecover(id: String, now: Long = System.currentTimeMillis()): Boolean = synchronized(LOCK) {
+        val before = preferences.getString(KEY_JOBS, null)
+        val jobs = decode(before).toMutableList()
+        val i = jobs.indexOfFirst { it.id == id && it.status == GenerationStatus.PAUSED }
+        if (i < 0) return@synchronized false
+        val job = jobs[i]
+        if (job.autoRecoverRounds >= MAX_AUTO_RECOVER_ROUNDS) return@synchronized false
+        val backoffMs = when (job.autoRecoverRounds) {
+            0 -> 0L
+            1 -> 2 * 60 * 1000L
+            else -> 10 * 60 * 1000L
+        }
+        if (job.autoRecoverAt > 0 && now - job.autoRecoverAt < backoffMs) return@synchronized false
+        jobs[i] = job.copy(autoRecoverRounds = job.autoRecoverRounds + 1,
+            autoRecoverAt = now, lastError = "恢复冲洗中…")
+        commitOrRestore(jobs, before)
+    }
+
+    /** Stop auto-recovering this job (expired+charged, 401/402): keep the record, explain why. */
+    fun exhaustAutoRecover(id: String, error: String): Boolean = synchronized(LOCK) {
+        val before = preferences.getString(KEY_JOBS, null)
+        val jobs = decode(before).toMutableList()
+        val i = jobs.indexOfFirst { it.id == id && it.status == GenerationStatus.PAUSED }
+        if (i < 0) return@synchronized false
+        jobs[i] = jobs[i].copy(autoRecoverRounds = MAX_AUTO_RECOVER_ROUNDS,
+            lastError = error, pausedAt = System.currentTimeMillis())
+        commitOrRestore(jobs, before)
+    }
+
+    /**
+     * 手动「一键全部重试」（1.5.21）：把可恢复的暂停任务恢复轮次清零，
+     * 交 GenerationWorker 串行按四类逻辑恢复。过期已扣点、401/402、
+     * 自有密钥发送不确定/成片丢失的跳过并计数说明，口径同自动恢复。
+     * 返回 (已排队数, 跳过原因计数)。
+     */
+    fun prepareRetryAllPaused(): Pair<Int, Map<String, Int>> = synchronized(LOCK) {
+        val before = preferences.getString(KEY_JOBS, null)
+        val jobs = decode(before).toMutableList()
+        var queued = 0
+        val skipped = mutableMapOf<String, Int>()
+        fun skip(reason: String) { skipped[reason] = (skipped[reason] ?: 0) + 1 }
+        for (i in jobs.indices) {
+            val job = jobs[i]
+            if (job.status != GenerationStatus.PAUSED) continue
+            val error = job.lastError.orEmpty()
+            val hasCloudJob = !job.cloudJobId.isNullOrBlank()
+            when {
+                hasCloudJob && (error.contains("保留期") || error.contains("已清理") ||
+                    error.contains("没有这张")) -> skip("成片已过期，重冲会再扣点")
+                error.contains("点数不够") -> skip("点数不够，去点数页充值")
+                error.contains("登录失效") -> skip("登录失效，去额度页登录")
+                !job.isCloud && job.pausedAction == GenerationPausedAction.REVIEW_CHARGES ->
+                    skip("自有密钥扣费状态未知，需手动核对")
+                job.pausedAction == GenerationPausedAction.OUTPUT_MISSING && !hasCloudJob &&
+                    job.resultPath?.let { java.io.File(it).isFile } != true ->
+                    skip("成片已丢失，需手动确认")
+                else -> {
+                    jobs[i] = job.copy(autoRecoverRounds = 0, autoRecoverAt = 0L,
+                        lastError = "恢复冲洗中…")
+                    queued++
+                }
+            }
+        }
+        if (queued > 0 && !commitOrRestore(jobs, before)) return@synchronized 0 to skipped
+        queued to skipped
+    }
+
+    /** OUTPUT_MISSING but the result file is actually on disk: go straight to save. */
+    internal fun forceReadyToSave(id: String): Boolean = synchronized(LOCK) {
+        val before = preferences.getString(KEY_JOBS, null)
+        val jobs = decode(before).toMutableList()
+        val i = jobs.indexOfFirst {
+            it.id == id && it.status == GenerationStatus.PAUSED && it.resultPath != null
+        }
+        if (i < 0) return@synchronized false
+        jobs[i] = jobs[i].copy(status = GenerationStatus.READY_TO_SAVE,
+            localSaveFailures = 0, lastError = null, pauseEvidence = null)
+        commitOrRestore(jobs, before)
+    }
+
+    /** Record what a refetch learned (failed/refunded, expired) on the paused row. */
+    fun updatePausedError(id: String, error: String): Boolean = synchronized(LOCK) {
+        val before = preferences.getString(KEY_JOBS, null)
+        val jobs = decode(before).toMutableList()
+        val i = jobs.indexOfFirst { it.id == id && it.status == GenerationStatus.PAUSED }
+        if (i < 0) return@synchronized false
+        jobs[i] = jobs[i].copy(lastError = error, pausedAt = System.currentTimeMillis())
+        commitOrRestore(jobs, before)
     }
 
     fun markQueued(id: String, error: String? = null): Boolean =
@@ -165,30 +329,8 @@ class GenerationStore(context: Context) {
     internal fun replaceUncertainWithRetry(id: String, newId: String, reservation: BudgetReservation): Boolean =
         updatePaused(id, GenerationPausedAction.REVIEW_CHARGES) {
             it.copy(id = newId, reservation = reservation, status = GenerationStatus.QUEUED,
-                lastError = null, pauseEvidence = null)
+                lastError = null, pauseEvidence = null, cloudJobId = null)
         }
-
-    /** 一键全部重试：未发送重新排队、本地保存重试，其余跳过并说明。 */
-    fun prepareRetryAllPaused(): Pair<Int, Map<String, Int>> = synchronized(LOCK) {
-        val before = preferences.getString(KEY_JOBS, null)
-        val jobs = decode(before).toMutableList()
-        var queued = 0; val skipped = mutableMapOf<String, Int>()
-        for (i in jobs.indices) {
-            val job = jobs[i]
-            if (job.status != GenerationStatus.PAUSED) continue
-            when (job.pausedAction) {
-                GenerationPausedAction.RETRY_UNSENT -> {
-                    jobs[i] = job.copy(status = GenerationStatus.QUEUED, lastError = null, pauseEvidence = null); queued++
-                }
-                GenerationPausedAction.RETRY_LOCAL_SAVE -> {
-                    jobs[i] = job.copy(status = GenerationStatus.READY_TO_SAVE, localSaveFailures = 0, lastError = null, pauseEvidence = null); queued++
-                }
-                else -> skipped.merge("需手动核对", 1, Int::plus)
-            }
-        }
-        if (queued > 0 && !commitOrRestore(jobs, before)) return@synchronized 0 to skipped
-        queued to skipped
-    }
 
     internal fun retryLocalSave(id: String): Boolean = updatePaused(id, GenerationPausedAction.RETRY_LOCAL_SAVE) {
         it.copy(status = GenerationStatus.READY_TO_SAVE, localSaveFailures = 0, lastError = null, pauseEvidence = null)
@@ -234,15 +376,18 @@ class GenerationStore(context: Context) {
 
     fun recoverInterruptedJobs() = mutate { jobs ->
         jobs.replaceAll { job ->
-            if (job.status == GenerationStatus.PROCESSING) {
-                job.copy(
+            when {
+                // 官方冲洗同任务号幂等：进程被杀后直接重新排队，
+                // 已提交的任务服务器原样返回并继续取结果，不重复扣点。
+                job.status == GenerationStatus.PROCESSING && job.isCloud ->
+                    job.copy(status = GenerationStatus.QUEUED, lastError = null, pauseEvidence = null)
+                job.status == GenerationStatus.PROCESSING -> job.copy(
                     status = GenerationStatus.PAUSED,
                     lastError = "冲洗曾中断，扣费状态未知。请先核查服务商账单。",
                     pauseEvidence = GenerationPauseEvidence.SEND_UNCERTAIN,
                     pausedAt = System.currentTimeMillis()
                 )
-            } else {
-                job
+                else -> job
             }
         }
     }
@@ -297,7 +442,11 @@ class GenerationStore(context: Context) {
                     .put("configRevision", job.configRevision)
                     .put("executionPrompt", job.executionPrompt)
                     .put("outputLongEdge", MoonAiDirectOutput.normalize(job.outputLongEdge))
-                    .put("pausedAt", job.pausedAt).put("autoRetries", job.autoRetries).put("discardOriginal", job.discardOriginal).put("overwriteUri", job.overwriteUri), job.apiRoute())
+                    .put("pausedAt", job.pausedAt).put("autoRetries", job.autoRetries).put("discardOriginal", job.discardOriginal).put("overwriteUri", job.overwriteUri)
+                    .put("cloudModel", job.cloudModel).put("cloudResolution", job.cloudResolution)
+                    .put("cloudJobId", job.cloudJobId).put("cloudAttempt", job.cloudAttempt)
+                    .put("autoRecoverRounds", job.autoRecoverRounds).put("autoRecoverAt", job.autoRecoverAt)
+                    .put("resultWidth", job.resultWidth).put("resultHeight", job.resultHeight), job.apiRoute())
             )
         }
         return preferences.edit().putString(KEY_JOBS, array.toString()).commit()
@@ -361,6 +510,14 @@ class GenerationStore(context: Context) {
                             autoRetries = item.optInt("autoRetries", 0).coerceIn(0, 2),
                             discardOriginal = item.optBoolean("discardOriginal"),
                             overwriteUri = item.optString("overwriteUri").takeIf { it.startsWith("content:") },
+                            cloudModel = item.optString("cloudModel").takeIf { it.isNotBlank() && it != "null" },
+                            cloudResolution = item.optString("cloudResolution").takeIf { it.isNotBlank() && it != "null" },
+                            cloudJobId = item.optString("cloudJobId").takeIf { it.isNotBlank() && it != "null" },
+                            cloudAttempt = item.optInt("cloudAttempt", 0).coerceAtLeast(0),
+                            autoRecoverRounds = item.optInt("autoRecoverRounds", 0).coerceIn(0, MAX_AUTO_RECOVER_ROUNDS),
+                            autoRecoverAt = item.optLong("autoRecoverAt", 0L),
+                            resultWidth = item.optInt("resultWidth", 0).coerceAtLeast(0),
+                            resultHeight = item.optInt("resultHeight", 0).coerceAtLeast(0),
                             lastError = item.optString("lastError")
                                 .takeIf { it.isNotBlank() && it != "null" }
                         )
@@ -383,6 +540,7 @@ class GenerationStore(context: Context) {
         const val KEY_JOBS = "jobs"
         const val TERMINAL_PAUSED_TTL_MS = 7L * 24 * 60 * 60 * 1000
         const val MAX_AUTO_RETRIES = 2
+        const val MAX_AUTO_RECOVER_ROUNDS = 3
         val TERMINAL_ACTIONS = setOf(
             GenerationPausedAction.OUTPUT_MISSING,
             GenerationPausedAction.REVIEW_CHARGES

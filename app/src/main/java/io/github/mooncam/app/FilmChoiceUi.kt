@@ -64,15 +64,15 @@ private fun AppCompatActivity.showFilmSampleCredits() {
     val credit = TextView(this).apply {
         setPadding(padding, filmDp(10), padding, filmDp(12))
         text = HtmlCompat.fromHtml(
-            """景物：<a href="https://commons.wikimedia.org/wiki/File:Cinque_Terre,_Vernazza.jpg">Vernazza</a> · Alexander Klyuch · 公有领域。<br><br>
+            MoonI18n.tr(this, """景物：<a href="https://commons.wikimedia.org/wiki/File:Cinque_Terre,_Vernazza.jpg">Vernazza</a> · Alexander Klyuch · 公有领域。<br><br>
                夜景：<a href="https://commons.wikimedia.org/wiki/File:Shinjuku_by_Night.jpg">Shinjuku by Night</a> · Fboas · <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>。<br>
-               景物和夜景缩小后随应用分发。各方案的滤镜效果由 Moon 在本机生成。<br><br>人像：Moon 内置引导样片。""",
+               景物和夜景缩小后随应用分发。各方案的滤镜效果由 Moon 在本机生成。<br><br>人像：Moon 内置引导样片。"""),
             HtmlCompat.FROM_HTML_MODE_LEGACY
         )
         movementMethod = LinkMovementMethod.getInstance()
     }
-    AlertDialog.Builder(this).setTitle("样片来源").setView(credit)
-        .setPositiveButton("关闭", null).show()
+    AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "样片来源")).setView(credit)
+        .setPositiveButton(MoonI18n.tr(this, "关闭"), null).show()
 }
 
 internal object LocalFilmStrength {
@@ -114,7 +114,7 @@ internal fun AppCompatActivity.showFilmSelector(
     body.addView(chips)
     val sceneBar = LinearLayout(this).apply {
         gravity = Gravity.CENTER_VERTICAL
-        addView(TextView(this@showFilmSelector).apply { text = "样片" })
+        addView(TextView(this@showFilmSelector).apply { text = MoonI18n.tr(this, "样片") })
     }
     if (sampleUri == null) body.addView(HorizontalScrollView(this).apply {
         isHorizontalScrollBarEnabled = false
@@ -127,14 +127,14 @@ internal fun AppCompatActivity.showFilmSelector(
     }
     body.addView(sourceNote)
     val strengthNote = TextView(this).apply {
-        text = "拍摄滤镜强度：$chosenStrength%"
+        text = MoonI18n.tr(this, "拍摄滤镜强度：$chosenStrength%")
         textSize = 11.5f
         setTextColor(getColor(R.color.muted_white))
     }
     val slider = SeekBar(this).apply {
         max = 100
         progress = chosenStrength
-        contentDescription = "拍摄滤镜强度"
+        contentDescription = MoonI18n.tr(this, "拍摄滤镜强度")
     }
     if (includeOff) {
         body.addView(strengthNote)
@@ -147,8 +147,8 @@ internal fun AppCompatActivity.showFilmSelector(
     }
     body.addView(swipeBox, LinearLayout.LayoutParams(-1,
         filmDp((resources.configuration.screenHeightDp * if (includeOff) .42f else .48f).toInt().coerceIn(102, 380))))
-    val dialog = AlertDialog.Builder(this).setTitle("本地滤镜")
-        .setView(body).setNegativeButton("取消", null).setPositiveButton("应用滤镜", null).create()
+    val dialog = AlertDialog.Builder(this).setTitle(MoonI18n.tr(this, "本地滤镜"))
+        .setView(body).setNegativeButton(MoonI18n.tr(this, "取消"), null).setPositiveButton(MoonI18n.tr(this, "应用滤镜"), null).create()
 
     fun markDraft() {
         activeRows.forEach { (recipe, row) ->
@@ -208,7 +208,7 @@ internal fun AppCompatActivity.showFilmSelector(
         val level = chosenStrength
         val previewScene = scene
         val ticket = ++lastRender
-        sourceNote.text = if (previews.isEmpty()) "正在载入预览 · 离线，不上传" else sourceCaption()
+        sourceNote.text = MoonI18n.tr(this, if (previews.isEmpty()) "正在载入预览 · 离线，不上传" else sourceCaption())
         executor.execute {
             val rendered = runCatching {
                 val base = if (sampleUri != null) LocalFilmRenderer.decode(this, sampleUri, 264)
@@ -228,7 +228,7 @@ internal fun AppCompatActivity.showFilmSelector(
             }.getOrNull()
             runOnUiThread {
                 if (dialog.isShowing && ticket == lastRender) {
-                    if (rendered == null) sourceNote.text = "预览不可用 · 本地滤镜不上传"
+                    if (rendered == null) sourceNote.text = MoonI18n.tr(this, "预览不可用 · 本地滤镜不上传")
                     else {
                         sourceNote.text = sourceCaption()
                         previews = rendered
@@ -262,7 +262,7 @@ internal fun AppCompatActivity.showFilmSelector(
             })
         }
         sceneBar.addView(TextView(this).apply {
-            text = "样片来源"
+            text = MoonI18n.tr(this, "样片来源")
             textSize = 10.5f
             minHeight = filmDp(48)
             gravity = Gravity.CENTER
@@ -280,7 +280,7 @@ internal fun AppCompatActivity.showFilmSelector(
     slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
         override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
             chosenStrength = progress
-            strengthNote.text = "拍摄滤镜强度：$progress%"
+            strengthNote.text = MoonI18n.tr(strengthNote.context, "拍摄滤镜强度：$progress%")
             if (!fromUser) return
             lastRender++
             body.removeCallbacks(refreshSamples)
@@ -364,8 +364,8 @@ internal class FilmChoiceRow(context: Context, expanded: Boolean = false) : Line
     fun bindFilmChoice(recipe: LocalFilmRecipe?, trailing: String) {
         artwork.recipe = recipe
         artwork.invalidate()
-        name.text = recipe?.label ?: "原片直出"
-        note.text = recipe?.note ?: "保留原片，不套用任何滤镜"
+        name.text = MoonI18n.tr(this, recipe?.label ?: "原片直出")
+        note.text = MoonI18n.tr(this, recipe?.note ?: "保留原片，不套用任何滤镜")
         hint.text = trailing
         hint.visibility = if (trailing.isEmpty()) View.GONE else View.VISIBLE
     }

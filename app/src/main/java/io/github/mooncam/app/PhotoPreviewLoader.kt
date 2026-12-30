@@ -16,7 +16,7 @@ import kotlin.math.roundToInt
 internal class PhotoPreviewLoader(context: Context) {
     private val resolver = context.applicationContext.contentResolver
     private val thumbs = Executors.newFixedThreadPool(2)
-    private val details = Executors.newSingleThreadExecutor()
+    private val details = Executors.newFixedThreadPool(2) // 导入预览不再排在查看页大图解码后
     private val cache = object : LruCache<Key, Bitmap>(20 * 1024 * 1024) {
         override fun sizeOf(key: Key, value: Bitmap): Int = value.allocationByteCount
     }

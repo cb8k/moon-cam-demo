@@ -19,7 +19,9 @@ data class PreparedImage(
     val file: File,
     val width: Int,
     val height: Int,
-    val outputSize: String
+    val outputSize: String,
+    // 缓存复用的压缩文件调用方不要删（重试/恢复同一源图免重复解码压缩）。
+    val cached: Boolean = false
 )
 
 object ImageUtils {
@@ -177,6 +179,94 @@ object ImageUtils {
             return PreparedImage(uploadFile, width, height, chooseOutputSize(width, height, quality))
         } catch (error: Exception) {
             uploadFile.delete()
+            throw error
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    /**
+     * 官方冲洗专用压缩：长边按分辨率封顶、JPEG 质量阶梯压到目标体积内，
+     * 避免大图 base64 上传在弱网下反复中断。原片不受影响。
+     */
+    fun prepareForCloudUploadFallback(context: Context, source: File): PreparedImage =
+        prepareForCloudUpload(context, source, "FALLBACK")
+
+    fun prepareForCloudUpload(context: Context, source: File, resolution: String): PreparedImage {
+        val prepStartedAt = android.os.SystemClock.elapsedRealtime()
+        // 压缩只做一次并复用：同源文件(路径+长度+mtime)+同分辨率命中缓存，
+        // 阶梯失败重试/暂停恢复不再重复全尺寸解码+多轮 JPEG 编码。
+        val uploadDir0 = File(context.cacheDir, "uploads").apply { mkdirs() }
+        val cacheKey = Integer.toHexString(
+            (source.absolutePath + "|" + source.length() + "|" + source.lastModified() + "|" + resolution).hashCode())
+        val cacheFile = File(uploadDir0, "prepared_$cacheKey.jpg")
+        if (cacheFile.isFile && cacheFile.length() > 0) {
+            val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(cacheFile.absolutePath, b)
+            if (b.outWidth > 0 && b.outHeight > 0) {
+                android.util.Log.i("MoonPerf", "import submit prep cache hit res=$resolution " +
+                    "${android.os.SystemClock.elapsedRealtime() - prepStartedAt}ms")
+                return PreparedImage(cacheFile, b.outWidth, b.outHeight,
+                    chooseOutputSize(b.outWidth, b.outHeight, PhotoQuality.HIGH), cached = true)
+            }
+        }
+        // 输入质量（1.5.21，Otto 实测 4K 成片像素够但没细节）：旧参数把
+        // 4K 输入压到长边 2560/1.5MB、质量可降到 60 再逐档缩到 1024，
+        // 夜景噪点图输入被压糊，模型只能放大像素补不出细节。上传已有
+        // 阶梯+分片兜底大文件，输入放宽：4K 长边 3200、目标 3MB、质量
+        // 下限 82、绝不缩到 2560 以下；2K 长边 2560、目标 1.8MB、下限
+        // 82、不缩到 2048 以下；1K 维持 1536/500KB。超标宁可超体积走
+        // 分片，也不把输入压糊。
+        val longEdge = when (resolution) { "4K" -> 3200; "1K" -> 1536; "FALLBACK" -> MoonSubmitPolicy.FALLBACK_LONG_EDGE; else -> 2560 }
+        val minLongEdge = when (resolution) { "4K" -> 2560; "1K" -> 1024; "FALLBACK" -> 640; else -> 2048 }
+        val targetBytes = when (resolution) { "4K" -> 3_000_000; "1K" -> 500_000; "FALLBACK" -> MoonSubmitPolicy.FALLBACK_TARGET_BYTES; else -> 1_800_000 }
+        val qualityFloor = if (resolution == "1K" || resolution == "FALLBACK") 55 else 82
+        var bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(source)) { decoder, info, _ ->
+            val (width, height) = OriginalCaptureProfile.previewDimensions(info.size.width, info.size.height, longEdge)
+            decoder.setTargetSize(width, height)
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        }
+        val uploadFile = cacheFile
+        try {
+            var quality = when (resolution) { "1K" -> 82; "4K" -> 92; else -> 90 }
+            var encoded: ByteArray
+            while (true) {
+                // 内存编码、只写最终一版；按超标比例一步跳质量，
+                // 不再 92→88→84→82 逐档全图重编码+写盘。
+                val stream = java.io.ByteArrayOutputStream()
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, quality, stream)) {
+                    "Unable to prepare the photograph"
+                }
+                encoded = stream.toByteArray()
+                if (encoded.size <= targetBytes) break
+                if (quality > qualityFloor) {
+                    val ratio = targetBytes.toFloat() / encoded.size
+                    val jump = when {
+                        ratio < 0.55f -> 14; ratio < 0.75f -> 9; ratio < 0.9f -> 5; else -> 3
+                    }
+                    quality = maxOf(qualityFloor, quality - jump); continue
+                }
+                val currentLong = maxOf(bitmap.width, bitmap.height)
+                if (currentLong <= minLongEdge) break // 宁可超体积走分片，不压糊输入
+                val scale = maxOf(minLongEdge.toFloat() / currentLong, 0.875f)
+                val scaled = Bitmap.createScaledBitmap(
+                    bitmap, (bitmap.width * scale).toInt().coerceAtLeast(640),
+                    (bitmap.height * scale).toInt().coerceAtLeast(640), true)
+                if (scaled !== bitmap) bitmap.recycle()
+                bitmap = scaled
+                quality = maxOf(qualityFloor, 88)
+            }
+            val staging = File(uploadDir0, "prepared_${cacheKey}.tmp")
+            staging.writeBytes(encoded)
+            if (!staging.renameTo(uploadFile)) { staging.copyTo(uploadFile, overwrite = true); staging.delete() }
+            MoonErrorLog.record(context, "cloud-upload-prepare",
+                "resolution=$resolution size=${bitmap.width}x${bitmap.height} " +
+                    "bytes=${uploadFile.length()} quality=$quality")
+            android.util.Log.i("MoonPerf", "import submit prep res=$resolution bytes=${uploadFile.length()} " +
+                "${android.os.SystemClock.elapsedRealtime() - prepStartedAt}ms")
+            return PreparedImage(uploadFile, bitmap.width, bitmap.height,
+                chooseOutputSize(bitmap.width, bitmap.height, PhotoQuality.HIGH), cached = true)
+        } catch (error: Exception) {
             throw error
         } finally {
             bitmap.recycle()

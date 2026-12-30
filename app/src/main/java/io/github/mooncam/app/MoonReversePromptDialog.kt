@@ -75,12 +75,12 @@ internal class MoonReversePromptDialog(
         }
         val header = row()
         val close = label("‹", 31f).apply {
-            contentDescription = "返回"
+            contentDescription = MoonI18n.tr(activity, "返回")
             gravity = Gravity.CENTER
             setOnClickListener { leave() }
         }
         header.addView(close, LinearLayout.LayoutParams(dp(48), dp(48)))
-        header.addView(label("导入提示词", 19f, bold = true).apply { gravity = Gravity.CENTER },
+        header.addView(label(MoonI18n.tr(activity, "导入提示词"), 19f, bold = true).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(0, dp(48), 1f))
         header.addView(View(activity), LinearLayout.LayoutParams(dp(48), dp(48)))
         sheet.addView(header)
@@ -92,39 +92,41 @@ internal class MoonReversePromptDialog(
         scroll.addView(contents)
         sheet.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val tabs = row().apply { background = block(surface, 15); setPadding(dp(4), dp(4), dp(4), dp(4)) }
-        textTab = button("粘贴文字") { setTab(false) }
-        photoTab = button("从图提取") { setTab(true) }
+        textTab = button(MoonI18n.tr(activity, "粘贴文字")) { setTab(false) }
+        photoTab = button(MoonI18n.tr(activity, "从图提取")) { setTab(true) }
         tabs.addView(textTab, LinearLayout.LayoutParams(0, dp(42), 1f))
         tabs.addView(photoTab, LinearLayout.LayoutParams(0, dp(42), 1f))
         contents.addView(tabs)
         photoContent = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         contents.addView(photoContent)
-        choose = button("选择图片") { requestPicker() }
+        choose = button(MoonI18n.tr(activity, "选择图片")) { requestPicker() }
         photoContent.addView(section("风格参考图", choose), top(12))
         image = ImageView(activity).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            background = block(surface, 12)
+            background = MoonCoverPlaceholder(activity)
             clipToOutline = true
-            contentDescription = "预览参考图"
+            contentDescription = MoonI18n.tr(activity, "预览参考图")
             setOnClickListener { requestPicker() }
         }
         photoContent.addView(image, LinearLayout.LayoutParams(-1, dp(184)).apply { topMargin = dp(3) })
-        photoContent.addView(label("只提取风格。冲洗时保留原片的构图、画幅与人物姿态。", 12f, muted), top(10))
+        photoContent.addView(label(MoonI18n.tr(activity, "只提取风格。冲洗时保留原片的构图、画幅与人物姿态。"), 12f, muted), top(10))
         name = edit("方案名称（可选）", 32, false).apply { setText(restored?.title.orEmpty()) }
         name.minimumHeight = dp(45)
         contents.addView(name, top(14))
-        paste = button("从剪贴板粘贴") { pastePrompt() }
-        submit = button("反推提示词") { generate() }
+        paste = button(MoonI18n.tr(activity, "从剪贴板粘贴")) { pastePrompt() }
+        submit = button(MoonI18n.tr(activity, "反推提示词")) { generate() }
         val action = row().apply { addView(paste); addView(submit) }
         contents.addView(section("提示词草稿", action), top(6))
         prompt = edit("输入或粘贴提示词，保存后可用于任意照片", MoonPromptIntake.MAX_TEXT, true).apply {
             setText(restored?.text ?: initialText.orEmpty())
         }
         contents.addView(prompt)
+        // 反推保存写死创意·风格化，明说真实作用（QA UI-09）。
+        contents.addView(label(activity.recipeCopy("保存进「我的提示词」；生成方式按「创意 · 风格化」处理"), 12f, muted), top(8))
         notice = label("", 12f, muted).apply { setLineSpacing(dp(3).toFloat(), 1f) }
         contents.addView(notice, top(10))
 
-        save = button("保存为方案") { savePrompt() }.apply { setTypeface(typeface, Typeface.BOLD) }
+        save = button(MoonI18n.tr(activity, "保存为方案")) { savePrompt() }.apply { setTypeface(typeface, Typeface.BOLD) }
         sheet.addView(save, LinearLayout.LayoutParams(-1, dp(49)).apply {
             marginStart = dp(18); marginEnd = dp(18); bottomMargin = dp(12); topMargin = dp(4)
         })
@@ -189,7 +191,7 @@ internal class MoonReversePromptDialog(
         photoContent.visibility = if (reverse) View.VISIBLE else View.GONE
         paste.visibility = if (reverse) View.GONE else View.VISIBLE
         submit.visibility = if (reverse) View.VISIBLE else View.GONE
-        choose.text = if (reference == null) "选择图片" else "更换"
+        choose.text = MoonI18n.tr(activity, if (reference == null) "选择图片" else "更换")
         val selectable = reverse && reference != null && !busy
         submit.isEnabled = selectable
         save.isEnabled = !busy
@@ -202,9 +204,9 @@ internal class MoonReversePromptDialog(
         paintButton(textTab, if (!reverse) Color.rgb(61, 60, 65) else surface)
         paintButton(photoTab, if (reverse) Color.rgb(61, 60, 65) else surface)
         paintButton(submit, if (selectable) accent else surface)
-        notice.text = message ?: if (reverse) {
+        notice.text = message?.let { MoonI18n.tr(activity, it) } ?: if (reverse) {
             activity.getString(R.string.moon_vision_reverse_notice)
-        } else "保存到方案库的「我的提示词」。不会上传、生成或切换当前方案。"
+        } else MoonI18n.tr(activity, "保存到方案库的「我的提示词」。不会上传、生成或切换当前方案。")
     }
 
     private fun pastePrompt() {
@@ -215,7 +217,7 @@ internal class MoonReversePromptDialog(
         val a = prompt.selectionStart.coerceIn(0, prompt.length())
         val b = prompt.selectionEnd.coerceIn(0, prompt.length())
         if (prompt.length() - kotlin.math.abs(a - b) + value.length > MoonPromptIntake.MAX_TEXT) {
-            prompt.error = "粘贴后超过 6000 字，未修改草稿"; return
+            prompt.error = MoonI18n.tr(activity, "粘贴后超过 6000 字，未修改草稿"); return
         }
         prompt.text.replace(minOf(a, b), maxOf(a, b), value)
     }
@@ -296,15 +298,15 @@ internal class MoonReversePromptDialog(
         val duplicates = all.filter { it.recipe.direction.trim() == value }
         val ownDuplicate = duplicates.filter { it.custom }.singleOrNull()
         when {
-            ownDuplicate != null -> AlertDialog.Builder(activity).setTitle("这段提示词已保存")
-                .setMessage("可以继续编辑，也可以离开草稿，查看已有方案。")
-                .setNegativeButton("继续编辑", null)
-                .setPositiveButton("查看已有方案") { _, _ ->
+            ownDuplicate != null -> AlertDialog.Builder(activity).setTitle(MoonI18n.tr(activity, "这段提示词已保存"))
+                .setMessage(MoonI18n.tr(activity, "可以继续编辑，也可以离开草稿，查看已有方案。"))
+                .setNegativeButton(MoonI18n.tr(activity, "继续编辑"), null)
+                .setPositiveButton(MoonI18n.tr(activity, "查看已有方案")) { _, _ ->
                     dialog.dismiss()
                     activity.window.decorView.post { onLocate(ownDuplicate) }
                 }.showMoonConfirmation(activity)
-            duplicates.isNotEmpty() -> prompt.error = "这段提示词已存在"
-            all.any { it.recipe.title.equals(title, ignoreCase = true) } -> name.error = "此名称已存在"
+            duplicates.isNotEmpty() -> prompt.error = MoonI18n.tr(activity, "这段提示词已存在")
+            all.any { it.recipe.title.equals(title, ignoreCase = true) } -> name.error = MoonI18n.tr(activity, "此名称已存在")
             all.count { it.custom } >= GradePresetStore.MAX_CUSTOM -> refresh("已达自定义方案数量上限。")
             else -> {
                 val saved = store.save(null, title, value, PresetCategory.STYLE, markImported = true)
@@ -321,9 +323,9 @@ internal class MoonReversePromptDialog(
 
     private fun leave() {
         if (!busy && !isDirty()) { dialog.dismiss(); return }
-        AlertDialog.Builder(activity).setTitle(if (busy) "取消反推并关闭？" else "放弃未保存的提示词？")
-            .setNegativeButton("继续编辑", null)
-            .setPositiveButton("放弃") { _, _ -> dialog.dismiss() }
+        AlertDialog.Builder(activity).setTitle(MoonI18n.tr(activity, if (busy) "取消反推并关闭？" else "放弃未保存的提示词？"))
+            .setNegativeButton(MoonI18n.tr(activity, "继续编辑"), null)
+            .setPositiveButton(MoonI18n.tr(activity, "放弃")) { _, _ -> dialog.dismiss() }
             .showMoonConfirmation(activity, destructive = true, forceModern = true)
     }
 
@@ -333,7 +335,7 @@ internal class MoonReversePromptDialog(
     }
 
     private fun label(value: String, size: Float, color: Int = light, bold: Boolean = false) = TextView(activity).apply {
-        text = value
+        text = MoonI18n.tr(activity, value)
         textSize = size
         setTextColor(color)
         if (bold) setTypeface(typeface, Typeface.BOLD)

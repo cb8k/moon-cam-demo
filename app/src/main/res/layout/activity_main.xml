@@ -212,7 +212,7 @@
         android:letterSpacing="0.1"
         android:paddingStart="18dp"
         android:paddingEnd="18dp"
-        android:text="新胶卷就绪"
+        android:text="@string/moon_layout_new_roll"
         android:textColor="@color/chrome_fg"
         android:textSize="9sp"
         android:textStyle="bold"
@@ -496,7 +496,7 @@
         android:clickable="true" android:focusable="true" android:visibility="gone"
         android:background="@drawable/pill_dark_translucent" android:textColor="#E6FFFFFF"
         android:textSize="10.5sp" android:elevation="18dp" android:layout_marginStart="10dp"
-        android:contentDescription="冲洗队列"
+        android:contentDescription="@string/moon_layout_queue"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintBottom_toTopOf="@id/filterHandle" />
 
@@ -517,7 +517,7 @@
             android:id="@+id/directorSwitch"
             android:layout_width="44dp"
             android:layout_height="28dp"
-            android:contentDescription="构图导演开关" />
+            android:contentDescription="@string/moon_layout_director_switch" />
     </LinearLayout>
 
     <LinearLayout
@@ -677,10 +677,10 @@
                 android:paddingHorizontal="14dp" android:visibility="invisible">
                 <TextView android:id="@+id/stickyMonthTitle" android:layout_width="wrap_content"
                     android:layout_height="wrap_content" android:textColor="@color/chrome_fg"
-                    android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:text="月份" />
+                    android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:text="@string/moon_layout_month" />
                 <TextView android:id="@+id/stickyMonthSubtitle" android:layout_width="0dp"
                     android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp"
-                    android:textColor="@color/muted_white" android:textSize="11.5sp" android:maxLines="1" android:text="0 张" />
+                    android:textColor="@color/muted_white" android:textSize="11.5sp" android:maxLines="1" android:text="@string/moon_layout_zero_photos" />
                 <TextView android:id="@+id/timelineQueueButton" android:layout_width="wrap_content"
                     android:layout_height="match_parent" android:gravity="center" android:minWidth="58dp"
                     android:textColor="@color/chrome_fg" android:textSize="11.5sp" android:visibility="gone" />
@@ -694,18 +694,18 @@
                 android:layout_height="match_parent" android:gravity="center" android:text="×"
                 android:textSize="22sp" android:textColor="@color/chrome_fg"
                 android:clickable="true" android:focusable="true"
-                android:contentDescription="退出多选" />
+                android:contentDescription="@string/moon_layout_exit_multi" />
             <TextView android:id="@+id/albumSelectCount" android:layout_width="0dp"
                 android:layout_height="match_parent" android:layout_weight="1"
-                android:gravity="center_vertical" android:text="已选 0 张"
+                android:gravity="center_vertical" android:text="@string/moon_layout_selected_zero"
                 android:textSize="14sp" android:textColor="@color/chrome_fg" />
             <TextView android:id="@+id/albumSelectAll" android:layout_width="wrap_content"
                 android:layout_height="match_parent" android:minWidth="72dp" android:gravity="center"
-                android:text="全选" android:textSize="14sp" android:textColor="@color/chrome_fg"
+                android:text="@string/moon_layout_select_all" android:textSize="14sp" android:textColor="@color/chrome_fg"
                 android:clickable="true" android:focusable="true" />
             <TextView android:id="@+id/albumSelectDelete" android:layout_width="wrap_content"
                 android:layout_height="match_parent" android:minWidth="72dp" android:gravity="center"
-                android:text="删除" android:textSize="14sp" android:textStyle="bold"
+                android:text="@string/moon_layout_delete" android:textSize="14sp" android:textStyle="bold"
                 android:textColor="@color/chrome_fg"
                 android:clickable="true" android:focusable="true" />
         </LinearLayout>
@@ -806,7 +806,7 @@
                 android:gravity="center"
                 android:letterSpacing="0.08"
                 android:stateListAnimator="@animator/expressive_press"
-                android:text="AI 冲洗"
+                android:text="@string/moon_layout_ai_develop"
                 android:textColor="@color/chrome_selected_fg"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -972,7 +972,7 @@
                 android:gravity="center_vertical"
                 android:letterSpacing="0.08"
                 android:maxLines="1"
-                android:text="AI 冲洗中"
+                android:text="@string/moon_layout_ai_developing"
                 android:textColor="@color/chrome_fg"
                 android:textSize="9sp"
                 android:textStyle="bold" />
@@ -1005,7 +1005,7 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="原片"
+                android:text="@string/moon_layout_original"
                 android:textSize="11.5sp"
                 android:textColor="@color/chrome_fg" />
             <TextView
@@ -1017,7 +1017,7 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="本地"
+                android:text="@string/moon_layout_local"
                 android:textSize="11.5sp"
                 android:textColor="@color/chrome_fg" />
             <TextView
@@ -1134,7 +1134,7 @@
         android:paddingHorizontal="6dp"
         android:maxLines="1"
         android:ellipsize="end"
-        android:text="版本"
+        android:text="@string/moon_layout_versions"
         android:textSize="10.5sp"
 
         android:visibility="gone" />
@@ -1146,7 +1146,7 @@
         android:paddingHorizontal="6dp"
         android:maxLines="1"
         android:ellipsize="end"
-        android:text="AI 冲洗"
+        android:text="@string/moon_layout_ai_develop"
         android:textColor="@color/chrome_fg"
         android:textSize="11.5sp"
 
@@ -1158,7 +1158,18 @@
                 android:gravity="center"
                 android:paddingHorizontal="2dp"
                 android:maxLines="1"
-                android:text="文字改图"
+                android:text="@string/moon_layout_text_edit"
+                android:textColor="@color/chrome_fg"
+                android:textSize="11.5sp"
+                android:visibility="gone" />
+            <TextView
+                android:id="@+id/viewerRepairButton"
+                android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="48dp"
+                android:gravity="center"
+                android:paddingHorizontal="2dp"
+                android:maxLines="1"
+                android:text="@string/moon_layout_repair"
                 android:textColor="@color/chrome_fg"
                 android:textSize="11.5sp"
                 android:visibility="gone" />
@@ -1169,22 +1180,22 @@
                 android:gravity="center"
                 android:letterSpacing="0.04"
                 android:stateListAnimator="@animator/expressive_press"
-                android:text="原片"
+                android:text="@string/moon_layout_original"
                 android:textColor="@color/chrome_fg"
                 android:textSize="11.5sp"
 
                 android:visibility="gone" />
             <TextView android:id="@+id/viewerFilmButton" android:layout_width="0dp" android:layout_weight="1"
      android:layout_height="48dp"
-     android:minHeight="42dp" android:gravity="center" android:paddingHorizontal="2dp" android:text="滤镜"
+     android:minHeight="42dp" android:gravity="center" android:paddingHorizontal="2dp" android:text="@string/moon_layout_filter"
      android:textColor="@color/chrome_fg" android:textSize="11.5sp"
      android:clickable="true" android:focusable="true" />
             <TextView android:id="@+id/shareResultButton" android:layout_width="0dp"
                 android:layout_weight="1" android:layout_height="48dp" android:gravity="center"
-                android:text="分享" android:textColor="@color/chrome_fg" android:textSize="11.5sp" />
+                android:text="@string/moon_layout_share" android:textColor="@color/chrome_fg" android:textSize="11.5sp" />
             <TextView android:id="@+id/deleteResultButton" android:layout_width="0dp"
                 android:layout_weight="1" android:layout_height="48dp" android:gravity="center"
-                android:text="删除" android:textColor="@color/chrome_fg" android:textSize="11.5sp" />
+                android:text="@string/moon_layout_delete" android:textColor="@color/chrome_fg" android:textSize="11.5sp" />
         </LinearLayout>
     </FrameLayout>
 

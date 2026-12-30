@@ -31,10 +31,12 @@
     <string name="moon_nav_settings">设置</string>
     <string name="moon_nav_shoot">拍摄</string>
     <string name="moon_nav_shooting">拍摄与录像</string>
+    <string name="moon_nav_account">账号与点数</string>
     <string name="moon_nav_support">帮助与关于</string>
     <string name="moon_nav_develop">冲洗与配方</string>
     <string name="moon_nav_appearance">外观与语言</string>
     <string name="moon_nav_usage">用量</string>
+    <string name="moon_nav_cloud">额度明细</string>
     <string name="moon_nav_privacy">隐私说明</string>
     <string name="moon_nav_connection">高级：自己的 API</string>
     <string name="moon_nav_storage">相册与存储</string>
@@ -67,6 +69,7 @@
     <string name="moon_camera_photo">拍照</string>
     <string name="moon_camera_video">录像</string>
     <string name="moon_camera_ai">AI 直出</string>
+    <string name="moon_camera_tools">小工具</string>
     <string name="moon_current_mode">%1$s，当前模式</string>
     <string name="moon_settings_theme">显示主题</string>
     <string name="moon_settings_camera_style">相机界面</string>
@@ -128,5 +131,22 @@
     <string name="moon_source_current_description">用文字改当前成片，另存新版本</string>
     <string name="moon_source_missing_description">原图不可用，查看原因</string>
     <string name="moon_import_preview_description">待处理原片</string>
-    <string name="moon_camera_tools">小工具</string>
+    <string name="moon_layout_new_roll">新胶卷就绪</string>
+    <string name="moon_layout_queue">冲洗队列</string>
+    <string name="moon_layout_director_switch">构图导演开关</string>
+    <string name="moon_layout_month">月份</string>
+    <string name="moon_layout_zero_photos">0 张</string>
+    <string name="moon_layout_exit_multi">退出多选</string>
+    <string name="moon_layout_selected_zero">已选 0 张</string>
+    <string name="moon_layout_select_all">全选</string>
+    <string name="moon_layout_delete">删除</string>
+    <string name="moon_layout_ai_develop">AI 冲洗</string>
+    <string name="moon_layout_ai_developing">AI 冲洗中</string>
+    <string name="moon_layout_original">原片</string>
+    <string name="moon_layout_local">本地</string>
+    <string name="moon_layout_versions">版本</string>
+    <string name="moon_layout_text_edit">文字改图</string>
+    <string name="moon_layout_repair">画面修复</string>
+    <string name="moon_layout_filter">滤镜</string>
+    <string name="moon_layout_share">分享</string>
 </resources>

@@ -2,11 +2,15 @@
 <resources>
     <string name="moon_help2_group_shoot">"拍摄"</string>
     <string name="moon_help2_group_develop">"冲洗与成片"</string>
+    <string name="moon_help2_group_points">"点数与支付"</string>
     <string name="moon_help2_group_library">"方案库"</string>
+    <string name="moon_help2_group_account">"账号"</string>
     <string name="moon_help2_group_trouble">"故障与隐私"</string>
-    <string name="moon_help2_hint">"搜：成片、API、没声音"</string>
-    <string name="moon_help2_status_api">"自备 API 配置"</string>
-    <string name="moon_help2_status_api_sub">"选择服务商，填入密钥，验证连接"</string>
+    <string name="moon_help2_hint">"搜：成片、点数、验证码"</string>
+    <string name="moon_help2_status_create">"创建账号，含 10 点"</string>
+    <string name="moon_help2_status_create_sub">"官方冲洗免配 API，验证邮箱后到账"</string>
+    <string name="moon_help2_status_points">"点数与订单"</string>
+    <string name="moon_help2_status_points_sub">"余额、套餐、充值记录与用量"</string>
     <string name="moon_help2_replay">"重看首次介绍"</string>
     <string name="moon_help2_replay_sub">"左右滑动浏览"</string>
     <string name="moon_help2_goto">"去对应设置"</string>
@@ -49,13 +53,18 @@
 2. 仍不能拍时，检查相机权限与存储空间。
 3. 倍率只显示当前能用的档位，可在倍率条拖动或双指缩放。
 拍下反馈不代表已保存，去相册打开文件确认。"</string>
-    <string name="moon_help2_develop_q">"怎样用自己的 API 冲洗"</string>
-    <string name="moon_help2_develop_a">"AI 冲洗为可选功能，费用按服务商规则。
-1. 在设置「自备 API」选择服务商，填入密钥。
-2. 验证连接通过后，打开照片点「AI 冲洗」。
-3. 选一条方案，核对发送的照片与服务，确认后发送副本。
+    <string name="moon_help2_develop_q">"怎样用官方冲洗"</string>
+    <string name="moon_help2_develop_a">"官方冲洗免配 API，按点数计费，失败退回。
+1. 在设置首页创建账号并验证邮箱，10 点到账。
+2. 打开照片，点「AI 冲洗」，选一条方案。
+3. 核对发送的照片、方案与扣点，确认后发送副本。
 4. 成片另存到相册，原片不动。
-密钥加密保存在本机，不配置也能完整拍照。"</string>
+免配 API 不等于免上传，发送的始终是确认过的副本。"</string>
+    <string name="moon_help2_vs_api_q">"官方冲洗与自备 API 有什么区别"</string>
+    <string name="moon_help2_vs_api_a">"开启官方冲洗后默认用它，自备 API 是高级选项。
+官方冲洗：免配密钥，按点数计费，失败退回，点数与方案随账号保留。
+自备 API：在设置填自己的服务商密钥，费用按服务商规则，不消耗点数。
+两种方式都逐张确认后才发送副本，原片都不覆盖。"</string>
     <string name="moon_help2_results_q">"成片在哪里，怎样和原片对比"</string>
     <string name="moon_help2_results_a">"成片在 Moon 相册的「AI 成片」，与原片分开保存。
 1. 打开相册，切到「AI 成片」。
@@ -68,6 +77,42 @@
 2. 「改当前成片」以现在这一版为底，写下要改的地方。
 3. 确认后生成新版本。
 显示「原图不可用」时先找回原片，不能拿成片代替。"</string>
+    <string name="moon_help2_share_q">"分享相册链接，对方能看到什么"</string>
+    <string name="moon_help2_share_a">"对方只看到放进相册的成片，看不到原片。
+1. 在点数页「我的分享相册」查看已建相册。
+2. 相册保留 30 天，过期链接失效。
+3. 没放进相册的照片不会出现在链接里。
+分享前逐张核对，链接发出去后按相册内容展示。"</string>
+    <string name="moon_help2_points_when_q">"10 点什么时候到账，怎样算"</string>
+    <string name="moon_help2_points_when_a">"验证邮箱后到账，按模型与清晰度扣点。
+1. 创建账号后去邮箱查看验证码。
+2. 在账号卡填入验证码，确认邮箱。
+3. 10 点计入余额，点数不过期。
+扣点：极速冲洗 1 点/张；高清冲洗 1K 扣 1 点、2K 扣 2 点、4K 扣 3 点；备用冲洗 2 点/张。"</string>
+    <string name="moon_help2_points_buy_q">"怎样购买点数"</string>
+    <string name="moon_help2_points_buy_a">"在点数页选套餐，支付宝扫码支付。
+1. 打开点数页，选 10 点、50 点或 200 点套餐。
+2. 按订单金额扫码付款，金额要一分不差，尾数用于对账。
+3. 到账后点数自动计入余额。
+点数长期有效，冲洗失败自动退回。"</string>
+    <string name="moon_help2_points_missing_q">"已付款，点数还没到账"</string>
+    <string name="moon_help2_points_missing_a">"先别重复付款，核对中通常 1–3 分钟到账。
+1. 留在订单页等核对结果，或稍后在点数页刷新余额。
+2. 核对金额是否与订单一分不差。
+3. 超过 30 分钟未到账，附订单号发邮件联系。
+订单号在点数页充值记录里。"</string>
+    <string name="moon_help2_points_refund_q">"冲洗失败，点数退吗"</string>
+    <string name="moon_help2_points_refund_a">"失败自动退回，不用申请。
+1. 提交前失败或服务器拒绝：未扣点。
+2. 已扣点后任务失败：点数自动退回余额。
+3. 等太久没出结果：先别重复提交同一张，稍后在任务详情点「重新取结果」，不重复扣点。
+退回记录在点数页用量记录里，余额以服务器为准。"</string>
+    <string name="moon_help2_points_ledger_q">"点数明细在哪里看"</string>
+    <string name="moon_help2_points_ledger_a">"都在点数页，余额、套餐、充值与用量一页看全。
+1. 打开点数页看剩余点数与约可冲张数。
+2. 「充值记录」看每笔金额、点数与到账状态。
+3. 「用量记录」看扣点、退点与赠送。
+用量记录保存在本机，余额以服务器为准。"</string>
     <string name="moon_help2_library_find_q">"二百多条方案怎样找"</string>
     <string name="moon_help2_library_find_a">"按分类找，或直接搜索名字。
 1. 打开方案库，点顶部分类 tab 按场景浏览。
@@ -82,28 +127,46 @@
 4. 保存后点提示里的「查看」定位新条目。
 点「反推提示词」才会把去除元数据的缩小参考图发给确认页显示的读图服务。"</string>
     <string name="moon_help2_personal_q">"我的提示词存哪，换机还在吗"</string>
-    <string name="moon_help2_personal_a">"方案保存在本机，换机前先导出。
+    <string name="moon_help2_personal_a">"登录后方案随账号保留，换机登录即恢复。
 1. 自己的方案在方案库「我的提示词」，也可直接搜索。
-2. 换机或重装前，用方案包导出自定义方案 JSON。
-3. 新机导入该文件即可恢复。
-保存与导出都不上传，文件由你保管。"</string>
+2. 登录、启动与配方变更后自动同步。
+3. 两边改了同一套时两份都保留，不覆盖。
+没登录时方案只在本机，卸载前先登录同步。"</string>
     <string name="moon_help2_favorites_q">"收藏与更换封面"</string>
     <string name="moon_help2_favorites_a">"收藏和换封面互不影响，都不会触发生成。
 1. 打开有方案记录的 AI 成片，在方案名旁点星收藏。
 2. 点方案名，可用当前这张图做封面。
 收藏为空时，去分类里长按方案即可收藏，滤镜面板里长按滤镜同理。
 历史成片没有对应方案时显示「方案未知」，这类成片不能收藏。"</string>
+    <string name="moon_help2_account_create_q">"怎样创建账号与登录"</string>
+    <string name="moon_help2_account_create_a">"账号卡在设置首页，本地胶片不用登录。
+1. 打开设置，在账号卡填邮箱与密码（至少 6 位）。
+2. 点「创建账号」，再去邮箱查看验证码。
+3. 填入验证码确认邮箱，10 点到账。
+已有账号时填同一邮箱密码，点「登录」。"</string>
+    <string name="moon_help2_account_code_q">"验证码收不到"</string>
+    <string name="moon_help2_account_code_a">"先看垃圾箱，验证码 10 分钟内有效。
+1. 检查垃圾箱与广告邮件文件夹。
+2. 等 60 秒后在账号卡点「重发验证码」。
+3. 邮箱填错时退出登录，用正确邮箱重新创建账号。
+确认邮箱后 10 点才到账，没确认不影响拍照与本地滤镜。"</string>
+    <string name="moon_help2_account_restore_q">"换设备或重装后怎么恢复"</string>
+    <string name="moon_help2_account_restore_a">"登录即恢复点数与方案，不用重新购买。
+1. 在新机打开设置，用原邮箱密码登录。
+2. 点数余额与「我的提示词」自动同步回来。
+3. 没同步完时点账号卡的同步按钮。
+原片与成片文件在本机相册，换机前自行备份照片。"</string>
     <string name="moon_help2_api_config_q">"自备 API 怎样配置"</string>
-    <string name="moon_help2_api_config_a">"在设置里配置，密钥加密保存在本机。
+    <string name="moon_help2_api_config_a">"自备 API 是高级选项，费用按服务商规则。
 1. 打开设置「自备 API」。
 2. 选择服务商，填入自己的密钥；阿里云百炼等需填工作空间等字段时按页面提示。
 3. 点验证连接，通过后即可冲洗。
-目录可配置不代表账号已开通或连接已验证，费用按服务商规则。"</string>
+密钥加密保存在本机。目录可配置不代表账号已开通或连接已验证。"</string>
     <string name="moon_help2_privacy_q">"照片会上传吗"</string>
     <string name="moon_help2_privacy_a">"本地不发，确认冲洗后才发副本。
 1. 拍照与本地滤镜不联网，原片不覆盖。
-2. 用自己的 API 冲洗时，确认后副本直连所选服务商，保留与计费按服务商规则。
-3. 不配置 API 时，照片不出本机。
+2. 官方冲洗确认后，副本发到服务器转发上游处理，上游保留 72 小时后删除，成片在服务器保留 7 天方便取回。
+3. 自备 API 时副本直连所选服务商。
 发送前去掉定位信息，不申请定位权限。细节在隐私页。"</string>
     <string name="moon_help2_telemetry_q">"匿名上报报什么，怎样关"</string>
     <string name="moon_help2_telemetry_a">"只报错误日志与方案用量计数，不含照片与提示词。
