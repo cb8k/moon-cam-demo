@@ -961,9 +961,19 @@ internal object MoonRecipeCoverFallback {
     }
     @Volatile private var files: Set<String>? = null
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val executor = java.util.concurrent.Executors.newFixedThreadPool(3) { r ->
-        Thread(r, "moon-cover").apply { isDaemon = true }
-    }
+    // LIFO queue (1.5.43 scroll fix): fast scrolling enqueues dozens of
+    // covers; FIFO left the visible rows waiting behind off-screen ones
+    // on a slow link (S20 measured placeholders >30s). Newest bind =
+    // currently visible, so it jumps the queue; off-screen entries that
+    // never run simply rebind (disk-cache hit) when scrolled back to.
+    private val executor = java.util.concurrent.ThreadPoolExecutor(
+        6, 6, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+        object : java.util.concurrent.LinkedBlockingDeque<Runnable>() {
+            override fun offer(e: Runnable): Boolean = offerFirst(e)
+        },
+        { r -> Thread(r, "moon-cover").apply { isDaemon = true } }
+    )
+    private val refreshing = mutableSetOf<String>()
     private val client by lazy {
         okhttp3.OkHttpClient.Builder()
             .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
@@ -1010,9 +1020,16 @@ internal object MoonRecipeCoverFallback {
              onResult: ((Boolean) -> Unit)? = null): Boolean {
         // Multilingual covers (2026-12-30): cache/disk/pending keys carry the
         // UI language so switching language never shows the previous
-        // language's cover. Bundled recipe_art covers are zh-only.
+        // language's cover. Cover refresh (1.5.43): keys and disk filenames
+        // also carry the cover URL hash in every language (zh previously
+        // used recipe_covers_v21/<id>.webp with no hash, so a stale design
+        // cover shadowed the cloud cover forever), and bundled recipe_art
+        // is only a fallback when there is no URL or the download fails —
+        // it no longer shadows the current cloud cover.
         val lang = MoonI18n.lang(context)
-        val key = "$presetId|$lang"
+        val url = validCoverUrl(coverUrl)
+        val urlHash = (url ?: "").hashCode().toUInt().toString(16)
+        val key = "$presetId|$lang|$urlHash"
         view.tag = key
         if (view.background == null) view.background = MoonCoverPlaceholder(context)
         cache.get(key)?.let { show(view, it); onResult?.invoke(true); return true }
@@ -1021,22 +1038,44 @@ internal object MoonRecipeCoverFallback {
         }.getOrDefault(emptySet<String>()).also { files = it }
         val filename = "$presetId.webp"
         val safeId = presetId.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,64}")) }
-        val url = validCoverUrl(coverUrl)
         val diskFile = safeId?.let {
-            if (lang == "zh") java.io.File(
-                java.io.File(context.applicationContext.filesDir, "recipe_covers_v21"), "$it.webp")
-            else java.io.File(
-                java.io.File(context.applicationContext.filesDir, "recipe_covers_v24/$lang"),
-                "$it-${(url ?: "").hashCode().toUInt().toString(16)}.webp")
+            java.io.File(
+                java.io.File(context.applicationContext.filesDir, "recipe_covers_v26/$lang"),
+                "$it-$urlHash.webp")
         }
-        val localSource: (() -> java.io.InputStream?)? = when {
-            lang == "zh" && filename in names -> {
+        val bundledSource: (() -> java.io.InputStream?)? =
+            if (lang == "zh" && filename in names) {
                 val assets = context.applicationContext.assets
                 ({ runCatching { assets.open("recipe_art/$filename") }.getOrNull() })
-            }
+            } else null
+        val localSource: (() -> java.io.InputStream?)? = when {
             diskFile != null && diskFile.isFile && diskFile.length() > 0 ->
                 ({ runCatching { java.io.FileInputStream(diskFile) }.getOrNull() })
-            else -> null
+            // Bundled real sample shows instantly (offline/slow link);
+            // the current cloud cover is still fetched in the background
+            // below and lands in the URL-hash disk cache, which wins on
+            // the next bind — bundled never permanently shadows cloud.
+            else -> bundledSource
+        }
+        if (localSource != null && localSource === bundledSource && url != null && diskFile != null) {
+            val shouldRefresh = synchronized(lock) {
+                val failed = failedAt[key]
+                val recentFail = failed != null &&
+                    System.currentTimeMillis() - failed < 5 * 60 * 1000L
+                if (recentFail || key in refreshing) false else { refreshing += key; true }
+            }
+            if (shouldRefresh) {
+                val app = context.applicationContext
+                executor.execute {
+                    val bitmap = try { download(app, url, diskFile) }
+                        catch (t: Throwable) { null }
+                    synchronized(lock) {
+                        refreshing -= key
+                        if (bitmap == null) failedAt[key] = System.currentTimeMillis()
+                    }
+                    if (bitmap != null) cache.put(key, bitmap)
+                }
+            }
         }
         if (localSource != null) {
             synchronized(lock) {
@@ -1051,7 +1090,7 @@ internal object MoonRecipeCoverFallback {
             show(view, null)
             executor.execute {
                 val bitmap = decodeSampled(localSource)?.also { cache.put(key, it) }
-                if (bitmap == null && filename !in names && diskFile != null) {
+                if (bitmap == null && diskFile != null && localSource !== bundledSource) {
                     runCatching { diskFile.delete() }
                 }
                 val waiters = synchronized(lock) { pending.remove(key).orEmpty() }
@@ -1087,6 +1126,8 @@ internal object MoonRecipeCoverFallback {
             val bitmap = try {
                 download(app, url, diskFile)?.also { cache.put(key, it) }
             } catch (t: Throwable) { null }
+                // Bundled real sample as offline/failure fallback only.
+                ?: bundledSource?.let { decodeSampled(it)?.also { b -> cache.put(key, b) } }
             val waiters = synchronized(lock) {
                 if (bitmap == null) failedAt[key] = System.currentTimeMillis()
                 pending.remove(key).orEmpty()

@@ -11002,19 +11002,24 @@ panel.cloudRecharge.setOnClickListener { panel.show(MoonSettingsPanel.Page.CLOUD
         val custom = recipeCovers.get(id)
         if (custom == null) {
             previews.clear(view)
-            // 卡顿专项（1.5.26）：内置封面此前在主线程同步解码（列表逐行/
-            // 抽屉 12 卡），改走 MoonRecipeCoverFallback 后台解码+占位+
-            // tag 防复用错图；无内置封面返回 false 让调用方走 cover_url。
-            val hasBundled = gradePresets.archive.find(id)?.hasCurrentBundledCover != false &&
+            // 卡顿专项（1.5.26）：封面走 MoonRecipeCoverFallback 后台解码+
+            // 占位+tag 防复用错图。1.5.43：传当前 cover_url 让云端真实
+            // 样图优先（磁盘缓存名带 URL 哈希），内置 recipe_art 只作
+            // 下载失败/离线兜底，不再直绑遮蔽云端更新；无内置且无 URL
+            // 返回 false 让调用方收起图位。
+            val entry = gradePresets.archive.find(id)
+            val hasBundled = entry?.hasCurrentBundledCover != false &&
                 "$id.webp" in recipeArtFiles
-            if (!hasBundled) {
+            val coverUrl = entry?.localizedCoverUrl(this)?.takeIf { it.isNotBlank() }
+                ?: preset.localizedCoverUrl(this).takeIf { it.isNotBlank() }
+            if (!hasBundled && coverUrl == null) {
                 view.setImageDrawable(null)
                 view.contentDescription = null
                 return false
             }
             view.contentDescription = if (id.startsWith("ml-fx-"))
                 getString(R.string.moon_future_cover, preset.recipe.title) else null
-            return MoonRecipeCoverFallback.bind(this, view, id, null)
+            return MoonRecipeCoverFallback.bind(this, view, id, coverUrl)
         }
         view.contentDescription = if (id.startsWith("ml-fx-"))
             getString(R.string.moon_future_cover_user, preset.recipe.title) else null
